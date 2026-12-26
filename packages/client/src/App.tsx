@@ -1,5 +1,7 @@
 import { LobbyEntry } from './components/LobbyEntry';
+import { MatchEndOverlay } from './components/MatchEndOverlay';
 import { PhaserGame } from './components/PhaserGame';
+import { RoleRevealOverlay } from './components/RoleRevealOverlay';
 import { WardHud } from './components/WardHud';
 import { WardMapModal } from './components/WardMapModal';
 import { useGameStore } from './store/useGameStore';
@@ -13,6 +15,8 @@ export default function App() {
         <PhaserGame />
         <WardHud />
         <WardMapModal />
+        <RoleRevealOverlay />
+        <MatchEndOverlay />
       </div>
     );
   }

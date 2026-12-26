@@ -1,20 +1,29 @@
-import { ROOM_CONSTANTS, getZoneMeta } from '@apa-ashche/shared';
+import {
+  ROLE_METADATA,
+  ROOM_CONSTANTS,
+  getZoneMeta,
+} from '@apa-ashche/shared';
 import {
   Check,
   ChevronDown,
   ChevronUp,
   Coins,
   Copy,
+  Eye,
+  EyeOff,
+  Flame,
   Hand,
   LogOut,
   Map as MapIcon,
   Megaphone,
   ShieldAlert,
   Users,
+  Wind,
   Zap,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
+import { LobbyBar } from './LobbyBar';
 
 const STATIC_TASKS = [
   { id: 't1', label: 'Swipe Family Card', zone: 'Ward Office' },
@@ -23,6 +32,11 @@ const STATIC_TASKS = [
 ] as const;
 
 export function WardHud() {
+  const phase = useGameStore((s) => s.phase);
+  const myRole = useGameStore((s) => s.myRole);
+  const hideRoleBadge = useGameStore((s) => s.hideRoleBadge);
+  const toggleHideRoleBadge = useGameStore((s) => s.toggleHideRoleBadge);
+
   const roomCode = useGameStore((s) => s.roomCode);
   const playerCount = useGameStore((s) => s.playerCount);
   const civicStability = useGameStore((s) => s.civicStability);
@@ -45,6 +59,7 @@ export function WardHud() {
   const zoneMeta = getZoneMeta(currentZone);
   const taskPercent = Math.max(0, Math.min(100, Math.round(civicStability)));
   const panicPercent = Math.max(0, Math.min(100, Math.round(returnPanic)));
+  const roleMeta = myRole ? ROLE_METADATA[myRole] : null;
 
   const handleUseAction = () => {
     const item = useGameStore.getState().nearbyInteractable;
@@ -65,17 +80,23 @@ export function WardHud() {
       }
 
       const key = event.key.toLowerCase();
+      const state = useGameStore.getState();
       if (key === 'm') {
         event.preventDefault();
         toggleMap();
-      } else if (key === 'escape' && useGameStore.getState().isMapOpen) {
+      } else if (key === 'escape' && state.isMapOpen) {
         event.preventDefault();
         setMapOpen(false);
-      } else if (event.code === 'Space' && !useGameStore.getState().isMapOpen) {
-        const item = useGameStore.getState().nearbyInteractable;
-        if (item) {
+      } else if (
+        event.code === 'Space' &&
+        !state.isMapOpen &&
+        (state.phase === 'lobby' || state.phase === 'street')
+      ) {
+        if (state.nearbyInteractable) {
           event.preventDefault();
-          showToast(`Near: ${item.label} — Mini-game wired in Milestone 4`);
+          showToast(
+            `Near: ${state.nearbyInteractable.label} — Mini-game wired in Milestone 4`,
+          );
         }
       }
     };
@@ -93,6 +114,14 @@ export function WardHud() {
       // Clipboard API may be unavailable on insecure origins.
     }
   };
+
+  // Hide HUD underneath full-screen cutscenes
+  if (phase === 'role_reveal' || phase === 'ended') {
+    return null;
+  }
+
+  const useLabel =
+    phase === 'street' && myRole === 'sleeper' ? 'FAKE' : 'USE';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4 select-none">
@@ -234,90 +263,263 @@ export function WardHud() {
         </div>
       </div>
 
-      {/* Bottom Row: Hint Pill + Toast + Arcade Action Cluster */}
+      {/* Bottom Row: Secret Role Pill + Hint / Lobby Start / Toast / Role-Aware Actions */}
       <div className="flex items-end justify-between gap-4">
-        <div className="pointer-events-none flex items-center gap-2">
-          <div className="rounded-xl border-[3px] border-outline bg-amber-50/90 px-3 py-1.5 text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16]">
-            WASD / Arrows &bull; M Map &bull; Space Use
-          </div>
-          <div className="hidden items-center gap-1 rounded-xl border-[3px] border-outline bg-civic/90 px-2.5 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] md:inline-flex">
-            <Users className="h-3.5 w-3.5" />
-            <span>{playerCount}</span>
+        {/* Bottom-Left */}
+        <div className="flex flex-col items-start gap-2">
+          {phase === 'street' && roleMeta && (
+            <div className="pointer-events-auto flex min-h-[44px] items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-3 py-1.5 text-outline shadow-[0_4px_0_0_#090d16]">
+              {hideRoleBadge ? (
+                <span className="font-mono text-xs font-bold uppercase text-slate-600">
+                  Role Hidden
+                </span>
+              ) : (
+                <span
+                  className="rounded-lg border-2 border-outline px-2.5 py-0.5 text-xs font-extrabold uppercase text-outline"
+                  style={{ backgroundColor: roleMeta.color }}
+                >
+                  {roleMeta.title}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={toggleHideRoleBadge}
+                aria-label={hideRoleBadge ? 'Show role badge' : 'Hide role badge'}
+                title={hideRoleBadge ? 'Show role' : 'Hide role for streaming'}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border-2 border-outline bg-white text-outline active:translate-y-[1px]"
+              >
+                {hideRoleBadge ? (
+                  <Eye className="h-4 w-4" />
+                ) : (
+                  <EyeOff className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          )}
+
+          <div className="pointer-events-none flex items-center gap-2">
+            <div className="rounded-xl border-[3px] border-outline bg-amber-50/90 px-3 py-1.5 text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16]">
+              WASD / Arrows &bull; M Map &bull; Space Use
+            </div>
+            <div className="hidden items-center gap-1 rounded-xl border-[3px] border-outline bg-civic/90 px-2.5 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] md:inline-flex">
+              <Users className="h-3.5 w-3.5" />
+              <span>{playerCount}</span>
+            </div>
           </div>
         </div>
 
-        {toastMessage && (
-          <div
-            role="status"
-            className="pointer-events-none rounded-2xl border-[3px] border-outline bg-yellow-300 px-4 py-2 text-center font-display text-sm font-bold text-outline shadow-[0_4px_0_0_#090d16]"
-          >
-            {toastMessage}
-          </div>
-        )}
+        {/* Bottom-Center: Toast or Host Lobby Start Bar */}
+        <div className="flex flex-1 flex-col items-center gap-2">
+          {toastMessage && (
+            <div
+              role="status"
+              className="pointer-events-none rounded-2xl border-[3px] border-outline bg-yellow-300 px-4 py-2 text-center font-display text-sm font-bold text-outline shadow-[0_4px_0_0_#090d16]"
+            >
+              {toastMessage}
+            </div>
+          )}
+          <LobbyBar />
+        </div>
 
-        {/* Bottom-Right Arcade Action Cluster (4 chunky 80px buttons) */}
+        {/* Bottom-Right Role-Aware Arcade Action Cluster */}
         <div className="pointer-events-auto grid grid-cols-2 gap-2.5">
-          {/* REPORT [R] (placeholder) */}
-          <button
-            type="button"
-            disabled
-            title="Report wired in Milestone 3"
-            className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
-          >
-            <Megaphone className="mb-1 h-6 w-6" />
-            <span className="text-[11px] font-extrabold leading-none">
-              REPORT
-            </span>
-            <span className="mt-0.5 font-mono text-[10px]">[R]</span>
-          </button>
-
-          {/* ABILITY [Q] (placeholder) */}
-          <button
-            type="button"
-            disabled
-            title="Role ability wired in Milestone 3"
-            className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
-          >
-            <ShieldAlert className="mb-1 h-6 w-6" />
-            <span className="text-[11px] font-extrabold leading-none">
-              ABILITY
-            </span>
-            <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
-          </button>
-
-          {/* CHADA [E] (placeholder) */}
-          <button
-            type="button"
-            disabled
-            title="Chada skim wired in Milestone 4"
-            className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
-          >
-            <Coins className="mb-1 h-6 w-6" />
-            <span className="text-[11px] font-extrabold leading-none">
-              CHADA
-            </span>
-            <span className="mt-0.5 font-mono text-[10px]">[E]</span>
-          </button>
-
-          {/* USE [Space] (active bright yellow when near interactable) */}
-          <button
-            type="button"
-            onClick={handleUseAction}
-            disabled={!nearbyInteractable}
-            className={
-              nearbyInteractable
-                ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]'
-                : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
-            }
-          >
-            <Hand className="mb-0.5 h-6 w-6" />
-            <span className="text-[11px] font-extrabold leading-none">
-              USE
-            </span>
-            <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
-              {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
-            </span>
-          </button>
+          {phase === 'street' && myRole === 'citizen' ? (
+            <>
+              <div className="col-span-2 flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled
+                  title="Report wired in Milestone 4"
+                  className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]"
+                >
+                  <Megaphone className="mb-1 h-6 w-6" />
+                  <span className="text-[11px] font-extrabold leading-none">
+                    REPORT
+                  </span>
+                  <span className="mt-0.5 font-mono text-[10px]">[R]</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUseAction}
+                  disabled={!nearbyInteractable}
+                  className={
+                    nearbyInteractable
+                      ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]'
+                      : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                  }
+                >
+                  <Hand className="mb-0.5 h-6 w-6" />
+                  <span className="text-[11px] font-extrabold leading-none">
+                    {useLabel}
+                  </span>
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
+                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                  </span>
+                </button>
+              </div>
+            </>
+          ) : phase === 'street' && myRole === 'sleeper' ? (
+            <>
+              <button
+                type="button"
+                disabled
+                title="Report wired in Milestone 4"
+                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]"
+              >
+                <Megaphone className="mb-1 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  REPORT
+                </span>
+                <span className="mt-0.5 font-mono text-[10px]">[R]</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="Sabotage wired in Milestone 4"
+                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/85 p-1 text-red-950 opacity-80 shadow-[0_4px_0_0_#090d16]"
+              >
+                <Flame className="mb-1 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  SABOTAGE
+                </span>
+                <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="Storm Vent wired in Milestone 4"
+                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-400/85 p-1 text-slate-900 opacity-80 shadow-[0_4px_0_0_#090d16]"
+              >
+                <Wind className="mb-1 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  VENT
+                </span>
+                <span className="mt-0.5 font-mono text-[10px]">[V]</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleUseAction}
+                disabled={!nearbyInteractable}
+                className={
+                  nearbyInteractable
+                    ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]'
+                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                }
+              >
+                <Hand className="mb-0.5 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  {useLabel}
+                </span>
+                <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
+                  {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                </span>
+              </button>
+            </>
+          ) : phase === 'street' && myRole === 'muscle' ? (
+            <>
+              <div className="col-span-2 flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled
+                  title="Report wired in Milestone 4"
+                  className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]"
+                >
+                  <Megaphone className="mb-1 h-6 w-6" />
+                  <span className="text-[11px] font-extrabold leading-none">
+                    REPORT
+                  </span>
+                  <span className="mt-0.5 font-mono text-[10px]">[R]</span>
+                </button>
+                <button
+                  type="button"
+                  disabled
+                  title="Chada skim wired in Milestone 4"
+                  className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-chada/85 p-1 text-outline opacity-80 shadow-[0_4px_0_0_#090d16]"
+                >
+                  <Coins className="mb-1 h-6 w-6" />
+                  <span className="text-[11px] font-extrabold leading-none">
+                    CHADA
+                  </span>
+                  <span className="mt-0.5 font-mono text-[10px]">[E]</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUseAction}
+                  disabled={!nearbyInteractable}
+                  className={
+                    nearbyInteractable
+                      ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]'
+                      : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                  }
+                >
+                  <Hand className="mb-0.5 h-6 w-6" />
+                  <span className="text-[11px] font-extrabold leading-none">
+                    {useLabel}
+                  </span>
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
+                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                  </span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled
+                title="Report wired in Milestone 4"
+                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
+              >
+                <Megaphone className="mb-1 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  REPORT
+                </span>
+                <span className="mt-0.5 font-mono text-[10px]">[R]</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="Role ability unlocked on match start"
+                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
+              >
+                <ShieldAlert className="mb-1 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  ABILITY
+                </span>
+                <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="Chada skim wired in Milestone 4"
+                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
+              >
+                <Coins className="mb-1 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  CHADA
+                </span>
+                <span className="mt-0.5 font-mono text-[10px]">[E]</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleUseAction}
+                disabled={!nearbyInteractable}
+                className={
+                  nearbyInteractable
+                    ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]'
+                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                }
+              >
+                <Hand className="mb-0.5 h-6 w-6" />
+                <span className="text-[11px] font-extrabold leading-none">
+                  USE
+                </span>
+                <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
+                  {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                </span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

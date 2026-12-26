@@ -650,9 +650,10 @@ export class CourtyardScene extends Phaser.Scene {
       return;
     }
 
-    const isMapOpen = useGameStore.getState().isMapOpen;
+    const { isMapOpen, phase } = useGameStore.getState();
+    const canMove = !isMapOpen && (phase === 'lobby' || phase === 'street');
 
-    if (this.keys && !isMapOpen) {
+    if (this.keys && canMove) {
       let ix = 0;
       let iy = 0;
       if (this.keys.left.isDown || this.keys.a.isDown) ix -= 1;
@@ -665,7 +666,7 @@ export class CourtyardScene extends Phaser.Scene {
         this.moveVector.normalize();
       }
       this.sendMoveInput(this.moveVector.x, this.moveVector.y);
-    } else if (isMapOpen) {
+    } else {
       this.sendMoveInput(0, 0);
     }
 
@@ -687,7 +688,15 @@ export class CourtyardScene extends Phaser.Scene {
       avatar.bodyGroup.setScale(avatar.player.facingLeft ? -1 : 1, 1);
     });
 
-    this.updateProximityHighlight(time);
+    if (canMove) {
+      this.updateProximityHighlight(time);
+    } else {
+      this.highlightGraphics?.clear();
+      if (this.lastNearbyId !== null) {
+        this.lastNearbyId = null;
+        useGameStore.getState().setNearbyInteractable(null);
+      }
+    }
   }
 
   private handleTeardown(): void {

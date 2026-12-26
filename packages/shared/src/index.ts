@@ -16,6 +16,24 @@ export {
   type ZoneRect,
 } from './map.js';
 
+export {
+  MUSCLE_WEALTH_TARGET_TK,
+  ROLE_METADATA,
+  ROLE_REVEAL_DURATION_MS,
+  assignPhase1Roles,
+  evaluateWinCondition,
+  type FactionId,
+  type MatchEndedPayload,
+  type MatchEndedPlayer,
+  type MatchErrorPayload,
+  type RoleAssignedPayload,
+  type RoleMeta,
+  type WinCheckInput,
+  type WinCheckPlayer,
+  type WinReason,
+  type WinResult,
+} from './roles.js';
+
 export type GamePhase =
   | 'lobby'
   | 'role_reveal'
@@ -52,6 +70,14 @@ export const BEAN_COLORS = [
 
 export const CLIENT_MESSAGES = {
   MOVE_INPUT: 'move_input',
+  START_MATCH: 'start_match',
+  PLAY_AGAIN: 'play_again',
+} as const;
+
+export const SERVER_MESSAGES = {
+  ROLE_ASSIGNED: 'role_assigned',
+  MATCH_ENDED: 'match_ended',
+  MATCH_ERROR: 'match_error',
 } as const;
 
 export interface MoveInputPayload {

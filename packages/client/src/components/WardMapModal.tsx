@@ -165,11 +165,12 @@ export function WardMapModal() {
                 );
               }
               if (item.kind === 'bell') {
+                const markerY = item.zoneId === 'secretariat' ? item.y - 125 : item.y;
                 return (
                   <g key={item.id}>
                     <circle
                       cx={item.x}
-                      cy={item.y}
+                      cy={markerY}
                       r="38"
                       fill="#ef4444"
                       stroke="#090d16"
@@ -177,7 +178,7 @@ export function WardMapModal() {
                     />
                     <text
                       x={item.x}
-                      y={item.y + 12}
+                      y={markerY + 12}
                       textAnchor="middle"
                       fill="#ffffff"
                       fontFamily="Space Mono, monospace"
