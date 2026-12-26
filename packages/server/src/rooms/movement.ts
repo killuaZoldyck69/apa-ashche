@@ -2,7 +2,10 @@ import {
   BEAN_COLORS,
   MAP_BOUNDS,
   PLAYER_CONFIG,
+  WALL_RECTS,
+  resolveCircleWallCollisions,
   type MoveInputPayload,
+  type WallRect,
 } from '@apa-ashche/shared';
 
 export function sanitizePlayerName(raw: unknown, sessionId: string): string {
@@ -57,14 +60,16 @@ export function stepPlayerPosition(
   y: number,
   input: MoveInputPayload,
   deltaMs: number,
+  walls: readonly WallRect[] = WALL_RECTS,
 ): { x: number; y: number } {
   const safeDeltaMs = Number.isFinite(deltaMs) ? Math.min(250, Math.max(0, deltaMs)) : 0;
   const dtSec = safeDeltaMs / 1000;
   const safeInput = normalizeMoveInput(input);
 
-  const nextX = x + safeInput.dx * PLAYER_CONFIG.SPEED * dtSec;
-  const nextY = y + safeInput.dy * PLAYER_CONFIG.SPEED * dtSec;
-  return clampToMapBounds(nextX, nextY);
+  const rawX = x + safeInput.dx * PLAYER_CONFIG.SPEED * dtSec;
+  const rawY = y + safeInput.dy * PLAYER_CONFIG.SPEED * dtSec;
+  const resolved = resolveCircleWallCollisions(rawX, rawY, PLAYER_CONFIG.RADIUS, walls);
+  return clampToMapBounds(resolved.x, resolved.y);
 }
 
 export function pickAvailableBeanColor(usedColors: Iterable<string>): string {

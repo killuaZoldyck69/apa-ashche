@@ -1,7 +1,11 @@
 import { Callbacks } from '@colyseus/sdk';
 import {
   CLIENT_MESSAGES,
+  INTERACTABLES,
   MAP_BOUNDS,
+  WALL_RECTS,
+  ZONE_RECTS,
+  type InteractableDef,
   type MoveInputPayload,
 } from '@apa-ashche/shared';
 import Phaser from 'phaser';
@@ -35,6 +39,8 @@ export class CourtyardScene extends Phaser.Scene {
   private cleanupFns: Array<() => void> = [];
   private keys: MovementKeys | null = null;
   private moveVector = new Phaser.Math.Vector2(0, 0);
+  private highlightGraphics: Phaser.GameObjects.Graphics | null = null;
+  private lastNearbyId: string | null = null;
   private lastSentDx = 0;
   private lastSentDy = 0;
   private isShuttingDown = false;
@@ -47,8 +53,15 @@ export class CourtyardScene extends Phaser.Scene {
     this.isShuttingDown = false;
     this.lastSentDx = 0;
     this.lastSentDy = 0;
+    this.lastNearbyId = null;
 
-    this.drawCourtyard();
+    this.drawZonesAndFloors();
+    this.drawLandmarks();
+    this.drawWalls();
+
+    this.highlightGraphics = this.add.graphics();
+    this.highlightGraphics.setDepth(-0.5);
+
     this.cameras.main.setBounds(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
     this.cameras.main.centerOn(MAP_BOUNDS.WIDTH / 2, MAP_BOUNDS.HEIGHT / 2);
 
@@ -59,100 +72,337 @@ export class CourtyardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, this.handleTeardown, this);
   }
 
-  private drawCourtyard(): void {
-    const { WIDTH, HEIGHT, PADDING } = MAP_BOUNDS;
+  private drawZonesAndFloors(): void {
     const g = this.add.graphics();
+    g.setDepth(-5);
 
-    // Outer dark wall surround
+    // Outer base behind perimeter walls
     g.fillStyle(0x090d16, 1);
-    g.fillRect(0, 0, WIDTH, HEIGHT);
+    g.fillRect(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
 
-    // Warm cartoon courtyard pavement inside the outer wall
-    const wallInset = 18;
-    g.fillStyle(0xe7dfd1, 1);
-    g.fillRoundedRect(
-      wallInset,
-      wallInset,
-      WIDTH - wallInset * 2,
-      HEIGHT - wallInset * 2,
-      28,
-    );
+    // Paved neutral doorway thresholds underneath divider openings
+    g.fillStyle(0xd6cfc2, 1);
+    const doorwayThresholds = [
+      { x: 786, y: 300, w: 28, h: 160 },
+      { x: 1586, y: 300, w: 28, h: 160 },
+      { x: 786, y: 1040, w: 28, h: 160 },
+      { x: 1586, y: 1040, w: 28, h: 160 },
+      { x: 326, y: 736, w: 160, h: 28 },
+      { x: 1110, y: 736, w: 180, h: 28 },
+      { x: 1914, y: 736, w: 160, h: 28 },
+    ];
+    for (const dt of doorwayThresholds) {
+      g.fillRect(dt.x, dt.y, dt.w, dt.h);
+    }
 
-    // Subtle tile grid
-    g.lineStyle(2, 0xd4c8b4, 0.75);
+    // Individual room floors with subtle grid lines
     const tileSize = 64;
-    for (let x = wallInset + tileSize; x < WIDTH - wallInset; x += tileSize) {
-      g.beginPath();
-      g.moveTo(x, wallInset);
-      g.lineTo(x, HEIGHT - wallInset);
-      g.strokePath();
+    for (const zone of ZONE_RECTS) {
+      const floorColor = Phaser.Display.Color.HexStringToColor(
+        zone.floorColor,
+      ).color;
+      g.fillStyle(floorColor, 1);
+      g.fillRect(zone.x, zone.y, zone.w, zone.h);
+
+      g.lineStyle(2, 0x090d16, 0.08);
+      for (let x = zone.x + tileSize; x < zone.x + zone.w; x += tileSize) {
+        g.beginPath();
+        g.moveTo(x, zone.y);
+        g.lineTo(x, zone.y + zone.h);
+        g.strokePath();
+      }
+      for (let y = zone.y + tileSize; y < zone.y + zone.h; y += tileSize) {
+        g.beginPath();
+        g.moveTo(zone.x, y);
+        g.lineTo(zone.x + zone.w, y);
+        g.strokePath();
+      }
+
+      // Room floor English + Bangla decal
+      const cx = zone.x + zone.w / 2;
+      const cy = zone.y + (zone.id === 'shahbagh' ? 88 : zone.h - 92);
+
+      this.add
+        .text(cx, cy - 16, zone.label.toUpperCase(), {
+          fontFamily: 'Fredoka, Nunito, sans-serif',
+          fontSize: '20px',
+          fontStyle: 'bold',
+          color: '#090d16',
+          align: 'center',
+        })
+        .setOrigin(0.5)
+        .setAlpha(0.32)
+        .setDepth(-4);
+
+      this.add
+        .text(cx, cy + 12, zone.banglaLabel, {
+          fontFamily: '"Hind Siliguri", Fredoka, sans-serif',
+          fontSize: '22px',
+          fontStyle: 'bold',
+          color: '#090d16',
+          align: 'center',
+        })
+        .setOrigin(0.5)
+        .setAlpha(0.35)
+        .setDepth(-4);
     }
-    for (let y = wallInset + tileSize; y < HEIGHT - wallInset; y += tileSize) {
-      g.beginPath();
-      g.moveTo(wallInset, y);
-      g.lineTo(WIDTH - wallInset, y);
-      g.strokePath();
+  }
+
+  private drawWalls(): void {
+    const shadowG = this.add.graphics();
+    shadowG.setDepth(-3);
+
+    const wallG = this.add.graphics();
+    wallG.setDepth(-2);
+
+    const faceHeight = 14;
+
+    for (const wall of WALL_RECTS) {
+      // Dark floor drop shadow
+      shadowG.fillStyle(0x090d16, 0.25);
+      shadowG.fillRect(wall.x + 6, wall.y + 10, wall.w, wall.h);
+
+      // 2.5D vertical face (#334155)
+      wallG.fillStyle(0x334155, 1);
+      wallG.fillRect(wall.x, wall.y, wall.w, wall.h);
+
+      // Top cap (#94a3b8)
+      const capH = Math.max(4, wall.h - faceHeight);
+      wallG.fillStyle(0x94a3b8, 1);
+      wallG.fillRect(wall.x, wall.y, wall.w, capH);
+
+      // Thick 3px #090d16 comic outline
+      wallG.lineStyle(3, 0x090d16, 1);
+      wallG.strokeRect(wall.x, wall.y, wall.w, wall.h);
+      wallG.beginPath();
+      wallG.moveTo(wall.x, wall.y + capH);
+      wallG.lineTo(wall.x + wall.w, wall.y + capH);
+      wallG.strokePath();
     }
+  }
 
-    // Playable boundary dashed-style inner border frame
-    g.lineStyle(4, 0x090d16, 0.2);
-    g.strokeRoundedRect(
-      PADDING,
-      PADDING,
-      WIDTH - PADDING * 2,
-      HEIGHT - PADDING * 2,
-      20,
-    );
+  private drawLandmarks(): void {
+    const g = this.add.graphics();
+    g.setDepth(-1);
 
-    // Central Dhaka Ward 10 plaza ring decal
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-    g.fillStyle(0xfef3c7, 0.75);
-    g.fillCircle(cx, cy, 170);
-    g.lineStyle(5, 0x090d16, 0.85);
-    g.strokeCircle(cx, cy, 170);
+    // 1. Ward Office: TCB Family Card Desk (300, 260)
+    g.fillStyle(0x090d16, 0.22);
+    g.fillRoundedRect(206, 214, 200, 102, 16);
+    g.fillStyle(0x16a34a, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(200, 204, 200, 102, 14);
+    g.strokeRoundedRect(200, 204, 200, 102, 14);
+    g.fillStyle(0x854d0e, 1);
+    g.fillRoundedRect(212, 216, 176, 56, 8);
+    g.strokeRoundedRect(212, 216, 176, 56, 8);
+    // Card stack & monitor
+    g.fillStyle(0xfef08a, 1);
+    g.fillRoundedRect(236, 230, 56, 28, 4);
+    g.strokeRoundedRect(236, 230, 56, 28, 4);
+    g.fillStyle(0x1e293b, 1);
+    g.fillRoundedRect(320, 224, 48, 36, 4);
+    g.strokeRoundedRect(320, 224, 48, 36, 4);
+    this.addLabel(300, 184, 'TCB FAMILY CARD DESK', '#14532d');
 
-    g.fillStyle(0xdcfce7, 0.7);
-    g.fillCircle(cx, cy, 118);
-    g.lineStyle(3, 0x090d16, 0.45);
-    g.strokeCircle(cx, cy, 118);
+    // 2. Secretariat: Round wooden Gol-Table + red emergency bell (1200, 360)
+    g.fillStyle(0x090d16, 0.22);
+    g.fillCircle(1206, 368, 92);
+    // Chairs around table
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i * Math.PI) / 3;
+      const cx = 1200 + Math.cos(ang) * 116;
+      const cy = 360 + Math.sin(ang) * 116;
+      g.fillStyle(0x475569, 1);
+      g.lineStyle(3, 0x090d16, 1);
+      g.fillCircle(cx, cy, 18);
+      g.strokeCircle(cx, cy, 18);
+    }
+    g.fillStyle(0x92400e, 1);
+    g.lineStyle(4, 0x090d16, 1);
+    g.fillCircle(1200, 360, 88);
+    g.strokeCircle(1200, 360, 88);
+    g.fillStyle(0xb45309, 1);
+    g.fillCircle(1200, 360, 68);
+    // Emergency red bell
+    g.fillStyle(0xe2e8f0, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(1176, 336, 48, 48, 8);
+    g.strokeRoundedRect(1176, 336, 48, 48, 8);
+    g.fillStyle(0xef4444, 1);
+    g.fillCircle(1200, 360, 16);
+    g.strokeCircle(1200, 360, 16);
+    this.addLabel(1200, 224, 'GOL-TABLE BOITHOK', '#78350f');
 
-    // Thick comic border wall outline
-    g.lineStyle(6, 0x090d16, 1);
-    g.strokeRoundedRect(
-      wallInset,
-      wallInset,
-      WIDTH - wallInset * 2,
-      HEIGHT - wallInset * 2,
-      28,
-    );
+    // 3. Shahbagh: Central Roundabout + Crosswalks (1200, 1119)
+    const sx = 1200;
+    const sy = 1119;
+    // Zebra crosswalk stripes (4 directions)
+    g.fillStyle(0xffffff, 0.85);
+    g.lineStyle(2, 0x090d16, 0.25);
+    for (let i = -2; i <= 2; i += 1) {
+      g.fillRect(sx + i * 24 - 8, sy - 210, 16, 48);
+      g.fillRect(sx + i * 24 - 8, sy + 162, 16, 48);
+      g.fillRect(sx - 210, sy + i * 24 - 8, 48, 16);
+      g.fillRect(sx + 162, sy + i * 24 - 8, 48, 16);
+    }
+    g.fillStyle(0x64748b, 0.35);
+    g.lineStyle(5, 0x090d16, 0.7);
+    g.fillCircle(sx, sy, 150);
+    g.strokeCircle(sx, sy, 150);
+    g.fillStyle(0xfef3c7, 0.9);
+    g.lineStyle(4, 0x090d16, 0.8);
+    g.fillCircle(sx, sy, 102);
+    g.strokeCircle(sx, sy, 102);
+    g.fillStyle(0x22c55e, 0.75);
+    g.fillCircle(sx, sy, 58);
+    g.strokeCircle(sx, sy, 58);
+    this.addLabel(sx, sy, 'SHAHBAGH', '#090d16');
 
-    // Center floor decal text
+    // 4. Karwan Bazar: Produce crates + Red 6-cylinder LPG cage + Yellow DESCO box
+    // Produce crates
+    const crateColors = [0xf97316, 0x22c55e, 0xef4444, 0xeab308];
+    crateColors.forEach((col, i) => {
+      const cx = 1690 + (i % 2) * 56;
+      const cy = 480 + Math.floor(i / 2) * 52;
+      g.fillStyle(col, 1);
+      g.lineStyle(3, 0x090d16, 1);
+      g.fillRoundedRect(cx, cy, 46, 40, 6);
+      g.strokeRoundedRect(cx, cy, 46, 40, 6);
+    });
+    // LPG cage (1840, 260)
+    g.fillStyle(0x475569, 0.35);
+    g.lineStyle(4, 0x090d16, 1);
+    g.fillRoundedRect(1756, 200, 168, 120, 10);
+    g.strokeRoundedRect(1756, 200, 168, 120, 10);
+    for (let i = 0; i < 6; i += 1) {
+      const lx = 1790 + (i % 3) * 50;
+      const ly = 232 + Math.floor(i / 3) * 52;
+      g.fillStyle(0xef4444, 1);
+      g.lineStyle(3, 0x090d16, 1);
+      g.fillCircle(lx, ly, 18);
+      g.strokeCircle(lx, ly, 18);
+      g.fillStyle(0xfca5a5, 0.8);
+      g.fillCircle(lx - 4, ly - 5, 5);
+    }
+    this.addLabel(1840, 182, 'LPG CAGE (6x)', '#991b1b');
+
+    // DESCO Meter Box (2180, 180)
+    g.fillStyle(0x090d16, 0.25);
+    g.fillRoundedRect(2142, 134, 84, 100, 10);
+    g.fillStyle(0xfacc15, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(2136, 126, 84, 100, 10);
+    g.strokeRoundedRect(2136, 126, 84, 100, 10);
+    g.fillStyle(0x0f172a, 1);
+    g.fillRoundedRect(2150, 144, 56, 28, 4);
+    g.fillStyle(0x22c55e, 1);
+    g.fillRect(2156, 150, 44, 16);
+    this.addLabel(2178, 108, 'DESCO METER', '#854d0e');
+
+    // 5. Bus Stand: Green BRTC Bus + Petrol Pump + Chada Booth (1860, 1260)
+    // BRTC Bus
+    g.fillStyle(0x090d16, 0.25);
+    g.fillRoundedRect(1748, 920, 300, 114, 18);
+    g.fillStyle(0x16a34a, 1);
+    g.lineStyle(4, 0x090d16, 1);
+    g.fillRoundedRect(1740, 910, 300, 114, 18);
+    g.strokeRoundedRect(1740, 910, 300, 114, 18);
+    // Bus roof banner & windows
+    g.fillStyle(0xef4444, 1);
+    g.fillRoundedRect(1772, 922, 236, 28, 6);
+    g.strokeRoundedRect(1772, 922, 236, 28, 6);
+    g.fillStyle(0xbae6fd, 1);
+    for (let i = 0; i < 4; i += 1) {
+      g.fillRoundedRect(1762 + i * 64, 962, 52, 40, 6);
+      g.strokeRoundedRect(1762 + i * 64, 962, 52, 40, 6);
+    }
     this.add
-      .text(cx, cy - 16, 'DHAKA WARD 10', {
-        fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#090d16',
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setAlpha(0.55)
-      .setDepth(-1);
-
-    this.add
-      .text(cx, cy + 18, '— COURTYARD —', {
+      .text(1890, 936, 'MIRPUR 10 - MOTIJHEEL', {
         fontFamily: 'Space Mono, monospace',
-        fontSize: '18px',
+        fontSize: '12px',
         fontStyle: 'bold',
-        color: '#090d16',
-        align: 'center',
+        color: '#ffffff',
       })
       .setOrigin(0.5)
-      .setAlpha(0.45)
-      .setDepth(-1);
+      .setDepth(-0.8);
 
-    g.setDepth(-2);
+    // Petrol pump
+    g.fillStyle(0xef4444, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(2120, 1160, 66, 92, 8);
+    g.strokeRoundedRect(2120, 1160, 66, 92, 8);
+    g.fillStyle(0xf8fafc, 1);
+    g.fillRoundedRect(2130, 1172, 46, 26, 4);
+    this.addLabel(2153, 1142, 'PUMP', '#991b1b');
+
+    // Chada booth (1860, 1260)
+    g.fillStyle(0xf59e0b, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(1796, 1212, 128, 96, 12);
+    g.strokeRoundedRect(1796, 1212, 128, 96, 12);
+    g.fillStyle(0xfef3c7, 1);
+    g.fillRoundedRect(1810, 1226, 100, 44, 6);
+    g.strokeRoundedRect(1810, 1226, 100, 44, 6);
+    this.addLabel(1860, 1192, 'CHADA BOOTH', '#78350f');
+
+    // 6. Local Thana: Iron Cell Bars + CCTV Desk (260, 1240)
+    // Custody cell floor + iron bars
+    g.fillStyle(0x94a3b8, 0.55);
+    g.lineStyle(4, 0x090d16, 1);
+    g.fillRect(460, 820, 260, 180);
+    g.strokeRect(460, 820, 260, 180);
+    g.lineStyle(5, 0x0f172a, 1);
+    for (let bx = 492; bx < 720; bx += 32) {
+      g.beginPath();
+      g.moveTo(bx, 820);
+      g.lineTo(bx, 1000);
+      g.strokePath();
+    }
+    this.addLabel(590, 804, 'CUSTODY CELL', '#1e293b');
+
+    // CCTV Desk (260, 1240)
+    g.fillStyle(0x334155, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(174, 1192, 172, 96, 12);
+    g.strokeRoundedRect(174, 1192, 172, 96, 12);
+    for (let i = 0; i < 3; i += 1) {
+      g.fillStyle(0x090d16, 1);
+      g.fillRoundedRect(188 + i * 50, 1206, 42, 34, 4);
+      g.fillStyle(0x22c55e, 0.85);
+      g.fillRect(192 + i * 50, 1210, 34, 26);
+    }
+    this.addLabel(260, 1172, 'THANA CCTV', '#1e3a8a');
+
+    // 7. Three Storm Vents
+    const vents = INTERACTABLES.filter((i) => i.kind === 'vent');
+    for (const vent of vents) {
+      g.fillStyle(0x334155, 1);
+      g.lineStyle(4, 0x090d16, 1);
+      g.fillCircle(vent.x, vent.y, 34);
+      g.strokeCircle(vent.x, vent.y, 34);
+      g.fillStyle(0x0f172a, 1);
+      g.fillCircle(vent.x, vent.y, 24);
+      g.lineStyle(3, 0x64748b, 1);
+      for (let syOff = -12; syOff <= 12; syOff += 8) {
+        g.beginPath();
+        g.moveTo(vent.x - 16, vent.y + syOff);
+        g.lineTo(vent.x + 16, vent.y + syOff);
+        g.strokePath();
+      }
+      this.addLabel(vent.x, vent.y + 46, 'STORM VENT', '#334155');
+    }
+  }
+
+  private addLabel(x: number, y: number, text: string, color: string): void {
+    this.add
+      .text(x, y, text, {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color,
+      })
+      .setOrigin(0.5)
+      .setDepth(-0.8);
   }
 
   private setupKeyboard(): void {
@@ -245,32 +495,27 @@ export class CourtyardScene extends Phaser.Scene {
     const bodyGroup = this.add.container(0, 0);
 
     const body = this.add.graphics();
-    // Backpack
     body.fillStyle(colorInt, 1);
     body.lineStyle(3, 0x090d16, 1);
     body.fillRoundedRect(-26, -12, 12, 26, 6);
     body.strokeRoundedRect(-26, -12, 12, 26, 6);
 
-    // Main rounded bean body
     body.fillStyle(colorInt, 1);
     body.lineStyle(3, 0x090d16, 1);
     body.fillRoundedRect(-18, -28, 36, 48, 18);
     body.strokeRoundedRect(-18, -28, 36, 48, 18);
 
-    // Subtle feet nubs
     body.fillStyle(colorInt, 1);
     body.fillRoundedRect(-15, 14, 12, 10, 5);
     body.strokeRoundedRect(-15, 14, 12, 10, 5);
     body.fillRoundedRect(3, 14, 12, 10, 5);
     body.strokeRoundedRect(3, 14, 12, 10, 5);
 
-    // Cartoon visor (faces right by default)
     const visor = this.add.graphics();
     visor.fillStyle(0x7dd3fc, 1);
     visor.lineStyle(3, 0x090d16, 1);
     visor.fillRoundedRect(-1, -18, 22, 14, 7);
     visor.strokeRoundedRect(-1, -18, 22, 14, 7);
-    // Visor shine glint
     visor.fillStyle(0xe0f2fe, 0.9);
     visor.fillRoundedRect(5, -15, 10, 4, 2);
 
@@ -278,7 +523,6 @@ export class CourtyardScene extends Phaser.Scene {
     bodyGroup.setScale(player.facingLeft ? -1 : 1, 1);
     container.add(bodyGroup);
 
-    // Floating nameplate
     const isMe = sessionId === mySessionId;
     const nameText = this.add
       .text(0, -44, this.formatNameplate(player.name, player.isHost), {
@@ -353,12 +597,62 @@ export class CourtyardScene extends Phaser.Scene {
     }
   }
 
-  override update(_time: number, delta: number): void {
+  private updateProximityHighlight(time: number): void {
+    if (!this.highlightGraphics) {
+      return;
+    }
+    this.highlightGraphics.clear();
+
+    const store = useGameStore.getState();
+    const mySid = store.mySessionId;
+    const myAvatar = mySid ? this.avatars.get(mySid) : undefined;
+    if (!myAvatar) {
+      if (this.lastNearbyId !== null) {
+        this.lastNearbyId = null;
+        store.setNearbyInteractable(null);
+      }
+      return;
+    }
+
+    const px = myAvatar.player.x;
+    const py = myAvatar.player.y;
+    let closest: InteractableDef | null = null;
+    let closestDistSq = Infinity;
+
+    for (const item of INTERACTABLES) {
+      const dx = px - item.x;
+      const dy = py - item.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq <= item.radius * item.radius && distSq < closestDistSq) {
+        closest = item;
+        closestDistSq = distSq;
+      }
+    }
+
+    const nextId = closest?.id ?? null;
+    if (nextId !== this.lastNearbyId) {
+      this.lastNearbyId = nextId;
+      store.setNearbyInteractable(closest);
+    }
+
+    if (closest) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.008);
+      const ringRadius = 46 + pulse * 10;
+      this.highlightGraphics.lineStyle(5, 0xfacc15, 0.7 + pulse * 0.3);
+      this.highlightGraphics.strokeCircle(closest.x, closest.y, ringRadius);
+      this.highlightGraphics.lineStyle(2, 0x090d16, 0.55);
+      this.highlightGraphics.strokeCircle(closest.x, closest.y, ringRadius + 3);
+    }
+  }
+
+  override update(time: number, delta: number): void {
     if (this.isShuttingDown) {
       return;
     }
 
-    if (this.keys) {
+    const isMapOpen = useGameStore.getState().isMapOpen;
+
+    if (this.keys && !isMapOpen) {
       let ix = 0;
       let iy = 0;
       if (this.keys.left.isDown || this.keys.a.isDown) ix -= 1;
@@ -371,20 +665,29 @@ export class CourtyardScene extends Phaser.Scene {
         this.moveVector.normalize();
       }
       this.sendMoveInput(this.moveVector.x, this.moveVector.y);
+    } else if (isMapOpen) {
+      this.sendMoveInput(0, 0);
     }
 
-    // Smooth visual interpolation toward authoritative 20Hz server state
     const dtSec = Math.min(0.1, delta / 1000);
     const alpha = Math.min(1, 1 - Math.exp(-15 * dtSec));
 
     this.avatars.forEach((avatar) => {
-      const targetX = avatar.player.x;
-      const targetY = avatar.player.y;
-      avatar.container.x = Phaser.Math.Linear(avatar.container.x, targetX, alpha);
-      avatar.container.y = Phaser.Math.Linear(avatar.container.y, targetY, alpha);
+      avatar.container.x = Phaser.Math.Linear(
+        avatar.container.x,
+        avatar.player.x,
+        alpha,
+      );
+      avatar.container.y = Phaser.Math.Linear(
+        avatar.container.y,
+        avatar.player.y,
+        alpha,
+      );
       avatar.container.setDepth(avatar.container.y);
       avatar.bodyGroup.setScale(avatar.player.facingLeft ? -1 : 1, 1);
     });
+
+    this.updateProximityHighlight(time);
   }
 
   private handleTeardown(): void {
@@ -394,6 +697,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.isShuttingDown = true;
 
     this.sendMoveInput(0, 0);
+    useGameStore.getState().setNearbyInteractable(null);
 
     for (const fn of this.cleanupFns) {
       try {

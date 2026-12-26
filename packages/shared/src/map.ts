@@ -1,0 +1,303 @@
+export type ZoneId =
+  | 'ward_office'
+  | 'secretariat'
+  | 'shahbagh'
+  | 'karwan_bazar'
+  | 'bus_stand'
+  | 'local_thana';
+
+export const MAP_BOUNDS = {
+  WIDTH: 2400,
+  HEIGHT: 1500,
+  PADDING: 32,
+} as const;
+
+export const SHAHBAGH_SPAWN = {
+  x: 1200,
+  y: 1119,
+} as const;
+
+export interface ZoneRect {
+  id: ZoneId;
+  label: string;
+  banglaLabel: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  floorColor: string;
+}
+
+export interface WallRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type InteractableKind = 'task' | 'bell' | 'vent' | 'chada' | 'cctv';
+
+export interface InteractableDef {
+  id: string;
+  zoneId: ZoneId;
+  label: string;
+  kind: InteractableKind;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/**
+ * 3 columns x 2 rows of interconnected Dhaka Ward 10 rooms
+ * inside 24px outer perimeter walls and 24px interior dividers.
+ */
+export const ZONE_RECTS: readonly ZoneRect[] = [
+  {
+    id: 'ward_office',
+    label: 'Ward Office & TCB Hub',
+    banglaLabel: 'ওয়ার্ড অফিস',
+    x: 24,
+    y: 24,
+    w: 764,
+    h: 714,
+    floorColor: '#e2e8f0',
+  },
+  {
+    id: 'secretariat',
+    label: 'Secretariat & Boithok',
+    banglaLabel: 'সচিবালয়',
+    x: 812,
+    y: 24,
+    w: 776,
+    h: 714,
+    floorColor: '#fef3c7',
+  },
+  {
+    id: 'karwan_bazar',
+    label: 'Karwan Bazar & LPG',
+    banglaLabel: 'কারওয়ান বাজার',
+    x: 1612,
+    y: 24,
+    w: 764,
+    h: 714,
+    floorColor: '#ffedd5',
+  },
+  {
+    id: 'local_thana',
+    label: 'Local Thana & CCTV',
+    banglaLabel: 'স্থানীয় থানা',
+    x: 24,
+    y: 762,
+    w: 764,
+    h: 714,
+    floorColor: '#dbeafe',
+  },
+  {
+    id: 'shahbagh',
+    label: 'Shahbagh Roundabout',
+    banglaLabel: 'শাহবাগ মোড়',
+    x: 812,
+    y: 762,
+    w: 776,
+    h: 714,
+    floorColor: '#e7dfd1',
+  },
+  {
+    id: 'bus_stand',
+    label: 'Bus Stand & Pump',
+    banglaLabel: 'বাস স্ট্যান্ড',
+    x: 1612,
+    y: 762,
+    w: 764,
+    h: 714,
+    floorColor: '#dcfce7',
+  },
+] as const;
+
+/**
+ * Axis-aligned walls forming outer perimeter and interior room dividers
+ * with generous 160px-180px open doorways connecting every adjacent zone.
+ */
+export const WALL_RECTS: readonly WallRect[] = [
+  // Outer perimeter (24px thick)
+  { x: 0, y: 0, w: 2400, h: 24 },
+  { x: 0, y: 1476, w: 2400, h: 24 },
+  { x: 0, y: 24, w: 24, h: 1452 },
+  { x: 2376, y: 24, w: 24, h: 1452 },
+
+  // Vertical divider 1 (x = 788, doorways y: 300..460 and y: 1040..1200)
+  { x: 788, y: 24, w: 24, h: 276 },
+  { x: 788, y: 460, w: 24, h: 278 },
+  { x: 788, y: 762, w: 24, h: 278 },
+  { x: 788, y: 1200, w: 24, h: 276 },
+
+  // Vertical divider 2 (x = 1588, doorways y: 300..460 and y: 1040..1200)
+  { x: 1588, y: 24, w: 24, h: 276 },
+  { x: 1588, y: 460, w: 24, h: 278 },
+  { x: 1588, y: 762, w: 24, h: 278 },
+  { x: 1588, y: 1200, w: 24, h: 276 },
+
+  // Horizontal divider (y = 738, doorways x: 326..486, 1110..1290, 1914..2074)
+  { x: 24, y: 738, w: 302, h: 24 },
+  { x: 486, y: 738, w: 326, h: 24 },
+  { x: 812, y: 738, w: 298, h: 24 },
+  { x: 1290, y: 738, w: 322, h: 24 },
+  { x: 1612, y: 738, w: 302, h: 24 },
+  { x: 2074, y: 738, w: 302, h: 24 },
+] as const;
+
+export const INTERACTABLES: readonly InteractableDef[] = [
+  {
+    id: 'family_card_desk',
+    zoneId: 'ward_office',
+    label: 'Swipe Family Card',
+    kind: 'task',
+    x: 300,
+    y: 260,
+    radius: 90,
+  },
+  {
+    id: 'boithok_bell',
+    zoneId: 'secretariat',
+    label: 'Ring Boithok Bell',
+    kind: 'bell',
+    x: 1200,
+    y: 360,
+    radius: 90,
+  },
+  {
+    id: 'desco_meter',
+    zoneId: 'karwan_bazar',
+    label: 'Recharge DESCO Meter',
+    kind: 'task',
+    x: 2180,
+    y: 180,
+    radius: 90,
+  },
+  {
+    id: 'lpg_cage',
+    zoneId: 'karwan_bazar',
+    label: 'Inspect LPG Cage',
+    kind: 'task',
+    x: 1840,
+    y: 260,
+    radius: 90,
+  },
+  {
+    id: 'bus_chada_booth',
+    zoneId: 'bus_stand',
+    label: 'Collect Chada Toll',
+    kind: 'chada',
+    x: 1860,
+    y: 1260,
+    radius: 90,
+  },
+  {
+    id: 'thana_cctv',
+    zoneId: 'local_thana',
+    label: 'Check Thana CCTV',
+    kind: 'cctv',
+    x: 260,
+    y: 1240,
+    radius: 90,
+  },
+  {
+    id: 'vent_karwan',
+    zoneId: 'karwan_bazar',
+    label: 'Storm Vent (Karwan)',
+    kind: 'vent',
+    x: 2220,
+    y: 580,
+    radius: 90,
+  },
+  {
+    id: 'vent_bus',
+    zoneId: 'bus_stand',
+    label: 'Storm Vent (Bus Stand)',
+    kind: 'vent',
+    x: 2220,
+    y: 920,
+    radius: 90,
+  },
+  {
+    id: 'vent_thana',
+    zoneId: 'local_thana',
+    label: 'Storm Vent (Thana)',
+    kind: 'vent',
+    x: 160,
+    y: 900,
+    radius: 90,
+  },
+] as const;
+
+/**
+ * Resolves circle-vs-AABB collisions against all walls so walking diagonally
+ * into a wall slides smoothly instead of freezing.
+ */
+export function resolveCircleWallCollisions(
+  x: number,
+  y: number,
+  radius: number,
+  walls: readonly WallRect[],
+): { x: number; y: number } {
+  let rx = x;
+  let ry = y;
+
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const wall of walls) {
+      const closestX = Math.max(wall.x, Math.min(rx, wall.x + wall.w));
+      const closestY = Math.max(wall.y, Math.min(ry, wall.y + wall.h));
+      const dx = rx - closestX;
+      const dy = ry - closestY;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq >= radius * radius) {
+        continue;
+      }
+
+      if (distSq > 1e-8) {
+        const dist = Math.sqrt(distSq);
+        const push = radius - dist;
+        rx += (dx / dist) * push;
+        ry += (dy / dist) * push;
+      } else {
+        // Circle center is inside the wall rect: push out along shallowest axis.
+        const leftPen = rx - wall.x;
+        const rightPen = wall.x + wall.w - rx;
+        const topPen = ry - wall.y;
+        const bottomPen = wall.y + wall.h - ry;
+        const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+
+        if (minPen === leftPen) {
+          rx = wall.x - radius;
+        } else if (minPen === rightPen) {
+          rx = wall.x + wall.w + radius;
+        } else if (minPen === topPen) {
+          ry = wall.y - radius;
+        } else {
+          ry = wall.y + wall.h + radius;
+        }
+      }
+    }
+  }
+
+  return { x: rx, y: ry };
+}
+
+export function getZoneAtPosition(x: number, y: number): ZoneId {
+  for (const zone of ZONE_RECTS) {
+    if (
+      x >= zone.x &&
+      x <= zone.x + zone.w &&
+      y >= zone.y &&
+      y <= zone.y + zone.h
+    ) {
+      return zone.id;
+    }
+  }
+  return 'shahbagh';
+}
+
+export function getZoneMeta(zoneId: ZoneId): ZoneRect {
+  return ZONE_RECTS.find((z) => z.id === zoneId) ?? ZONE_RECTS[4];
+}

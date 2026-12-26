@@ -1,12 +1,20 @@
 export type RoleId = 'citizen' | 'sleeper' | 'muscle';
 
-export type ZoneId =
-  | 'ward_office'
-  | 'secretariat'
-  | 'shahbagh'
-  | 'karwan_bazar'
-  | 'bus_stand'
-  | 'local_thana';
+export {
+  INTERACTABLES,
+  MAP_BOUNDS,
+  SHAHBAGH_SPAWN,
+  WALL_RECTS,
+  ZONE_RECTS,
+  getZoneAtPosition,
+  getZoneMeta,
+  resolveCircleWallCollisions,
+  type InteractableDef,
+  type InteractableKind,
+  type WallRect,
+  type ZoneId,
+  type ZoneRect,
+} from './map.js';
 
 export type GamePhase =
   | 'lobby'
@@ -22,16 +30,11 @@ export const ROOM_CONSTANTS = {
   DEFAULT_PORT: 2567,
 } as const;
 
-export const MAP_BOUNDS = {
-  WIDTH: 1600,
-  HEIGHT: 1000,
-  PADDING: 48,
-} as const;
-
 export const PLAYER_CONFIG = {
   SPEED: 240,
   TICK_RATE: 20,
   MAX_NAME_LENGTH: 16,
+  RADIUS: 22,
 } as const;
 
 export const BEAN_COLORS = [

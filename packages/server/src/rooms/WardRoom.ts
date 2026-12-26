@@ -3,14 +3,18 @@ import { Room, type Client } from 'colyseus';
 import {
   BEAN_COLORS,
   CLIENT_MESSAGES,
-  MAP_BOUNDS,
   PLAYER_CONFIG,
   ROOM_CONSTANTS,
+  SHAHBAGH_SPAWN,
+  WALL_RECTS,
   generateRoomCode,
+  getZoneAtPosition,
   normalizeRoomCode,
+  resolveCircleWallCollisions,
   type GamePhase,
   type JoinRoomOptions,
   type MoveInputPayload,
+  type ZoneId,
 } from '@apa-ashche/shared';
 import {
   clampToMapBounds,
@@ -24,11 +28,13 @@ export const PlayerState = schema(
   {
     sessionId: t.string().default(''),
     name: t.string().default(''),
-    x: t.number().default(MAP_BOUNDS.WIDTH / 2),
-    y: t.number().default(MAP_BOUNDS.HEIGHT / 2),
+    x: t.number().default(SHAHBAGH_SPAWN.x),
+    y: t.number().default(SHAHBAGH_SPAWN.y),
     color: t.string().default(BEAN_COLORS[0]),
     isHost: t.boolean().default(false),
     facingLeft: t.boolean().default(false),
+    currentZone: t.string<ZoneId>().default('shahbagh'),
+    walletTk: t.number().default(500),
   },
   'PlayerState',
 );
@@ -39,10 +45,10 @@ export const WardRoomState = schema(
   {
     roomCode: t.string().default(''),
     phase: t.string<GamePhase>().default('lobby'),
-    civicStability: t.number().default(50),
-    returnPanic: t.number().default(0),
-    inflation: t.number().default(0),
-    descoPower: t.boolean().default(true),
+    civicStability: t.number().default(0),
+    returnPanic: t.number().default(15),
+    inflation: t.number().default(1.25),
+    descoPower: t.number().default(100),
     players: t.map(PlayerState),
   },
   'WardRoomState',
@@ -87,12 +93,15 @@ export class WardRoom extends Room<{
 
   override onJoin(client: Client, options?: Partial<JoinRoomOptions>) {
     const usedColors = Array.from(this.state.players.values()).map((p) => p.color);
-    const jitterX = (Math.random() - 0.5) * 160;
-    const jitterY = (Math.random() - 0.5) * 120;
-    const spawn = clampToMapBounds(
-      MAP_BOUNDS.WIDTH / 2 + jitterX,
-      MAP_BOUNDS.HEIGHT / 2 + jitterY,
+    const jitterX = (Math.random() - 0.5) * 140;
+    const jitterY = (Math.random() - 0.5) * 100;
+    const resolved = resolveCircleWallCollisions(
+      SHAHBAGH_SPAWN.x + jitterX,
+      SHAHBAGH_SPAWN.y + jitterY,
+      PLAYER_CONFIG.RADIUS,
+      WALL_RECTS,
     );
+    const spawn = clampToMapBounds(resolved.x, resolved.y);
 
     const player = new PlayerState();
     player.sessionId = client.sessionId;
@@ -102,12 +111,14 @@ export class WardRoom extends Room<{
     player.color = pickAvailableBeanColor(usedColors);
     player.isHost = this.state.players.size === 0;
     player.facingLeft = false;
+    player.currentZone = getZoneAtPosition(spawn.x, spawn.y);
+    player.walletTk = 500;
 
     this.state.players.set(client.sessionId, player);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
 
     console.log(
-      `[WardRoom] Joined ${this.state.roomCode}: ${player.name} (${client.sessionId}) host=${player.isHost}`,
+      `[WardRoom] Joined ${this.state.roomCode}: ${player.name} (${client.sessionId}) zone=${player.currentZone} host=${player.isHost}`,
     );
   }
 
@@ -118,9 +129,10 @@ export class WardRoom extends Room<{
         return;
       }
 
-      const next = stepPlayerPosition(player.x, player.y, input, deltaTime);
+      const next = stepPlayerPosition(player.x, player.y, input, deltaTime, WALL_RECTS);
       player.x = next.x;
       player.y = next.y;
+      player.currentZone = getZoneAtPosition(next.x, next.y);
 
       if (input.dx !== 0) {
         player.facingLeft = input.dx < 0;
