@@ -1,28 +1,47 @@
 import { schema, t, type SchemaType } from '@colyseus/schema';
 import { Room, type Client } from 'colyseus';
 import {
+  ACTION_COOLDOWNS_MS,
+  ALL_PHASE1_TASKS,
   BEAN_COLORS,
+  CHADA_REWARDS,
   CLIENT_MESSAGES,
   PLAYER_CONFIG,
   ROLE_REVEAL_DURATION_MS,
   ROOM_CONSTANTS,
   SERVER_MESSAGES,
   SHAHBAGH_SPAWN,
+  TASK_DEFINITIONS,
+  VENT_CYCLE,
   WALL_RECTS,
   assignPhase1Roles,
+  calculateCivicStability,
   evaluateWinCondition,
   generateRoomCode,
+  getInteractableById,
+  getNextVentId,
   getZoneAtPosition,
+  isWithinInteractRange,
   normalizeRoomCode,
   resolveCircleWallCollisions,
+  type ActionToastPayload,
+  type ActiveSabotage,
+  type CompleteTaskPayload,
+  type CooldownSyncPayload,
   type FactionId,
   type GamePhase,
   type JoinRoomOptions,
   type MatchEndedPayload,
   type MatchEndedPlayer,
   type MoveInputPayload,
+  type ResolveSabotagePayload,
   type RoleAssignedPayload,
   type RoleId,
+  type SabotageKind,
+  type TaskId,
+  type TaskSyncPayload,
+  type TriggerSabotagePayload,
+  type UseVentPayload,
   type WinReason,
   type ZoneId,
 } from '@apa-ashche/shared';
@@ -63,6 +82,8 @@ export const WardRoomState = schema(
     returnPanic: t.number().default(15),
     inflation: t.number().default(1.25),
     descoPower: t.number().default(100),
+    activeSabotage: t.string<ActiveSabotage>().default(''),
+    sabotageEndsAt: t.number().default(0),
     players: t.map(PlayerState),
   },
   'WardRoomState',
@@ -77,9 +98,12 @@ export class WardRoom extends Room<{
   override maxClients = ROOM_CONSTANTS.MAX_PLAYERS;
   override state = new WardRoomState();
 
-  // Strictly private server-only role storage (NEVER exposed on public Schema state).
+  // Strictly private server-only role/task/cooldown storage.
   private playerRoles = new Map<string, RoleId>();
   private matchRoster = new Map<string, MatchEndedPlayer>();
+  private playerTasks = new Map<string, TaskId[]>();
+  private completedTasks = new Map<string, Set<TaskId>>();
+  private playerCooldowns = new Map<string, CooldownSyncPayload>();
   private inputMap = new Map<string, MoveInputPayload>();
   private phaseTimer: ReturnType<typeof this.clock.setTimeout> | null = null;
 
@@ -110,6 +134,26 @@ export class WardRoom extends Room<{
 
     this.onMessage(CLIENT_MESSAGES.PLAY_AGAIN, (client) => {
       void this.handlePlayAgain(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.COMPLETE_TASK, (client, payload: unknown) => {
+      this.handleCompleteTask(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.TRIGGER_SABOTAGE, (client, payload: unknown) => {
+      this.handleTriggerSabotage(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.RESOLVE_SABOTAGE, (client, payload: unknown) => {
+      this.handleResolveSabotage(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.USE_VENT, (client, payload: unknown) => {
+      this.handleUseVent(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.SKIM_CHADA, (client) => {
+      this.handleSkimChada(client);
     });
 
     this.setSimulationInterval(
@@ -174,9 +218,75 @@ export class WardRoom extends Room<{
     this.state.returnPanic = 15;
     this.state.inflation = 1.25;
     this.state.descoPower = 100;
+    this.state.activeSabotage = '';
+    this.state.sabotageEndsAt = 0;
     this.state.winnerFaction = '';
     this.state.winReason = '';
     this.state.phaseEndsAt = 0;
+  }
+
+  private sendToast(
+    client: Client,
+    message: string,
+    tone: ActionToastPayload['tone'],
+  ): void {
+    const payload: ActionToastPayload = { message, tone };
+    client.send(SERVER_MESSAGES.ACTION_TOAST, payload);
+  }
+
+  private broadcastToast(
+    message: string,
+    tone: ActionToastPayload['tone'],
+  ): void {
+    const payload: ActionToastPayload = { message, tone };
+    this.broadcast(SERVER_MESSAGES.ACTION_TOAST, payload);
+  }
+
+  private sendTaskSync(client: Client): void {
+    const assignedTasks = this.playerTasks.get(client.sessionId) ?? [];
+    const completed = this.completedTasks.get(client.sessionId);
+    const payload: TaskSyncPayload = {
+      assignedTasks: [...assignedTasks],
+      completedTasks: completed ? Array.from(completed) : [],
+    };
+    client.send(SERVER_MESSAGES.TASK_SYNC, payload);
+  }
+
+  private getCooldowns(sessionId: string): CooldownSyncPayload {
+    let entry = this.playerCooldowns.get(sessionId);
+    if (!entry) {
+      entry = { sabotageReadyAt: 0, ventReadyAt: 0, chadaReadyAt: 0 };
+      this.playerCooldowns.set(sessionId, entry);
+    }
+    return entry;
+  }
+
+  private sendCooldownSync(client: Client): void {
+    client.send(SERVER_MESSAGES.COOLDOWN_SYNC, {
+      ...this.getCooldowns(client.sessionId),
+    });
+  }
+
+  private recalculateCivicStability(): void {
+    let totalCitizenTasks = 0;
+    let completedCitizenTasks = 0;
+
+    this.state.players.forEach((_player, sid) => {
+      if (this.playerRoles.get(sid) !== 'citizen') {
+        return;
+      }
+      const assigned = this.playerTasks.get(sid) ?? [];
+      const done = this.completedTasks.get(sid);
+      totalCitizenTasks += assigned.length;
+      if (done) {
+        completedCitizenTasks += done.size;
+      }
+    });
+
+    this.state.civicStability = calculateCivicStability(
+      completedCitizenTasks,
+      totalCitizenTasks,
+    );
   }
 
   private async handleStartMatch(client: Client): Promise<void> {
@@ -207,6 +317,9 @@ export class WardRoom extends Room<{
 
     this.playerRoles.clear();
     this.matchRoster.clear();
+    this.playerTasks.clear();
+    this.completedTasks.clear();
+    this.playerCooldowns.clear();
 
     const sessionIds: string[] = [];
     this.state.players.forEach((player, sessionId) => {
@@ -218,6 +331,13 @@ export class WardRoom extends Room<{
       player.currentZone = getZoneAtPosition(spawn.x, spawn.y);
       player.walletTk = 500;
       player.isDetained = false;
+      this.playerTasks.set(sessionId, [...ALL_PHASE1_TASKS]);
+      this.completedTasks.set(sessionId, new Set<TaskId>());
+      this.playerCooldowns.set(sessionId, {
+        sabotageReadyAt: 0,
+        ventReadyAt: 0,
+        chadaReadyAt: 0,
+      });
     });
 
     const assigned = assignPhase1Roles(sessionIds);
@@ -266,6 +386,8 @@ export class WardRoom extends Room<{
         muscleCount,
       };
       c.send(SERVER_MESSAGES.ROLE_ASSIGNED, payload);
+      this.sendTaskSync(c);
+      this.sendCooldownSync(c);
     }
 
     this.phaseTimer = this.clock.setTimeout(() => {
@@ -279,6 +401,309 @@ export class WardRoom extends Room<{
 
     console.log(
       `[WardRoom] Match started in ${this.state.roomCode} (${sessionIds.length} players, sleepers=${sleeperCount}, muscle=${muscleCount})`,
+    );
+  }
+
+  private handleCompleteTask(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained) {
+      return;
+    }
+    const taskId = (payload as Partial<CompleteTaskPayload> | null)?.taskId;
+    if (!taskId || !(taskId in TASK_DEFINITIONS)) {
+      return;
+    }
+
+    const assigned = this.playerTasks.get(client.sessionId);
+    const done = this.completedTasks.get(client.sessionId);
+    if (!assigned || !done || !assigned.includes(taskId) || done.has(taskId)) {
+      return;
+    }
+
+    const def = TASK_DEFINITIONS[taskId];
+    const station = getInteractableById(def.interactableId);
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.sendToast(client, `Move closer to ${def.label}.`, 'warning');
+      return;
+    }
+
+    done.add(taskId);
+    this.sendTaskSync(client);
+
+    const role = this.playerRoles.get(client.sessionId);
+    if (role === 'citizen') {
+      player.walletTk += def.rewardTk;
+      this.state.inflation = Math.max(
+        1.0,
+        Number((this.state.inflation + def.inflationDelta).toFixed(2)),
+      );
+      this.recalculateCivicStability();
+      this.sendToast(
+        client,
+        `Completed ${def.label} (+৳${def.rewardTk})`,
+        'success',
+      );
+      this.checkAndHandleWin();
+    } else {
+      this.sendToast(
+        client,
+        'Fake task completed (cover maintained)',
+        'info',
+      );
+    }
+  }
+
+  private handleTriggerSabotage(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'sleeper') {
+      return;
+    }
+
+    const kind = (payload as Partial<TriggerSabotagePayload> | null)?.kind;
+    if (kind !== 'desco_blackout' && kind !== 'bus_arson') {
+      return;
+    }
+
+    if (this.state.activeSabotage !== '') {
+      this.sendToast(client, 'A sabotage is already active!', 'warning');
+      return;
+    }
+
+    const now = Date.now();
+    const cooldowns = this.getCooldowns(client.sessionId);
+    if (now < cooldowns.sabotageReadyAt) {
+      const waitSec = Math.ceil((cooldowns.sabotageReadyAt - now) / 1000);
+      this.sendToast(client, `Sabotage ready in ${waitSec}s.`, 'warning');
+      return;
+    }
+
+    cooldowns.sabotageReadyAt = now + ACTION_COOLDOWNS_MS.SABOTAGE;
+    this.sendCooldownSync(client);
+
+    if (kind === 'desco_blackout') {
+      this.state.activeSabotage = 'desco_blackout';
+      this.state.sabotageEndsAt = 0;
+      this.state.descoPower = 0;
+      this.state.returnPanic = Math.min(100, this.state.returnPanic + 8);
+      this.broadcastToast(
+        '⚡ DESCO Blackout! Recharge the meter at Karwan Bazar!',
+        'danger',
+      );
+      this.checkAndHandleWin();
+    } else {
+      this.state.activeSabotage = 'bus_arson';
+      this.state.sabotageEndsAt = now + ACTION_COOLDOWNS_MS.BUS_ARSON_DURATION;
+      this.broadcastToast(
+        '🔥 Bus Stand Cocktail Arson! Defuse at Bus Stand in 35s!',
+        'danger',
+      );
+    }
+  }
+
+  private handleResolveSabotage(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained) {
+      return;
+    }
+
+    const kind = (payload as Partial<ResolveSabotagePayload> | null)?.kind as
+      | SabotageKind
+      | undefined;
+    if (!kind || kind !== this.state.activeSabotage) {
+      return;
+    }
+
+    const targetId = kind === 'desco_blackout' ? 'desco_meter' : 'bus_chada_booth';
+    const station = getInteractableById(targetId);
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.sendToast(client, 'Move closer to fix this sabotage!', 'warning');
+      return;
+    }
+
+    this.state.activeSabotage = '';
+    this.state.sabotageEndsAt = 0;
+    if (kind === 'desco_blackout') {
+      this.state.descoPower = 100;
+      this.broadcastToast('⚡ DESCO Power Restored!', 'success');
+    } else {
+      this.broadcastToast('🧯 Bus Arson Defused!', 'success');
+    }
+  }
+
+  private handleUseVent(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'sleeper') {
+      return;
+    }
+
+    const now = Date.now();
+    const cooldowns = this.getCooldowns(client.sessionId);
+    if (now < cooldowns.ventReadyAt) {
+      const waitSec = Math.ceil((cooldowns.ventReadyAt - now) / 1000);
+      this.sendToast(client, `Vent ready in ${waitSec}s.`, 'warning');
+      return;
+    }
+
+    const fromVentId = (payload as Partial<UseVentPayload> | null)?.fromVentId;
+    if (
+      typeof fromVentId !== 'string' ||
+      !VENT_CYCLE.includes(fromVentId as (typeof VENT_CYCLE)[number])
+    ) {
+      return;
+    }
+
+    const fromVent = getInteractableById(fromVentId);
+    if (
+      !fromVent ||
+      !isWithinInteractRange(
+        player.x,
+        player.y,
+        fromVent.x,
+        fromVent.y,
+        fromVent.radius,
+      )
+    ) {
+      this.sendToast(client, 'Move closer to a Storm Vent.', 'warning');
+      return;
+    }
+
+    const nextVentId = getNextVentId(fromVentId);
+    const nextVent = nextVentId ? getInteractableById(nextVentId) : undefined;
+    if (!nextVent) {
+      return;
+    }
+
+    player.x = nextVent.x;
+    player.y = nextVent.y;
+    player.currentZone = getZoneAtPosition(player.x, player.y);
+    cooldowns.ventReadyAt = now + ACTION_COOLDOWNS_MS.VENT;
+    this.sendCooldownSync(client);
+    this.sendToast(client, `Vented to ${nextVent.label}`, 'info');
+  }
+
+  private handleSkimChada(client: Client): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'muscle') {
+      return;
+    }
+
+    const now = Date.now();
+    const cooldowns = this.getCooldowns(client.sessionId);
+    if (now < cooldowns.chadaReadyAt) {
+      const waitSec = Math.ceil((cooldowns.chadaReadyAt - now) / 1000);
+      this.sendToast(client, `Chada ready in ${waitSec}s.`, 'warning');
+      return;
+    }
+
+    const booth = getInteractableById('bus_chada_booth');
+    if (
+      booth &&
+      isWithinInteractRange(player.x, player.y, booth.x, booth.y, booth.radius)
+    ) {
+      player.walletTk += CHADA_REWARDS.BOOTH_SKIM;
+      this.state.inflation = Number((this.state.inflation + 0.08).toFixed(2));
+      this.state.returnPanic = Math.min(100, this.state.returnPanic + 5);
+      cooldowns.chadaReadyAt = now + ACTION_COOLDOWNS_MS.CHADA;
+      this.sendCooldownSync(client);
+      this.sendToast(
+        client,
+        `Skimmed ৳${CHADA_REWARDS.BOOTH_SKIM} from Chada Booth!`,
+        'warning',
+      );
+      this.checkAndHandleWin();
+      return;
+    }
+
+    // Otherwise check nearby non-detained player to extort
+    let closestTarget: PlayerState | null = null;
+    let closestDistSq = Infinity;
+    this.state.players.forEach((other, sid) => {
+      if (sid === client.sessionId || other.isDetained) {
+        return;
+      }
+      if (
+        !isWithinInteractRange(
+          player.x,
+          player.y,
+          other.x,
+          other.y,
+          CHADA_REWARDS.PLAYER_RANGE,
+        )
+      ) {
+        return;
+      }
+      const dx = player.x - other.x;
+      const dy = player.y - other.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < closestDistSq) {
+        closestTarget = other;
+        closestDistSq = distSq;
+      }
+    });
+
+    if (closestTarget) {
+      const target = closestTarget as PlayerState;
+      const stolen = Math.min(
+        CHADA_REWARDS.PLAYER_EXTORT,
+        Math.max(0, target.walletTk),
+      );
+      target.walletTk = Math.max(0, target.walletTk - stolen);
+      player.walletTk += stolen;
+      cooldowns.chadaReadyAt = now + ACTION_COOLDOWNS_MS.CHADA;
+      this.sendCooldownSync(client);
+      this.sendToast(
+        client,
+        `Skimmed ৳${stolen} Chada from ${target.name}!`,
+        'success',
+      );
+      const targetClient = this.clients.find(
+        (c) => c.sessionId === target.sessionId,
+      );
+      if (targetClient) {
+        this.sendToast(
+          targetClient,
+          'Someone just skimmed Chada from your pocket!',
+          'danger',
+        );
+      }
+      this.checkAndHandleWin();
+      return;
+    }
+
+    this.sendToast(
+      client,
+      'Move near the Bus Stand Chada Booth or another player.',
+      'warning',
     );
   }
 
@@ -298,6 +723,9 @@ export class WardRoom extends Room<{
     this.clearAllInputs();
     this.playerRoles.clear();
     this.matchRoster.clear();
+    this.playerTasks.clear();
+    this.completedTasks.clear();
+    this.playerCooldowns.clear();
     this.resetMeters();
 
     this.state.players.forEach((player) => {
@@ -350,7 +778,6 @@ export class WardRoom extends Room<{
     this.clearPhaseTimer();
     this.clearAllInputs();
 
-    // Update latest stats for still-connected players
     this.state.players.forEach((player, sessionId) => {
       const existing = this.matchRoster.get(sessionId);
       if (existing) {
@@ -361,6 +788,8 @@ export class WardRoom extends Room<{
 
     this.state.phase = 'ended';
     this.state.phaseEndsAt = 0;
+    this.state.activeSabotage = '';
+    this.state.sabotageEndsAt = 0;
     this.state.winnerFaction = winnerFaction;
     this.state.winReason = winReason;
 
@@ -386,6 +815,26 @@ export class WardRoom extends Room<{
       return;
     }
 
+    // Check Bus Arson countdown expiry
+    if (
+      this.state.phase === 'street' &&
+      this.state.activeSabotage === 'bus_arson' &&
+      this.state.sabotageEndsAt > 0 &&
+      Date.now() >= this.state.sabotageEndsAt
+    ) {
+      this.state.returnPanic = Math.min(100, this.state.returnPanic + 30);
+      this.state.activeSabotage = '';
+      this.state.sabotageEndsAt = 0;
+      this.broadcastToast(
+        '🔥 Bus Arson exploded! Return Panic +30%!',
+        'danger',
+      );
+      this.checkAndHandleWin();
+      if (this.state.phase !== 'street') {
+        return;
+      }
+    }
+
     this.state.players.forEach((player, sessionId) => {
       const input = this.inputMap.get(sessionId);
       if (!input || (input.dx === 0 && input.dy === 0)) {
@@ -406,6 +855,7 @@ export class WardRoom extends Room<{
   override onLeave(client: Client, code?: number) {
     const leaving = this.state.players.get(client.sessionId);
     const wasHost = leaving?.isHost === true;
+    const leavingRole = this.playerRoles.get(client.sessionId);
 
     const rosterEntry = this.matchRoster.get(client.sessionId);
     if (rosterEntry && leaving) {
@@ -416,6 +866,9 @@ export class WardRoom extends Room<{
     this.state.players.delete(client.sessionId);
     this.inputMap.delete(client.sessionId);
     this.playerRoles.delete(client.sessionId);
+    this.playerTasks.delete(client.sessionId);
+    this.completedTasks.delete(client.sessionId);
+    this.playerCooldowns.delete(client.sessionId);
 
     if (wasHost && this.state.players.size > 0) {
       const nextHost = this.state.players.values().next().value;
@@ -425,6 +878,9 @@ export class WardRoom extends Room<{
     }
 
     if (this.state.phase === 'street' || this.state.phase === 'role_reveal') {
+      if (leavingRole === 'citizen') {
+        this.recalculateCivicStability();
+      }
       this.checkAndHandleWin();
     }
 
@@ -438,6 +894,9 @@ export class WardRoom extends Room<{
     this.inputMap.clear();
     this.playerRoles.clear();
     this.matchRoster.clear();
+    this.playerTasks.clear();
+    this.completedTasks.clear();
+    this.playerCooldowns.clear();
     console.log(`[WardRoom] Disposed ${this.roomId} (roomCode=${this.state.roomCode})`);
   }
 }

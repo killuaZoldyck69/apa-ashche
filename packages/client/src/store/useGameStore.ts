@@ -3,6 +3,10 @@ import {
   CLIENT_MESSAGES,
   SERVER_MESSAGES,
   normalizeRoomCode,
+  type ActionToastPayload,
+  type ActionToastTone,
+  type ActiveSabotage,
+  type CooldownSyncPayload,
   type GamePhase,
   type InteractableDef,
   type JoinRoomOptions,
@@ -10,6 +14,9 @@ import {
   type MatchErrorPayload,
   type RoleAssignedPayload,
   type RoleId,
+  type SabotageKind,
+  type TaskId,
+  type TaskSyncPayload,
   type ZoneId,
 } from '@apa-ashche/shared';
 import { create } from 'zustand';
@@ -19,6 +26,7 @@ import type {
 } from '../../../server/src/rooms/WardRoom.js';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error';
+export type ActiveModal = null | TaskId | 'defuse_arson' | 'sabotage_menu';
 
 interface GameStoreState {
   status: ConnectionStatus;
@@ -41,6 +49,16 @@ interface GameStoreState {
   matchResult: MatchEndedPayload | null;
   hideRoleBadge: boolean;
 
+  // Street mechanics state
+  activeSabotage: ActiveSabotage;
+  sabotageEndsAt: number;
+  assignedTasks: TaskId[];
+  completedTasks: TaskId[];
+  sabotageReadyAt: number;
+  ventReadyAt: number;
+  chadaReadyAt: number;
+  activeModal: ActiveModal;
+
   // Authoritative telemetry & local player HUD state
   civicStability: number;
   returnPanic: number;
@@ -53,6 +71,7 @@ interface GameStoreState {
   nearbyInteractable: InteractableDef | null;
   isMapOpen: boolean;
   toastMessage: string | null;
+  toastTone: ActionToastTone;
 
   connectToRoom: (name: string, rawRoomCode: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
@@ -60,10 +79,16 @@ interface GameStoreState {
   startMatch: () => void;
   playAgain: () => void;
   toggleHideRoleBadge: () => void;
+  setActiveModal: (modal: ActiveModal) => void;
+  completeTask: (taskId: TaskId) => void;
+  triggerSabotage: (kind: SabotageKind) => void;
+  resolveSabotage: (kind: SabotageKind) => void;
+  useVent: (fromVentId: string) => void;
+  skimChada: () => void;
   setNearbyInteractable: (item: InteractableDef | null) => void;
   toggleMap: () => void;
   setMapOpen: (open: boolean) => void;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: ActionToastTone) => void;
 }
 
 const SERVER_URL =
@@ -114,6 +139,17 @@ const DEFAULT_MATCH_STATE = {
   hideRoleBadge: false,
 };
 
+const DEFAULT_MECHANICS_STATE = {
+  activeSabotage: '' as ActiveSabotage,
+  sabotageEndsAt: 0,
+  assignedTasks: [] as TaskId[],
+  completedTasks: [] as TaskId[],
+  sabotageReadyAt: 0,
+  ventReadyAt: 0,
+  chadaReadyAt: 0,
+  activeModal: null as ActiveModal,
+};
+
 const DEFAULT_HUD_STATE = {
   civicStability: 0,
   returnPanic: 15,
@@ -124,6 +160,7 @@ const DEFAULT_HUD_STATE = {
   nearbyInteractable: null as InteractableDef | null,
   isMapOpen: false,
   toastMessage: null as string | null,
+  toastTone: 'info' as ActionToastTone,
 };
 
 export const useGameStore = create<GameStoreState>((set, get) => ({
@@ -135,6 +172,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   errorMessage: null,
   room: null,
   ...DEFAULT_MATCH_STATE,
+  ...DEFAULT_MECHANICS_STATE,
   ...DEFAULT_HUD_STATE,
 
   connectToRoom: async (name: string, rawRoomCode: string) => {
@@ -194,9 +232,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
               matchResult: null,
               hideRoleBadge: false,
               isMapOpen: false,
+              ...DEFAULT_MECHANICS_STATE,
             });
           } else if (nextPhase === 'role_reveal' || nextPhase === 'ended') {
-            set({ phase: nextPhase, isMapOpen: false });
+            set({ phase: nextPhase, isMapOpen: false, activeModal: null });
           } else {
             set({ phase: nextPhase });
           }
@@ -210,6 +249,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         callbacks.listen('returnPanic', (v: number) => set({ returnPanic: v })),
         callbacks.listen('inflation', (v: number) => set({ inflation: v })),
         callbacks.listen('descoPower', (v: number) => set({ descoPower: v })),
+        callbacks.listen('activeSabotage', (sab: ActiveSabotage) =>
+          set({ activeSabotage: sab }),
+        ),
+        callbacks.listen('sabotageEndsAt', (ts: number) =>
+          set({ sabotageEndsAt: ts }),
+        ),
       );
 
       cleanups.push(
@@ -261,6 +306,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           set({
             matchResult: payload,
             isMapOpen: false,
+            activeModal: null,
           });
         },
       );
@@ -268,11 +314,46 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       const offError = room.onMessage(
         SERVER_MESSAGES.MATCH_ERROR,
         (payload: MatchErrorPayload) => {
-          get().showToast(payload.message);
+          get().showToast(payload.message, 'danger');
         },
       );
 
-      cleanups.push(offRole, offEnded, offError);
+      const offTaskSync = room.onMessage(
+        SERVER_MESSAGES.TASK_SYNC,
+        (payload: TaskSyncPayload) => {
+          set({
+            assignedTasks: payload.assignedTasks,
+            completedTasks: payload.completedTasks,
+          });
+        },
+      );
+
+      const offCooldownSync = room.onMessage(
+        SERVER_MESSAGES.COOLDOWN_SYNC,
+        (payload: CooldownSyncPayload) => {
+          set({
+            sabotageReadyAt: payload.sabotageReadyAt,
+            ventReadyAt: payload.ventReadyAt,
+            chadaReadyAt: payload.chadaReadyAt,
+          });
+        },
+      );
+
+      const offToast = room.onMessage(
+        SERVER_MESSAGES.ACTION_TOAST,
+        (payload: ActionToastPayload) => {
+          get().showToast(payload.message, payload.tone);
+        },
+      );
+
+      cleanups.push(
+        offRole,
+        offEnded,
+        offError,
+        offTaskSync,
+        offCooldownSync,
+        offToast,
+      );
 
       const onLeaveHandler = () => {
         if (get().room === room) {
@@ -284,6 +365,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             mySessionId: null,
             playerCount: 0,
             ...DEFAULT_MATCH_STATE,
+            ...DEFAULT_MECHANICS_STATE,
             ...DEFAULT_HUD_STATE,
           });
         }
@@ -310,6 +392,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         playerCount: room.state?.players?.size ?? 1,
         errorMessage: null,
         ...DEFAULT_MATCH_STATE,
+        ...DEFAULT_MECHANICS_STATE,
         ...DEFAULT_HUD_STATE,
       });
     } catch (err) {
@@ -322,6 +405,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         playerCount: 0,
         errorMessage: formatConnectionError(err),
         ...DEFAULT_MATCH_STATE,
+        ...DEFAULT_MECHANICS_STATE,
         ...DEFAULT_HUD_STATE,
       });
     }
@@ -338,6 +422,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       playerCount: 0,
       errorMessage: null,
       ...DEFAULT_MATCH_STATE,
+      ...DEFAULT_MECHANICS_STATE,
       ...DEFAULT_HUD_STATE,
     });
     if (room) {
@@ -364,7 +449,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     try {
       room.send(CLIENT_MESSAGES.START_MATCH);
     } catch {
-      get().showToast('Could not send start match request.');
+      get().showToast('Could not send start match request.', 'danger');
     }
   },
 
@@ -376,12 +461,67 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     try {
       room.send(CLIENT_MESSAGES.PLAY_AGAIN);
     } catch {
-      get().showToast('Could not return to lobby.');
+      get().showToast('Could not return to lobby.', 'danger');
     }
   },
 
   toggleHideRoleBadge: () => {
     set((state) => ({ hideRoleBadge: !state.hideRoleBadge }));
+  },
+
+  setActiveModal: (modal) => {
+    set({ activeModal: modal, isMapOpen: modal ? false : get().isMapOpen });
+  },
+
+  completeTask: (taskId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.COMPLETE_TASK, { taskId });
+    } catch {
+      get().showToast('Failed to submit task.', 'danger');
+    }
+  },
+
+  triggerSabotage: (kind) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.TRIGGER_SABOTAGE, { kind });
+      set({ activeModal: null });
+    } catch {
+      get().showToast('Failed to trigger sabotage.', 'danger');
+    }
+  },
+
+  resolveSabotage: (kind) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.RESOLVE_SABOTAGE, { kind });
+    } catch {
+      get().showToast('Failed to resolve sabotage.', 'danger');
+    }
+  },
+
+  useVent: (fromVentId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.USE_VENT, { fromVentId });
+    } catch {
+      get().showToast('Failed to enter Storm Vent.', 'danger');
+    }
+  },
+
+  skimChada: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.SKIM_CHADA);
+    } catch {
+      get().showToast('Failed to skim Chada.', 'danger');
+    }
   },
 
   setNearbyInteractable: (item) => {
@@ -393,8 +533,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   toggleMap: () => {
-    const phase = get().phase;
-    if (phase !== 'lobby' && phase !== 'street') {
+    const { phase, activeModal } = get();
+    if (activeModal !== null || (phase !== 'lobby' && phase !== 'street')) {
       return;
     }
     set((state) => ({ isMapOpen: !state.isMapOpen }));
@@ -404,12 +544,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ isMapOpen: open });
   },
 
-  showToast: (message) => {
+  showToast: (message, tone = 'info') => {
     clearToastTimer();
-    set({ toastMessage: message });
+    set({ toastMessage: message, toastTone: tone });
     toastTimer = window.setTimeout(() => {
       set({ toastMessage: null });
       toastTimer = null;
-    }, 2600);
+    }, 3000);
   },
 }));

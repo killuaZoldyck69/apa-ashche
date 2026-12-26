@@ -34,6 +34,32 @@ export {
   type WinResult,
 } from './roles.js';
 
+export {
+  ACTION_COOLDOWNS_MS,
+  ALL_PHASE1_TASKS,
+  CHADA_REWARDS,
+  INTERACT_GRACE_PX,
+  TASK_DEFINITIONS,
+  VENT_CYCLE,
+  calculateCivicStability,
+  getInteractableById,
+  getNextVentId,
+  getTaskByInteractableId,
+  isWithinInteractRange,
+  type ActionToastPayload,
+  type ActionToastTone,
+  type ActiveSabotage,
+  type CompleteTaskPayload,
+  type CooldownSyncPayload,
+  type ResolveSabotagePayload,
+  type SabotageKind,
+  type TaskDefinition,
+  type TaskId,
+  type TaskSyncPayload,
+  type TriggerSabotagePayload,
+  type UseVentPayload,
+} from './mechanics.js';
+
 export type GamePhase =
   | 'lobby'
   | 'role_reveal'
@@ -72,12 +98,20 @@ export const CLIENT_MESSAGES = {
   MOVE_INPUT: 'move_input',
   START_MATCH: 'start_match',
   PLAY_AGAIN: 'play_again',
+  COMPLETE_TASK: 'complete_task',
+  TRIGGER_SABOTAGE: 'trigger_sabotage',
+  RESOLVE_SABOTAGE: 'resolve_sabotage',
+  USE_VENT: 'use_vent',
+  SKIM_CHADA: 'skim_chada',
 } as const;
 
 export const SERVER_MESSAGES = {
   ROLE_ASSIGNED: 'role_assigned',
   MATCH_ENDED: 'match_ended',
   MATCH_ERROR: 'match_error',
+  TASK_SYNC: 'task_sync',
+  ACTION_TOAST: 'action_toast',
+  COOLDOWN_SYNC: 'cooldown_sync',
 } as const;
 
 export interface MoveInputPayload {

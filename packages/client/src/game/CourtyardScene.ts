@@ -40,6 +40,10 @@ export class CourtyardScene extends Phaser.Scene {
   private keys: MovementKeys | null = null;
   private moveVector = new Phaser.Math.Vector2(0, 0);
   private highlightGraphics: Phaser.GameObjects.Graphics | null = null;
+  private arsonGraphics: Phaser.GameObjects.Graphics | null = null;
+  private blackoutMaskCitizen: Phaser.GameObjects.Image | null = null;
+  private blackoutMaskSleeper: Phaser.GameObjects.Image | null = null;
+  private blackoutFill: Phaser.GameObjects.Graphics | null = null;
   private lastNearbyId: string | null = null;
   private lastSentDx = 0;
   private lastSentDy = 0;
@@ -61,6 +65,11 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.highlightGraphics = this.add.graphics();
     this.highlightGraphics.setDepth(-0.5);
+
+    this.arsonGraphics = this.add.graphics();
+    this.arsonGraphics.setDepth(1800);
+
+    this.setupBlackoutOverlay();
 
     this.cameras.main.setBounds(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
     this.cameras.main.centerOn(MAP_BOUNDS.WIDTH / 2, MAP_BOUNDS.HEIGHT / 2);
@@ -645,13 +654,136 @@ export class CourtyardScene extends Phaser.Scene {
     }
   }
 
+  private createBlackoutTexture(key: string, clearRadius: number): void {
+    if (this.textures.exists(key)) {
+      return;
+    }
+    const size = 1024;
+    const half = size / 2;
+    const canvasTex = this.textures.createCanvas(key, size, size);
+    if (!canvasTex) {
+      return;
+    }
+    const ctx = canvasTex.context;
+    ctx.clearRect(0, 0, size, size);
+    const grad = ctx.createRadialGradient(
+      half,
+      half,
+      clearRadius * 0.65,
+      half,
+      half,
+      clearRadius * 1.15,
+    );
+    grad.addColorStop(0, 'rgba(9, 13, 22, 0)');
+    grad.addColorStop(0.55, 'rgba(9, 13, 22, 0.55)');
+    grad.addColorStop(1, 'rgba(9, 13, 22, 0.96)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    canvasTex.refresh();
+  }
+
+  private setupBlackoutOverlay(): void {
+    this.createBlackoutTexture('blackout_220', 220);
+    this.createBlackoutTexture('blackout_340', 340);
+
+    this.blackoutFill = this.add.graphics();
+    this.blackoutFill.setScrollFactor(0);
+    this.blackoutFill.setDepth(5000);
+    this.blackoutFill.setVisible(false);
+
+    this.blackoutMaskCitizen = this.add
+      .image(0, 0, 'blackout_220')
+      .setScrollFactor(0)
+      .setDepth(5001)
+      .setVisible(false);
+
+    this.blackoutMaskSleeper = this.add
+      .image(0, 0, 'blackout_340')
+      .setScrollFactor(0)
+      .setDepth(5001)
+      .setVisible(false);
+  }
+
+  private updateSabotageVisuals(time: number): void {
+    const { activeSabotage, myRole, mySessionId } = useGameStore.getState();
+
+    // Bus Arson pulsing cartoon flames
+    if (this.arsonGraphics) {
+      this.arsonGraphics.clear();
+      if (activeSabotage === 'bus_arson') {
+        const flicker = Math.sin(time * 0.015) * 10;
+        const flicker2 = Math.cos(time * 0.021) * 8;
+        const flames = [
+          { x: 1800, y: 940, r: 42 + flicker },
+          { x: 1890, y: 928, r: 54 + flicker2 },
+          { x: 1980, y: 944, r: 40 + flicker },
+        ];
+        for (const f of flames) {
+          this.arsonGraphics.fillStyle(0xef4444, 0.88);
+          this.arsonGraphics.fillCircle(f.x, f.y, f.r);
+          this.arsonGraphics.fillStyle(0xf97316, 0.9);
+          this.arsonGraphics.fillCircle(f.x, f.y - 6, f.r * 0.68);
+          this.arsonGraphics.fillStyle(0xfef08a, 0.95);
+          this.arsonGraphics.fillCircle(f.x, f.y - 10, f.r * 0.36);
+        }
+        // Pulsing red defuse beacon around bus_chada_booth (1860, 1260)
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
+        this.arsonGraphics.lineStyle(6, 0xef4444, 0.6 + pulse * 0.4);
+        this.arsonGraphics.strokeCircle(1860, 1260, 56 + pulse * 18);
+      }
+    }
+
+    // DESCO Blackout radial darkness cutout centered on local player
+    const showBlackout = activeSabotage === 'desco_blackout';
+    const useSleeperMask = myRole === 'sleeper';
+    const activeImg = useSleeperMask
+      ? this.blackoutMaskSleeper
+      : this.blackoutMaskCitizen;
+    const inactiveImg = useSleeperMask
+      ? this.blackoutMaskCitizen
+      : this.blackoutMaskSleeper;
+
+    if (inactiveImg) inactiveImg.setVisible(false);
+    if (!showBlackout || !activeImg || !this.blackoutFill) {
+      activeImg?.setVisible(false);
+      this.blackoutFill?.setVisible(false);
+      return;
+    }
+
+    const myAvatar = mySessionId ? this.avatars.get(mySessionId) : undefined;
+    const cam = this.cameras.main;
+    const screenX = myAvatar ? myAvatar.container.x - cam.scrollX : cam.width / 2;
+    const screenY = myAvatar ? myAvatar.container.y - cam.scrollY : cam.height / 2;
+
+    activeImg.setPosition(screenX, screenY);
+    activeImg.setVisible(true);
+
+    // Fill outer area beyond the 1024x1024 radial sprite with solid darkness
+    const half = 512;
+    const left = screenX - half;
+    const right = screenX + half;
+    const top = screenY - half;
+    const bottom = screenY + half;
+    const vw = cam.width;
+    const vh = cam.height;
+
+    this.blackoutFill.clear();
+    this.blackoutFill.fillStyle(0x090d16, 0.96);
+    if (top > 0) this.blackoutFill.fillRect(0, 0, vw, top);
+    if (bottom < vh) this.blackoutFill.fillRect(0, bottom, vw, vh - bottom);
+    if (left > 0) this.blackoutFill.fillRect(0, Math.max(0, top), left, Math.min(vh, bottom) - Math.max(0, top));
+    if (right < vw) this.blackoutFill.fillRect(right, Math.max(0, top), vw - right, Math.min(vh, bottom) - Math.max(0, top));
+    this.blackoutFill.setVisible(true);
+  }
+
   override update(time: number, delta: number): void {
     if (this.isShuttingDown) {
       return;
     }
 
-    const { isMapOpen, phase } = useGameStore.getState();
-    const canMove = !isMapOpen && (phase === 'lobby' || phase === 'street');
+    const { isMapOpen, activeModal, phase } = useGameStore.getState();
+    const canMove =
+      !isMapOpen && activeModal === null && (phase === 'lobby' || phase === 'street');
 
     if (this.keys && canMove) {
       let ix = 0;
@@ -674,16 +806,24 @@ export class CourtyardScene extends Phaser.Scene {
     const alpha = Math.min(1, 1 - Math.exp(-15 * dtSec));
 
     this.avatars.forEach((avatar) => {
-      avatar.container.x = Phaser.Math.Linear(
-        avatar.container.x,
-        avatar.player.x,
-        alpha,
-      );
-      avatar.container.y = Phaser.Math.Linear(
-        avatar.container.y,
-        avatar.player.y,
-        alpha,
-      );
+      const dx = avatar.player.x - avatar.container.x;
+      const dy = avatar.player.y - avatar.container.y;
+      if (dx * dx + dy * dy > 300 * 300) {
+        // Snap immediately on vent teleport or round respawn instead of lerping through walls
+        avatar.container.x = avatar.player.x;
+        avatar.container.y = avatar.player.y;
+      } else {
+        avatar.container.x = Phaser.Math.Linear(
+          avatar.container.x,
+          avatar.player.x,
+          alpha,
+        );
+        avatar.container.y = Phaser.Math.Linear(
+          avatar.container.y,
+          avatar.player.y,
+          alpha,
+        );
+      }
       avatar.container.setDepth(avatar.container.y);
       avatar.bodyGroup.setScale(avatar.player.facingLeft ? -1 : 1, 1);
     });
@@ -697,6 +837,8 @@ export class CourtyardScene extends Phaser.Scene {
         useGameStore.getState().setNearbyInteractable(null);
       }
     }
+
+    this.updateSabotageVisuals(time);
   }
 
   private handleTeardown(): void {

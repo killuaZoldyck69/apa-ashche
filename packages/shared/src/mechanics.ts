@@ -1,0 +1,161 @@
+import {
+  INTERACTABLES,
+  type InteractableDef,
+  type ZoneId,
+} from './map.js';
+
+export type TaskId = 'swipe_family_card' | 'desco_recharge' | 'deliver_tcb_oil';
+export type SabotageKind = 'desco_blackout' | 'bus_arson';
+export type ActiveSabotage = '' | SabotageKind;
+export type ActionToastTone = 'success' | 'warning' | 'danger' | 'info';
+
+export const ALL_PHASE1_TASKS: readonly TaskId[] = [
+  'swipe_family_card',
+  'desco_recharge',
+  'deliver_tcb_oil',
+] as const;
+
+export interface TaskDefinition {
+  id: TaskId;
+  label: string;
+  banglaLabel: string;
+  interactableId: string;
+  zoneId: ZoneId;
+  rewardTk: number;
+  inflationDelta: number;
+}
+
+export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
+  swipe_family_card: {
+    id: 'swipe_family_card',
+    label: 'Swipe Family Card',
+    banglaLabel: 'ফ্যামিলি কার্ড সোয়াইপ',
+    interactableId: 'family_card_desk',
+    zoneId: 'ward_office',
+    rewardTk: 250,
+    inflationDelta: -0.1,
+  },
+  desco_recharge: {
+    id: 'desco_recharge',
+    label: 'Recharge DESCO Meter',
+    banglaLabel: 'ডেসকো মিটার রিচার্জ',
+    interactableId: 'desco_meter',
+    zoneId: 'karwan_bazar',
+    rewardTk: 250,
+    inflationDelta: -0.05,
+  },
+  deliver_tcb_oil: {
+    id: 'deliver_tcb_oil',
+    label: 'Inspect LPG & TCB Oil',
+    banglaLabel: 'এলপিজি ও টিসিবি তেল',
+    interactableId: 'lpg_cage',
+    zoneId: 'karwan_bazar',
+    rewardTk: 300,
+    inflationDelta: -0.1,
+  },
+};
+
+export const VENT_CYCLE = [
+  'vent_karwan',
+  'vent_bus',
+  'vent_thana',
+] as const;
+
+export const ACTION_COOLDOWNS_MS = {
+  SABOTAGE: 30_000,
+  VENT: 5_000,
+  CHADA: 18_000,
+  BUS_ARSON_DURATION: 35_000,
+} as const;
+
+export const CHADA_REWARDS = {
+  BOOTH_SKIM: 850,
+  PLAYER_EXTORT: 700,
+  PLAYER_RANGE: 120,
+} as const;
+
+export const INTERACT_GRACE_PX = 24;
+
+export interface CompleteTaskPayload {
+  taskId: TaskId;
+}
+
+export interface TriggerSabotagePayload {
+  kind: SabotageKind;
+}
+
+export interface ResolveSabotagePayload {
+  kind: SabotageKind;
+}
+
+export interface UseVentPayload {
+  fromVentId: string;
+}
+
+export interface TaskSyncPayload {
+  assignedTasks: TaskId[];
+  completedTasks: TaskId[];
+}
+
+export interface ActionToastPayload {
+  message: string;
+  tone: ActionToastTone;
+}
+
+export interface CooldownSyncPayload {
+  sabotageReadyAt: number;
+  ventReadyAt: number;
+  chadaReadyAt: number;
+}
+
+export function calculateCivicStability(
+  completedCitizenTasks: number,
+  totalCitizenTasks: number,
+): number {
+  if (!Number.isFinite(totalCitizenTasks) || totalCitizenTasks <= 0) {
+    return 0;
+  }
+  const safeCompleted = Number.isFinite(completedCitizenTasks)
+    ? Math.max(0, completedCitizenTasks)
+    : 0;
+  return Math.min(100, Math.max(0, Math.round((safeCompleted / totalCitizenTasks) * 100)));
+}
+
+export function getNextVentId(currentVentId: string): string | null {
+  const index = VENT_CYCLE.indexOf(currentVentId as (typeof VENT_CYCLE)[number]);
+  if (index === -1) {
+    return null;
+  }
+  return VENT_CYCLE[(index + 1) % VENT_CYCLE.length];
+}
+
+export function isWithinInteractRange(
+  px: number,
+  py: number,
+  tx: number,
+  ty: number,
+  radius: number,
+): boolean {
+  if (
+    !Number.isFinite(px) ||
+    !Number.isFinite(py) ||
+    !Number.isFinite(tx) ||
+    !Number.isFinite(ty) ||
+    !Number.isFinite(radius)
+  ) {
+    return false;
+  }
+  return Math.hypot(px - tx, py - ty) <= radius + INTERACT_GRACE_PX;
+}
+
+export function getInteractableById(id: string): InteractableDef | undefined {
+  return INTERACTABLES.find((item) => item.id === id);
+}
+
+export function getTaskByInteractableId(
+  interactableId: string,
+): TaskDefinition | undefined {
+  return Object.values(TASK_DEFINITIONS).find(
+    (task) => task.interactableId === interactableId,
+  );
+}

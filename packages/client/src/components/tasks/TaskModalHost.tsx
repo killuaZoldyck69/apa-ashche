@@ -1,0 +1,39 @@
+import { useEffect } from 'react';
+import { useGameStore } from '../../store/useGameStore';
+import { SabotageMenu } from '../SabotageMenu';
+import { BusArsonDefuseModal } from './BusArsonDefuseModal';
+import { DescoKeypadModal } from './DescoKeypadModal';
+import { FamilyCardModal } from './FamilyCardModal';
+import { TcbOilModal } from './TcbOilModal';
+
+export function TaskModalHost() {
+  const activeModal = useGameStore((s) => s.activeModal);
+  const setActiveModal = useGameStore((s) => s.setActiveModal);
+
+  useEffect(() => {
+    if (!activeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setActiveModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeModal, setActiveModal]);
+
+  switch (activeModal) {
+    case 'swipe_family_card':
+      return <FamilyCardModal />;
+    case 'desco_recharge':
+      return <DescoKeypadModal />;
+    case 'deliver_tcb_oil':
+      return <TcbOilModal />;
+    case 'defuse_arson':
+      return <BusArsonDefuseModal />;
+    case 'sabotage_menu':
+      return <SabotageMenu />;
+    default:
+      return null;
+  }
+}
