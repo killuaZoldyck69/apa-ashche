@@ -4,6 +4,7 @@ import {
   ACTION_COOLDOWNS_MS,
   ALL_PHASE1_TASKS,
   BEAN_COLORS,
+  BOITHOK_CONFIG,
   CHADA_REWARDS,
   CLIENT_MESSAGES,
   PLAYER_CONFIG,
@@ -24,10 +25,15 @@ import {
   isWithinInteractRange,
   normalizeRoomCode,
   resolveCircleWallCollisions,
+  tallyBoithokVotes,
   type ActionToastPayload,
   type ActiveSabotage,
+  type BoithokChatMessage,
+  type BoithokStartedPayload,
+  type CastVotePayload,
   type CompleteTaskPayload,
   type CooldownSyncPayload,
+  type EjectionResultPayload,
   type FactionId,
   type GamePhase,
   type JoinRoomOptions,
@@ -38,6 +44,7 @@ import {
   type RoleAssignedPayload,
   type RoleId,
   type SabotageKind,
+  type SendBoithokChatPayload,
   type TaskId,
   type TaskSyncPayload,
   type TriggerSabotagePayload,
@@ -65,6 +72,8 @@ export const PlayerState = schema(
     currentZone: t.string<ZoneId>().default('shahbagh'),
     walletTk: t.number().default(500),
     isDetained: t.boolean().default(false),
+    hasVoted: t.boolean().default(false),
+    emergencyCallsLeft: t.number().default(BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER),
   },
   'PlayerState',
 );
@@ -84,6 +93,9 @@ export const WardRoomState = schema(
     descoPower: t.number().default(100),
     activeSabotage: t.string<ActiveSabotage>().default(''),
     sabotageEndsAt: t.number().default(0),
+    meetingCallerId: t.string().default(''),
+    votingOpenAt: t.number().default(0),
+    boithokReadyAt: t.number().default(0),
     players: t.map(PlayerState),
   },
   'WardRoomState',
@@ -98,14 +110,20 @@ export class WardRoom extends Room<{
   override maxClients = ROOM_CONSTANTS.MAX_PLAYERS;
   override state = new WardRoomState();
 
-  // Strictly private server-only role/task/cooldown storage.
+  // Strictly private server-only role/task/cooldown/vote storage.
   private playerRoles = new Map<string, RoleId>();
   private matchRoster = new Map<string, MatchEndedPlayer>();
   private playerTasks = new Map<string, TaskId[]>();
   private completedTasks = new Map<string, Set<TaskId>>();
   private playerCooldowns = new Map<string, CooldownSyncPayload>();
+  private boithokVotes = new Map<string, string>();
+  private lastChatAt = new Map<string, number>();
   private inputMap = new Map<string, MoveInputPayload>();
   private phaseTimer: ReturnType<typeof this.clock.setTimeout> | null = null;
+  private boithokTimer: ReturnType<typeof this.clock.setTimeout> | null = null;
+  private ejectionTimer: ReturnType<typeof this.clock.setTimeout> | null = null;
+  private earlyLockInScheduled = false;
+  private chatCounter = 0;
 
   override async onCreate(options?: Partial<JoinRoomOptions>) {
     const normalized =
@@ -156,6 +174,18 @@ export class WardRoom extends Room<{
       this.handleSkimChada(client);
     });
 
+    this.onMessage(CLIENT_MESSAGES.CALL_BOITHOK, (client) => {
+      this.handleCallBoithok(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.CAST_VOTE, (client, payload: unknown) => {
+      this.handleCastVote(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.SEND_BOITHOK_CHAT, (client, payload: unknown) => {
+      this.handleSendBoithokChat(client, payload);
+    });
+
     this.setSimulationInterval(
       (deltaTime) => this.stepSimulation(deltaTime),
       1000 / PLAYER_CONFIG.TICK_RATE,
@@ -179,6 +209,8 @@ export class WardRoom extends Room<{
     player.currentZone = getZoneAtPosition(spawn.x, spawn.y);
     player.walletTk = 500;
     player.isDetained = false;
+    player.hasVoted = false;
+    player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
 
     this.state.players.set(client.sessionId, player);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
@@ -206,11 +238,20 @@ export class WardRoom extends Room<{
     });
   }
 
-  private clearPhaseTimer(): void {
+  private clearAllTimers(): void {
     if (this.phaseTimer) {
       this.phaseTimer.clear();
       this.phaseTimer = null;
     }
+    if (this.boithokTimer) {
+      this.boithokTimer.clear();
+      this.boithokTimer = null;
+    }
+    if (this.ejectionTimer) {
+      this.ejectionTimer.clear();
+      this.ejectionTimer = null;
+    }
+    this.earlyLockInScheduled = false;
   }
 
   private resetMeters(): void {
@@ -220,6 +261,9 @@ export class WardRoom extends Room<{
     this.state.descoPower = 100;
     this.state.activeSabotage = '';
     this.state.sabotageEndsAt = 0;
+    this.state.meetingCallerId = '';
+    this.state.votingOpenAt = 0;
+    this.state.boithokReadyAt = 0;
     this.state.winnerFaction = '';
     this.state.winReason = '';
     this.state.phaseEndsAt = 0;
@@ -311,7 +355,7 @@ export class WardRoom extends Room<{
     }
 
     await this.lock();
-    this.clearPhaseTimer();
+    this.clearAllTimers();
     this.clearAllInputs();
     this.resetMeters();
 
@@ -320,6 +364,8 @@ export class WardRoom extends Room<{
     this.playerTasks.clear();
     this.completedTasks.clear();
     this.playerCooldowns.clear();
+    this.boithokVotes.clear();
+    this.lastChatAt.clear();
 
     const sessionIds: string[] = [];
     this.state.players.forEach((player, sessionId) => {
@@ -331,6 +377,8 @@ export class WardRoom extends Room<{
       player.currentZone = getZoneAtPosition(spawn.x, spawn.y);
       player.walletTk = 500;
       player.isDetained = false;
+      player.hasVoted = false;
+      player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
       this.playerTasks.set(sessionId, [...ALL_PHASE1_TASKS]);
       this.completedTasks.set(sessionId, new Set<TaskId>());
       this.playerCooldowns.set(sessionId, {
@@ -409,9 +457,15 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDetained) {
+    if (!player) {
       return;
     }
+    const role = this.playerRoles.get(client.sessionId);
+    // OSD Ghosts can finish tasks ONLY if they are Citizens.
+    if (player.isDetained && role !== 'citizen') {
+      return;
+    }
+
     const taskId = (payload as Partial<CompleteTaskPayload> | null)?.taskId;
     if (!taskId || !(taskId in TASK_DEFINITIONS)) {
       return;
@@ -436,7 +490,6 @@ export class WardRoom extends Room<{
     done.add(taskId);
     this.sendTaskSync(client);
 
-    const role = this.playerRoles.get(client.sessionId);
     if (role === 'citizen') {
       player.walletTk += def.rewardTk;
       this.state.inflation = Math.max(
@@ -644,7 +697,6 @@ export class WardRoom extends Room<{
       return;
     }
 
-    // Otherwise check nearby non-detained player to extort
     let closestTarget: PlayerState | null = null;
     let closestDistSq = Infinity;
     this.state.players.forEach((other, sid) => {
@@ -707,6 +759,289 @@ export class WardRoom extends Room<{
     );
   }
 
+  private handleCallBoithok(client: Client): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player) {
+      return;
+    }
+    if (player.isDetained) {
+      this.sendToast(client, 'OSD Ghosts cannot call a Boithok.', 'warning');
+      return;
+    }
+    if (player.emergencyCallsLeft <= 0) {
+      this.sendToast(client, 'No emergency Boithok calls remaining.', 'warning');
+      return;
+    }
+    const now = Date.now();
+    if (now < this.state.boithokReadyAt) {
+      const waitSec = Math.ceil((this.state.boithokReadyAt - now) / 1000);
+      this.sendToast(client, `Boithok bell ready in ${waitSec}s.`, 'warning');
+      return;
+    }
+    if (this.state.activeSabotage !== '') {
+      this.sendToast(
+        client,
+        'Fix active sabotage before ringing the Boithok bell!',
+        'danger',
+      );
+      return;
+    }
+    const bell = getInteractableById('boithok_bell');
+    if (
+      !bell ||
+      !isWithinInteractRange(player.x, player.y, bell.x, bell.y, bell.radius)
+    ) {
+      this.sendToast(
+        client,
+        'Go to the Secretariat Gol-Table Bell to call a Boithok!',
+        'warning',
+      );
+      return;
+    }
+
+    player.emergencyCallsLeft -= 1;
+    this.boithokVotes.clear();
+    this.earlyLockInScheduled = false;
+    this.clearAllInputs();
+    this.state.players.forEach((p) => {
+      p.hasVoted = false;
+    });
+
+    const votingOpenAt = now + BOITHOK_CONFIG.DISCUSSION_MS;
+    const endsAt = votingOpenAt + BOITHOK_CONFIG.VOTING_MS;
+
+    this.state.phase = 'boithok';
+    this.state.meetingCallerId = client.sessionId;
+    this.state.votingOpenAt = votingOpenAt;
+    this.state.phaseEndsAt = endsAt;
+
+    const payload: BoithokStartedPayload = {
+      callerId: client.sessionId,
+      callerName: player.name,
+      votingOpenAt,
+      endsAt,
+    };
+    this.broadcast(SERVER_MESSAGES.BOITHOK_STARTED, payload);
+
+    if (this.boithokTimer) {
+      this.boithokTimer.clear();
+    }
+    this.boithokTimer = this.clock.setTimeout(() => {
+      this.boithokTimer = null;
+      this.resolveBoithok();
+    }, BOITHOK_CONFIG.DISCUSSION_MS + BOITHOK_CONFIG.VOTING_MS);
+
+    console.log(
+      `[WardRoom] Boithok called in ${this.state.roomCode} by ${player.name}`,
+    );
+  }
+
+  private handleSendBoithokChat(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'boithok') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained) {
+      return;
+    }
+
+    const now = Date.now();
+    const lastAt = this.lastChatAt.get(client.sessionId) ?? 0;
+    if (now - lastAt < BOITHOK_CONFIG.CHAT_RATE_LIMIT_MS) {
+      return;
+    }
+
+    const candidate = payload as Partial<SendBoithokChatPayload> | null;
+    if (typeof candidate?.text !== 'string') {
+      return;
+    }
+    const text = candidate.text
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .trim()
+      .slice(0, BOITHOK_CONFIG.CHAT_MAX_LENGTH);
+    if (text.length === 0) {
+      return;
+    }
+
+    this.lastChatAt.set(client.sessionId, now);
+    this.chatCounter += 1;
+
+    const message: BoithokChatMessage = {
+      id: `chat-${this.chatCounter}`,
+      senderId: player.sessionId,
+      senderName: player.name,
+      senderColor: player.color,
+      text,
+      isQuickChat: Boolean(candidate.isQuickChat),
+      timestamp: now,
+    };
+    this.broadcast(SERVER_MESSAGES.BOITHOK_CHAT, message);
+  }
+
+  private handleCastVote(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'boithok') {
+      return;
+    }
+    if (Date.now() < this.state.votingOpenAt) {
+      this.sendToast(client, 'Discussion period active — voting opens soon.', 'info');
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained || player.hasVoted) {
+      return;
+    }
+
+    const target = (payload as Partial<CastVotePayload> | null)?.target;
+    if (typeof target !== 'string') {
+      return;
+    }
+    if (target !== 'skip') {
+      const targetPlayer = this.state.players.get(target);
+      if (!targetPlayer || targetPlayer.isDetained) {
+        return;
+      }
+    }
+
+    this.boithokVotes.set(client.sessionId, target);
+    player.hasVoted = true;
+
+    this.checkAllAliveVoted();
+  }
+
+  private checkAllAliveVoted(): void {
+    if (this.state.phase !== 'boithok' || this.earlyLockInScheduled) {
+      return;
+    }
+    let aliveCount = 0;
+    let votedCount = 0;
+    this.state.players.forEach((p) => {
+      if (!p.isDetained) {
+        aliveCount += 1;
+        if (p.hasVoted) {
+          votedCount += 1;
+        }
+      }
+    });
+
+    if (aliveCount > 0 && votedCount >= aliveCount) {
+      this.earlyLockInScheduled = true;
+      if (this.boithokTimer) {
+        this.boithokTimer.clear();
+      }
+      this.boithokTimer = this.clock.setTimeout(() => {
+        this.boithokTimer = null;
+        this.resolveBoithok();
+      }, BOITHOK_CONFIG.EARLY_LOCKIN_DELAY_MS);
+    }
+  }
+
+  private resolveBoithok(): void {
+    if (this.state.phase !== 'boithok') {
+      return;
+    }
+    if (this.boithokTimer) {
+      this.boithokTimer.clear();
+      this.boithokTimer = null;
+    }
+    this.earlyLockInScheduled = false;
+
+    const aliveIds: string[] = [];
+    this.state.players.forEach((p, sid) => {
+      if (!p.isDetained) {
+        aliveIds.push(sid);
+      }
+    });
+
+    const result = tallyBoithokVotes(this.boithokVotes, aliveIds);
+    const panicBefore = this.state.returnPanic;
+    let qualityArrestTriggered = false;
+    let wasSleeper: boolean | undefined;
+    let targetName: string | undefined;
+    let targetColor: string | undefined;
+
+    if (result.outcome === 'detained' && result.targetSessionId) {
+      const targetPlayer = this.state.players.get(result.targetSessionId);
+      if (targetPlayer) {
+        targetPlayer.isDetained = true;
+        targetName = targetPlayer.name;
+        targetColor = targetPlayer.color;
+        const role = this.playerRoles.get(result.targetSessionId);
+        wasSleeper = role === 'sleeper';
+
+        if (role === 'citizen') {
+          this.state.returnPanic = Math.min(
+            100,
+            this.state.returnPanic + BOITHOK_CONFIG.QUALITY_ARREST_PANIC_PENALTY,
+          );
+          qualityArrestTriggered = true;
+        }
+      }
+    }
+
+    let remainingSleepers = 0;
+    this.state.players.forEach((p, sid) => {
+      if (!p.isDetained && this.playerRoles.get(sid) === 'sleeper') {
+        remainingSleepers += 1;
+      }
+    });
+
+    this.state.phase = 'ejection';
+    this.state.phaseEndsAt = Date.now() + BOITHOK_CONFIG.EJECTION_MS;
+
+    const payload: EjectionResultPayload = {
+      outcome: result.outcome,
+      targetSessionId: result.targetSessionId,
+      targetName,
+      targetColor,
+      wasSleeper,
+      remainingSleepers,
+      qualityArrestTriggered,
+      panicBefore,
+      panicAfter: this.state.returnPanic,
+      tally: result.tally,
+    };
+    this.broadcast(SERVER_MESSAGES.EJECTION_RESULT, payload);
+
+    if (this.ejectionTimer) {
+      this.ejectionTimer.clear();
+    }
+    this.ejectionTimer = this.clock.setTimeout(() => {
+      this.ejectionTimer = null;
+      if (this.state.phase !== 'ejection') {
+        return;
+      }
+      this.checkAndHandleWin();
+      if (this.state.phase !== 'ejection') {
+        return;
+      }
+
+      // Return to street phase
+      this.boithokVotes.clear();
+      this.state.meetingCallerId = '';
+      this.state.votingOpenAt = 0;
+      this.state.boithokReadyAt = Date.now() + BOITHOK_CONFIG.CALL_COOLDOWN_MS;
+      this.state.phaseEndsAt = 0;
+      this.clearAllInputs();
+
+      this.state.players.forEach((p) => {
+        p.hasVoted = false;
+        const spawn = this.pickSafeShahbaghSpawn();
+        p.x = spawn.x;
+        p.y = spawn.y;
+        p.currentZone = getZoneAtPosition(spawn.x, spawn.y);
+      });
+
+      this.state.phase = 'street';
+    }, BOITHOK_CONFIG.EJECTION_MS);
+
+    console.log(
+      `[WardRoom] Boithok resolved in ${this.state.roomCode}: outcome=${result.outcome} target=${targetName ?? 'none'} qualityArrest=${qualityArrestTriggered}`,
+    );
+  }
+
   private async handlePlayAgain(client: Client): Promise<void> {
     const sender = this.state.players.get(client.sessionId);
     if (!sender || !sender.isHost) {
@@ -719,13 +1054,15 @@ export class WardRoom extends Room<{
       return;
     }
 
-    this.clearPhaseTimer();
+    this.clearAllTimers();
     this.clearAllInputs();
     this.playerRoles.clear();
     this.matchRoster.clear();
     this.playerTasks.clear();
     this.completedTasks.clear();
     this.playerCooldowns.clear();
+    this.boithokVotes.clear();
+    this.lastChatAt.clear();
     this.resetMeters();
 
     this.state.players.forEach((player) => {
@@ -736,6 +1073,8 @@ export class WardRoom extends Room<{
       player.currentZone = getZoneAtPosition(spawn.x, spawn.y);
       player.walletTk = 500;
       player.isDetained = false;
+      player.hasVoted = false;
+      player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
     });
 
     this.state.phase = 'lobby';
@@ -775,7 +1114,7 @@ export class WardRoom extends Room<{
   }
 
   private endMatch(winnerFaction: FactionId, winReason: WinReason): void {
-    this.clearPhaseTimer();
+    this.clearAllTimers();
     this.clearAllInputs();
 
     this.state.players.forEach((player, sessionId) => {
@@ -790,6 +1129,8 @@ export class WardRoom extends Room<{
     this.state.phaseEndsAt = 0;
     this.state.activeSabotage = '';
     this.state.sabotageEndsAt = 0;
+    this.state.meetingCallerId = '';
+    this.state.votingOpenAt = 0;
     this.state.winnerFaction = winnerFaction;
     this.state.winReason = winReason;
 
@@ -815,7 +1156,6 @@ export class WardRoom extends Room<{
       return;
     }
 
-    // Check Bus Arson countdown expiry
     if (
       this.state.phase === 'street' &&
       this.state.activeSabotage === 'bus_arson' &&
@@ -841,7 +1181,10 @@ export class WardRoom extends Room<{
         return;
       }
 
-      const next = stepPlayerPosition(player.x, player.y, input, deltaTime, WALL_RECTS);
+      // OSD Ghosts pass through interior walls while staying clamped to MAP_BOUNDS
+      const walls =
+        this.state.phase === 'street' && player.isDetained ? [] : WALL_RECTS;
+      const next = stepPlayerPosition(player.x, player.y, input, deltaTime, walls);
       player.x = next.x;
       player.y = next.y;
       player.currentZone = getZoneAtPosition(next.x, next.y);
@@ -869,6 +1212,8 @@ export class WardRoom extends Room<{
     this.playerTasks.delete(client.sessionId);
     this.completedTasks.delete(client.sessionId);
     this.playerCooldowns.delete(client.sessionId);
+    this.boithokVotes.delete(client.sessionId);
+    this.lastChatAt.delete(client.sessionId);
 
     if (wasHost && this.state.players.size > 0) {
       const nextHost = this.state.players.values().next().value;
@@ -877,11 +1222,19 @@ export class WardRoom extends Room<{
       }
     }
 
-    if (this.state.phase === 'street' || this.state.phase === 'role_reveal') {
+    if (
+      this.state.phase === 'street' ||
+      this.state.phase === 'role_reveal' ||
+      this.state.phase === 'boithok' ||
+      this.state.phase === 'ejection'
+    ) {
       if (leavingRole === 'citizen') {
         this.recalculateCivicStability();
       }
       this.checkAndHandleWin();
+      if (this.state.phase === 'boithok') {
+        this.checkAllAliveVoted();
+      }
     }
 
     console.log(
@@ -890,13 +1243,15 @@ export class WardRoom extends Room<{
   }
 
   override onDispose() {
-    this.clearPhaseTimer();
+    this.clearAllTimers();
     this.inputMap.clear();
     this.playerRoles.clear();
     this.matchRoster.clear();
     this.playerTasks.clear();
     this.completedTasks.clear();
     this.playerCooldowns.clear();
+    this.boithokVotes.clear();
+    this.lastChatAt.clear();
     console.log(`[WardRoom] Disposed ${this.roomId} (roomCode=${this.state.roomCode})`);
   }
 }

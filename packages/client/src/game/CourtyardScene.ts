@@ -18,6 +18,7 @@ import { useGameStore } from '../store/useGameStore';
 interface AvatarVisual {
   container: Phaser.GameObjects.Container;
   bodyGroup: Phaser.GameObjects.Container;
+  ghostHalo: Phaser.GameObjects.Graphics;
   nameText: Phaser.GameObjects.Text;
   player: PlayerState;
   offHost: () => void;
@@ -532,9 +533,16 @@ export class CourtyardScene extends Phaser.Scene {
     bodyGroup.setScale(player.facingLeft ? -1 : 1, 1);
     container.add(bodyGroup);
 
+    // Floating cyan OSD Ghost halo (shown only when detained)
+    const ghostHalo = this.add.graphics();
+    ghostHalo.lineStyle(4, 0x22d3ee, 0.95);
+    ghostHalo.strokeEllipse(0, -34, 34, 11);
+    ghostHalo.setVisible(false);
+    container.add(ghostHalo);
+
     const isMe = sessionId === mySessionId;
     const nameText = this.add
-      .text(0, -44, this.formatNameplate(player.name, player.isHost), {
+      .text(0, -48, this.formatNameplate(player.name, player.isHost), {
         fontFamily: 'Fredoka, Nunito, sans-serif',
         fontSize: isMe ? '15px' : '14px',
         fontStyle: 'bold',
@@ -559,6 +567,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.avatars.set(sessionId, {
       container,
       bodyGroup,
+      ghostHalo,
       nameText,
       player,
       offHost,
@@ -629,6 +638,10 @@ export class CourtyardScene extends Phaser.Scene {
     let closestDistSq = Infinity;
 
     for (const item of INTERACTABLES) {
+      // OSD Ghosts only highlight unfinished task stations (if Citizen)
+      if (store.isDetained && (store.myRole !== 'citizen' || item.kind !== 'task')) {
+        continue;
+      }
       const dx = px - item.x;
       const dy = py - item.y;
       const distSq = dx * dx + dy * dy;
@@ -781,7 +794,8 @@ export class CourtyardScene extends Phaser.Scene {
       return;
     }
 
-    const { isMapOpen, activeModal, phase } = useGameStore.getState();
+    const { isMapOpen, activeModal, phase, isDetained: localIsDetained } =
+      useGameStore.getState();
     const canMove =
       !isMapOpen && activeModal === null && (phase === 'lobby' || phase === 'street');
 
@@ -804,12 +818,12 @@ export class CourtyardScene extends Phaser.Scene {
 
     const dtSec = Math.min(0.1, delta / 1000);
     const alpha = Math.min(1, 1 - Math.exp(-15 * dtSec));
+    const haloBob = Math.sin(time * 0.006) * 3;
 
     this.avatars.forEach((avatar) => {
       const dx = avatar.player.x - avatar.container.x;
       const dy = avatar.player.y - avatar.container.y;
       if (dx * dx + dy * dy > 300 * 300) {
-        // Snap immediately on vent teleport or round respawn instead of lerping through walls
         avatar.container.x = avatar.player.x;
         avatar.container.y = avatar.player.y;
       } else {
@@ -826,6 +840,17 @@ export class CourtyardScene extends Phaser.Scene {
       }
       avatar.container.setDepth(avatar.container.y);
       avatar.bodyGroup.setScale(avatar.player.facingLeft ? -1 : 1, 1);
+
+      if (avatar.player.isDetained) {
+        avatar.container.setVisible(localIsDetained);
+        avatar.container.setAlpha(0.45);
+        avatar.ghostHalo.setVisible(true);
+        avatar.ghostHalo.setY(haloBob);
+      } else {
+        avatar.container.setVisible(true);
+        avatar.container.setAlpha(1);
+        avatar.ghostHalo.setVisible(false);
+      }
     });
 
     if (canMove) {

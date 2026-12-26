@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  Ghost,
   Hand,
   LogOut,
   Map as MapIcon,
@@ -37,6 +38,9 @@ const TOAST_CLASSES = {
 export function WardHud() {
   const phase = useGameStore((s) => s.phase);
   const myRole = useGameStore((s) => s.myRole);
+  const isDetained = useGameStore((s) => s.isDetained);
+  const emergencyCallsLeft = useGameStore((s) => s.emergencyCallsLeft);
+  const boithokReadyAt = useGameStore((s) => s.boithokReadyAt);
   const hideRoleBadge = useGameStore((s) => s.hideRoleBadge);
   const toggleHideRoleBadge = useGameStore((s) => s.toggleHideRoleBadge);
 
@@ -50,6 +54,7 @@ export function WardHud() {
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const useVent = useGameStore((s) => s.useVent);
   const skimChada = useGameStore((s) => s.skimChada);
+  const callBoithok = useGameStore((s) => s.callBoithok);
 
   const roomCode = useGameStore((s) => s.roomCode);
   const playerCount = useGameStore((s) => s.playerCount);
@@ -72,7 +77,6 @@ export function WardHud() {
   const [tasksExpanded, setTasksExpanded] = useState(true);
   const [nowTs, setNowTs] = useState(() => Date.now());
 
-  // 1-second tick for live sabotage timer & button cooldowns
   useEffect(() => {
     const id = window.setInterval(() => setNowTs(Date.now()), 250);
     return () => window.clearInterval(id);
@@ -88,8 +92,13 @@ export function WardHud() {
       return;
     }
 
-    // Priority 1: Resolve active sabotage if at the right station
+    if (item.kind === 'bell' && !state.isDetained) {
+      callBoithok();
+      return;
+    }
+
     if (
+      !state.isDetained &&
       state.activeSabotage === 'desco_blackout' &&
       item.id === 'desco_meter'
     ) {
@@ -97,6 +106,7 @@ export function WardHud() {
       return;
     }
     if (
+      !state.isDetained &&
       state.activeSabotage === 'bus_arson' &&
       item.id === 'bus_chada_booth'
     ) {
@@ -104,9 +114,11 @@ export function WardHud() {
       return;
     }
 
-    // Priority 2: Open matching task modal if not completed
     const task = getTaskByInteractableId(item.id);
     if (task) {
+      if (state.isDetained && state.myRole !== 'citizen') {
+        return;
+      }
       if (state.completedTasks.includes(task.id)) {
         showToast(`${task.label} already completed!`, 'success');
         return;
@@ -115,18 +127,18 @@ export function WardHud() {
       return;
     }
 
-    if (item.kind === 'chada' && state.myRole === 'muscle') {
+    if (!state.isDetained && item.kind === 'chada' && state.myRole === 'muscle') {
       skimChada();
       return;
     }
 
-    if (item.kind === 'vent' && state.myRole === 'sleeper') {
+    if (!state.isDetained && item.kind === 'vent' && state.myRole === 'sleeper') {
       useVent(item.id);
       return;
     }
 
-    showToast(`Near: ${item.label} — Wired in Part 4B`, 'info');
-  }, [setActiveModal, showToast, skimChada, useVent]);
+    showToast(`Near: ${item.label}`, 'info');
+  }, [callBoithok, setActiveModal, showToast, skimChada, useVent]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -163,9 +175,13 @@ export function WardHud() {
           event.preventDefault();
           handleUseAction();
         }
+      } else if (key === 'r' && state.phase === 'street') {
+        event.preventDefault();
+        callBoithok();
       } else if (
         key === 'q' &&
         state.phase === 'street' &&
+        !state.isDetained &&
         state.myRole === 'sleeper'
       ) {
         event.preventDefault();
@@ -173,6 +189,7 @@ export function WardHud() {
       } else if (
         key === 'v' &&
         state.phase === 'street' &&
+        !state.isDetained &&
         state.myRole === 'sleeper' &&
         state.nearbyInteractable?.kind === 'vent'
       ) {
@@ -181,6 +198,7 @@ export function WardHud() {
       } else if (
         key === 'e' &&
         state.phase === 'street' &&
+        !state.isDetained &&
         state.myRole === 'muscle'
       ) {
         event.preventDefault();
@@ -190,7 +208,15 @@ export function WardHud() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleMap, setMapOpen, setActiveModal, handleUseAction, useVent, skimChada]);
+  }, [
+    toggleMap,
+    setMapOpen,
+    setActiveModal,
+    handleUseAction,
+    callBoithok,
+    useVent,
+    skimChada,
+  ]);
 
   const handleCopy = async () => {
     try {
@@ -202,7 +228,12 @@ export function WardHud() {
     }
   };
 
-  if (phase === 'role_reveal' || phase === 'ended') {
+  if (
+    phase === 'role_reveal' ||
+    phase === 'boithok' ||
+    phase === 'ejection' ||
+    phase === 'ended'
+  ) {
     return null;
   }
 
@@ -214,19 +245,30 @@ export function WardHud() {
   const sabWait = Math.max(0, Math.ceil((sabotageReadyAt - nowTs) / 1000));
   const ventWait = Math.max(0, Math.ceil((ventReadyAt - nowTs) / 1000));
   const chadaWait = Math.max(0, Math.ceil((chadaReadyAt - nowTs) / 1000));
+  const bellWait = Math.max(0, Math.ceil((boithokReadyAt - nowTs) / 1000));
   const arsonLeft =
     activeSabotage === 'bus_arson' && sabotageEndsAt > 0
       ? Math.max(0, Math.ceil((sabotageEndsAt - nowTs) / 1000))
       : 0;
 
+  const canRingBell =
+    phase === 'street' &&
+    !isDetained &&
+    emergencyCallsLeft > 0 &&
+    bellWait === 0 &&
+    activeSabotage === '' &&
+    nearbyInteractable?.kind === 'bell';
+
   const canVentHere =
     phase === 'street' &&
+    !isDetained &&
     myRole === 'sleeper' &&
     nearbyInteractable?.kind === 'vent' &&
     ventWait === 0;
 
   const isDefuseSpot =
     phase === 'street' &&
+    !isDetained &&
     ((activeSabotage === 'desco_blackout' &&
       nearbyInteractable?.id === 'desco_meter') ||
       (activeSabotage === 'bus_arson' &&
@@ -242,6 +284,38 @@ export function WardHud() {
     phase === 'street' && assignedTasks.length > 0
       ? assignedTasks
       : (['swipe_family_card', 'desco_recharge', 'deliver_tcb_oil'] as const);
+
+  const reportButton = (
+    <button
+      type="button"
+      onClick={callBoithok}
+      disabled={isDetained || phase !== 'street'}
+      title={
+        isDetained
+          ? 'OSD Ghosts cannot call a Boithok'
+          : canRingBell
+            ? 'Ring Gol-Table Boithok Bell!'
+            : bellWait > 0
+              ? `Bell cooldown: ${bellWait}s`
+              : emergencyCallsLeft <= 0
+                ? 'No Boithok calls left'
+                : 'Go to Secretariat Bell'
+      }
+      className={
+        canRingBell
+          ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
+          : 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-50'
+      }
+    >
+      <Megaphone className="mb-1 h-6 w-6" />
+      <span className="text-[11px] font-extrabold leading-none">
+        {bellWait > 0 && phase === 'street' ? `${bellWait}s` : 'REPORT'}
+      </span>
+      <span className="mt-0.5 font-mono text-[9px]">
+        {canRingBell ? 'BELL!' : '[R]'}
+      </span>
+    </button>
+  );
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4 select-none">
@@ -335,8 +409,15 @@ export function WardHud() {
           </div>
         </div>
 
-        {/* TOP-CENTER: Live Zone + Telemetry + Pulsing Sabotage Crisis Banner */}
+        {/* TOP-CENTER: OSD Ghost badge + Live Zone + Telemetry + Sabotage Crisis Banner */}
         <div className="pointer-events-none flex min-w-0 flex-1 flex-col items-center gap-2">
+          {isDetained && phase === 'street' && (
+            <div className="inline-flex items-center gap-1.5 rounded-full border-[3px] border-outline bg-cyan-300 px-3.5 py-1 font-mono text-xs font-extrabold tracking-wider text-outline uppercase shadow-[0_3px_0_0_#090d16]">
+              <Ghost className="h-4 w-4" />
+              <span>OSD Ghost Mode</span>
+            </div>
+          )}
+
           <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-4 py-2 text-outline shadow-[0_4px_0_0_#090d16]">
             <div className="flex items-center gap-2">
               <span className="font-display text-sm font-bold leading-none">
@@ -452,7 +533,7 @@ export function WardHud() {
 
           <div className="pointer-events-none flex items-center gap-2">
             <div className="rounded-xl border-[3px] border-outline bg-amber-50/90 px-3 py-1.5 text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16]">
-              WASD / Arrows &bull; M Map &bull; Space Use
+              WASD / Arrows &bull; M Map &bull; Space Use &bull; R Bell
             </div>
             <div className="hidden items-center gap-1 rounded-xl border-[3px] border-outline bg-civic/90 px-2.5 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] md:inline-flex">
               <Users className="h-3.5 w-3.5" />
@@ -478,18 +559,7 @@ export function WardHud() {
         <div className="pointer-events-auto grid grid-cols-2 gap-2.5">
           {phase === 'street' && myRole === 'citizen' ? (
             <div className="col-span-2 flex justify-end gap-2.5">
-              <button
-                type="button"
-                disabled
-                title="Report wired in Part 4B"
-                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]"
-              >
-                <Megaphone className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
-                  REPORT
-                </span>
-                <span className="mt-0.5 font-mono text-[10px]">[R]</span>
-              </button>
+              {reportButton}
               <button
                 type="button"
                 onClick={handleUseAction}
@@ -513,24 +583,13 @@ export function WardHud() {
             </div>
           ) : phase === 'street' && myRole === 'sleeper' ? (
             <>
-              <button
-                type="button"
-                disabled
-                title="Report wired in Part 4B"
-                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]"
-              >
-                <Megaphone className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
-                  REPORT
-                </span>
-                <span className="mt-0.5 font-mono text-[10px]">[R]</span>
-              </button>
+              {reportButton}
               <button
                 type="button"
                 onClick={() => setActiveModal('sabotage_menu')}
-                disabled={activeSabotage !== '' || sabWait > 0}
+                disabled={isDetained || activeSabotage !== '' || sabWait > 0}
                 className={
-                  activeSabotage === '' && sabWait === 0
+                  !isDetained && activeSabotage === '' && sabWait === 0
                     ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
                     : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]'
                 }
@@ -564,9 +623,9 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={handleUseAction}
-                disabled={!nearbyInteractable}
+                disabled={isDetained || !nearbyInteractable}
                 className={
-                  nearbyInteractable
+                  !isDetained && nearbyInteractable
                     ? `flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
                         isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
                       }`
@@ -584,24 +643,13 @@ export function WardHud() {
             </>
           ) : phase === 'street' && myRole === 'muscle' ? (
             <div className="col-span-2 flex justify-end gap-2.5">
-              <button
-                type="button"
-                disabled
-                title="Report wired in Part 4B"
-                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]"
-              >
-                <Megaphone className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
-                  REPORT
-                </span>
-                <span className="mt-0.5 font-mono text-[10px]">[R]</span>
-              </button>
+              {reportButton}
               <button
                 type="button"
                 onClick={skimChada}
-                disabled={chadaWait > 0}
+                disabled={isDetained || chadaWait > 0}
                 className={
-                  chadaWait === 0
+                  !isDetained && chadaWait === 0
                     ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-chada p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
                     : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-200/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]'
                 }
@@ -615,9 +663,9 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={handleUseAction}
-                disabled={!nearbyInteractable}
+                disabled={isDetained || !nearbyInteractable}
                 className={
-                  nearbyInteractable
+                  !isDetained && nearbyInteractable
                     ? `flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
                         isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
                       }`
@@ -635,18 +683,7 @@ export function WardHud() {
             </div>
           ) : (
             <>
-              <button
-                type="button"
-                disabled
-                title="Report wired in Part 4B"
-                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
-              >
-                <Megaphone className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
-                  REPORT
-                </span>
-                <span className="mt-0.5 font-mono text-[10px]">[R]</span>
-              </button>
+              {reportButton}
               <button
                 type="button"
                 disabled

@@ -60,6 +60,20 @@ export {
   type UseVentPayload,
 } from './mechanics.js';
 
+export {
+  BOITHOK_CONFIG,
+  QUICK_CHAT_LINES,
+  tallyBoithokVotes,
+  type BoithokChatMessage,
+  type BoithokStartedPayload,
+  type CastVotePayload,
+  type EjectionOutcome,
+  type EjectionResultPayload,
+  type QuickChatTone,
+  type SendBoithokChatPayload,
+  type VoteTallyResult,
+} from './boithok.js';
+
 export type GamePhase =
   | 'lobby'
   | 'role_reveal'
@@ -103,6 +117,9 @@ export const CLIENT_MESSAGES = {
   RESOLVE_SABOTAGE: 'resolve_sabotage',
   USE_VENT: 'use_vent',
   SKIM_CHADA: 'skim_chada',
+  CALL_BOITHOK: 'call_boithok',
+  CAST_VOTE: 'cast_vote',
+  SEND_BOITHOK_CHAT: 'send_boithok_chat',
 } as const;
 
 export const SERVER_MESSAGES = {
@@ -112,6 +129,9 @@ export const SERVER_MESSAGES = {
   TASK_SYNC: 'task_sync',
   ACTION_TOAST: 'action_toast',
   COOLDOWN_SYNC: 'cooldown_sync',
+  BOITHOK_STARTED: 'boithok_started',
+  BOITHOK_CHAT: 'boithok_chat',
+  EJECTION_RESULT: 'ejection_result',
 } as const;
 
 export interface MoveInputPayload {

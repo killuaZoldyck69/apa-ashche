@@ -1,3 +1,5 @@
+import { EjectionCutsceneOverlay } from './components/EjectionCutsceneOverlay';
+import { GolTableBoithokModal } from './components/GolTableBoithokModal';
 import { LobbyEntry } from './components/LobbyEntry';
 import { MatchEndOverlay } from './components/MatchEndOverlay';
 import { PhaserGame } from './components/PhaserGame';
@@ -17,6 +19,8 @@ export default function App() {
         <WardHud />
         <WardMapModal />
         <TaskModalHost />
+        <GolTableBoithokModal />
+        <EjectionCutsceneOverlay />
         <RoleRevealOverlay />
         <MatchEndOverlay />
       </div>

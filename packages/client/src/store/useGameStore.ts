@@ -6,7 +6,10 @@ import {
   type ActionToastPayload,
   type ActionToastTone,
   type ActiveSabotage,
+  type BoithokChatMessage,
+  type BoithokStartedPayload,
   type CooldownSyncPayload,
+  type EjectionResultPayload,
   type GamePhase,
   type InteractableDef,
   type JoinRoomOptions,
@@ -24,9 +27,26 @@ import type {
   PlayerState,
   WardRoomState,
 } from '../../../server/src/rooms/WardRoom.js';
+import {
+  playEjectionSiren,
+  playMeetingBell,
+  playQuickChatTone,
+  playVoteStamp,
+  setSoundMuted,
+} from '../utils/soundboard';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error';
 export type ActiveModal = null | TaskId | 'defuse_arson' | 'sabotage_menu';
+
+export interface RosterPlayer {
+  sessionId: string;
+  name: string;
+  color: string;
+  isHost: boolean;
+  isDetained: boolean;
+  hasVoted: boolean;
+  walletTk: number;
+}
 
 interface GameStoreState {
   status: ConnectionStatus;
@@ -34,6 +54,7 @@ interface GameStoreState {
   playerName: string;
   mySessionId: string | null;
   playerCount: number;
+  roster: RosterPlayer[];
   errorMessage: string | null;
   room: Room<unknown, WardRoomState> | null;
 
@@ -42,6 +63,8 @@ interface GameStoreState {
   phaseEndsAt: number;
   isHost: boolean;
   myColor: string;
+  isDetained: boolean;
+  emergencyCallsLeft: number;
   myRole: RoleId | null;
   teammates: Array<{ sessionId: string; name: string }>;
   sleeperCount: number;
@@ -58,6 +81,15 @@ interface GameStoreState {
   ventReadyAt: number;
   chadaReadyAt: number;
   activeModal: ActiveModal;
+
+  // Boithok & ejection state
+  meetingCallerId: string;
+  votingOpenAt: number;
+  boithokReadyAt: number;
+  boithokChat: BoithokChatMessage[];
+  ejectionResult: EjectionResultPayload | null;
+  myVoteTarget: string | null;
+  isSoundMuted: boolean;
 
   // Authoritative telemetry & local player HUD state
   civicStability: number;
@@ -79,12 +111,16 @@ interface GameStoreState {
   startMatch: () => void;
   playAgain: () => void;
   toggleHideRoleBadge: () => void;
+  toggleSoundMuted: () => void;
   setActiveModal: (modal: ActiveModal) => void;
   completeTask: (taskId: TaskId) => void;
   triggerSabotage: (kind: SabotageKind) => void;
   resolveSabotage: (kind: SabotageKind) => void;
   useVent: (fromVentId: string) => void;
   skimChada: () => void;
+  callBoithok: () => void;
+  castVote: (target: string) => void;
+  sendBoithokChat: (text: string, isQuickChat?: boolean, quickKey?: string) => void;
   setNearbyInteractable: (item: InteractableDef | null) => void;
   toggleMap: () => void;
   setMapOpen: (open: boolean) => void;
@@ -126,11 +162,29 @@ function formatConnectionError(err: unknown): string {
   return raw || 'Could not join the ward room. Please try again.';
 }
 
+function snapshotRoster(room: Room<unknown, WardRoomState>): RosterPlayer[] {
+  const list: RosterPlayer[] = [];
+  room.state?.players?.forEach((p, sid) => {
+    list.push({
+      sessionId: sid,
+      name: p.name,
+      color: p.color,
+      isHost: p.isHost,
+      isDetained: p.isDetained,
+      hasVoted: p.hasVoted,
+      walletTk: p.walletTk,
+    });
+  });
+  return list;
+}
+
 const DEFAULT_MATCH_STATE = {
   phase: 'lobby' as GamePhase,
   phaseEndsAt: 0,
   isHost: false,
   myColor: '#3b82f6',
+  isDetained: false,
+  emergencyCallsLeft: 1,
   myRole: null as RoleId | null,
   teammates: [] as Array<{ sessionId: string; name: string }>,
   sleeperCount: 0,
@@ -148,6 +202,15 @@ const DEFAULT_MECHANICS_STATE = {
   ventReadyAt: 0,
   chadaReadyAt: 0,
   activeModal: null as ActiveModal,
+};
+
+const DEFAULT_BOITHOK_STATE = {
+  meetingCallerId: '',
+  votingOpenAt: 0,
+  boithokReadyAt: 0,
+  boithokChat: [] as BoithokChatMessage[],
+  ejectionResult: null as EjectionResultPayload | null,
+  myVoteTarget: null as string | null,
 };
 
 const DEFAULT_HUD_STATE = {
@@ -169,10 +232,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   playerName: '',
   mySessionId: null,
   playerCount: 0,
+  roster: [],
   errorMessage: null,
   room: null,
+  isSoundMuted: false,
   ...DEFAULT_MATCH_STATE,
   ...DEFAULT_MECHANICS_STATE,
+  ...DEFAULT_BOITHOK_STATE,
   ...DEFAULT_HUD_STATE,
 
   connectToRoom: async (name: string, rawRoomCode: string) => {
@@ -215,9 +281,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       const callbacks = Callbacks.get(room);
       const cleanups: Array<() => void> = [];
 
-      const syncPlayerCount = () => {
-        const count = room.state?.players?.size ?? 0;
-        set({ playerCount: count });
+      const syncRoster = () => {
+        const roster = snapshotRoster(room);
+        set({ roster, playerCount: roster.length });
       };
 
       cleanups.push(
@@ -233,11 +299,21 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
               hideRoleBadge: false,
               isMapOpen: false,
               ...DEFAULT_MECHANICS_STATE,
+              ...DEFAULT_BOITHOK_STATE,
             });
-          } else if (nextPhase === 'role_reveal' || nextPhase === 'ended') {
+          } else if (
+            nextPhase === 'role_reveal' ||
+            nextPhase === 'boithok' ||
+            nextPhase === 'ejection' ||
+            nextPhase === 'ended'
+          ) {
             set({ phase: nextPhase, isMapOpen: false, activeModal: null });
           } else {
-            set({ phase: nextPhase });
+            set({
+              phase: nextPhase,
+              myVoteTarget: null,
+              ejectionResult: null,
+            });
           }
         }),
         callbacks.listen('phaseEndsAt', (endsAt: number) =>
@@ -255,34 +331,63 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         callbacks.listen('sabotageEndsAt', (ts: number) =>
           set({ sabotageEndsAt: ts }),
         ),
+        callbacks.listen('meetingCallerId', (id: string) =>
+          set({ meetingCallerId: id }),
+        ),
+        callbacks.listen('votingOpenAt', (ts: number) =>
+          set({ votingOpenAt: ts }),
+        ),
+        callbacks.listen('boithokReadyAt', (ts: number) =>
+          set({ boithokReadyAt: ts }),
+        ),
       );
 
       cleanups.push(
         callbacks.onAdd(
           'players',
           (player: PlayerState, sessionId: string) => {
-            syncPlayerCount();
+            syncRoster();
+            cleanups.push(
+              callbacks.listen(player, 'isHost', (isHost: boolean) => {
+                syncRoster();
+                if (sessionId === room.sessionId) set({ isHost });
+              }),
+              callbacks.listen(player, 'isDetained', (isDetained: boolean) => {
+                syncRoster();
+                if (sessionId === room.sessionId) set({ isDetained });
+              }),
+              callbacks.listen(player, 'hasVoted', () => {
+                syncRoster();
+              }),
+              callbacks.listen(player, 'walletTk', (tk: number) => {
+                syncRoster();
+                if (sessionId === room.sessionId) set({ walletTk: tk });
+              }),
+              callbacks.listen(player, 'color', (color: string) => {
+                syncRoster();
+                if (sessionId === room.sessionId) set({ myColor: color });
+              }),
+            );
+
             if (sessionId === room.sessionId) {
               cleanups.push(
-                callbacks.listen(player, 'isHost', (isHost: boolean) => {
-                  set({ isHost });
-                }),
-                callbacks.listen(player, 'color', (color: string) => {
-                  set({ myColor: color });
-                }),
                 callbacks.listen(player, 'currentZone', (zone: ZoneId) => {
                   set({ currentZone: zone });
                 }),
-                callbacks.listen(player, 'walletTk', (tk: number) => {
-                  set({ walletTk: tk });
-                }),
+                callbacks.listen(
+                  player,
+                  'emergencyCallsLeft',
+                  (left: number) => {
+                    set({ emergencyCallsLeft: left });
+                  },
+                ),
               );
             }
           },
           true,
         ),
         callbacks.onRemove('players', () => {
-          syncPlayerCount();
+          syncRoster();
         }),
       );
 
@@ -346,6 +451,40 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         },
       );
 
+      const offBoithokStarted = room.onMessage(
+        SERVER_MESSAGES.BOITHOK_STARTED,
+        (payload: BoithokStartedPayload) => {
+          playMeetingBell();
+          set({
+            meetingCallerId: payload.callerId,
+            votingOpenAt: payload.votingOpenAt,
+            phaseEndsAt: payload.endsAt,
+            boithokChat: [],
+            myVoteTarget: null,
+            ejectionResult: null,
+            activeModal: null,
+            isMapOpen: false,
+          });
+        },
+      );
+
+      const offBoithokChat = room.onMessage(
+        SERVER_MESSAGES.BOITHOK_CHAT,
+        (payload: BoithokChatMessage) => {
+          set((state) => ({
+            boithokChat: [...state.boithokChat.slice(-60), payload],
+          }));
+        },
+      );
+
+      const offEjection = room.onMessage(
+        SERVER_MESSAGES.EJECTION_RESULT,
+        (payload: EjectionResultPayload) => {
+          playEjectionSiren();
+          set({ ejectionResult: payload });
+        },
+      );
+
       cleanups.push(
         offRole,
         offEnded,
@@ -353,6 +492,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         offTaskSync,
         offCooldownSync,
         offToast,
+        offBoithokStarted,
+        offBoithokChat,
+        offEjection,
       );
 
       const onLeaveHandler = () => {
@@ -364,8 +506,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             room: null,
             mySessionId: null,
             playerCount: 0,
+            roster: [],
             ...DEFAULT_MATCH_STATE,
             ...DEFAULT_MECHANICS_STATE,
+            ...DEFAULT_BOITHOK_STATE,
             ...DEFAULT_HUD_STATE,
           });
         }
@@ -390,9 +534,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         roomCode: room.state?.roomCode || roomCode,
         mySessionId: room.sessionId,
         playerCount: room.state?.players?.size ?? 1,
+        roster: snapshotRoster(room),
         errorMessage: null,
         ...DEFAULT_MATCH_STATE,
         ...DEFAULT_MECHANICS_STATE,
+        ...DEFAULT_BOITHOK_STATE,
         ...DEFAULT_HUD_STATE,
       });
     } catch (err) {
@@ -403,9 +549,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         room: null,
         mySessionId: null,
         playerCount: 0,
+        roster: [],
         errorMessage: formatConnectionError(err),
         ...DEFAULT_MATCH_STATE,
         ...DEFAULT_MECHANICS_STATE,
+        ...DEFAULT_BOITHOK_STATE,
         ...DEFAULT_HUD_STATE,
       });
     }
@@ -420,9 +568,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       room: null,
       mySessionId: null,
       playerCount: 0,
+      roster: [],
       errorMessage: null,
       ...DEFAULT_MATCH_STATE,
       ...DEFAULT_MECHANICS_STATE,
+      ...DEFAULT_BOITHOK_STATE,
       ...DEFAULT_HUD_STATE,
     });
     if (room) {
@@ -443,9 +593,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   startMatch: () => {
     const room = get().room;
-    if (!room) {
-      return;
-    }
+    if (!room) return;
     try {
       room.send(CLIENT_MESSAGES.START_MATCH);
     } catch {
@@ -455,9 +603,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   playAgain: () => {
     const room = get().room;
-    if (!room) {
-      return;
-    }
+    if (!room) return;
     try {
       room.send(CLIENT_MESSAGES.PLAY_AGAIN);
     } catch {
@@ -467,6 +613,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   toggleHideRoleBadge: () => {
     set((state) => ({ hideRoleBadge: !state.hideRoleBadge }));
+  },
+
+  toggleSoundMuted: () => {
+    set((state) => {
+      const next = !state.isSoundMuted;
+      setSoundMuted(next);
+      return { isSoundMuted: next };
+    });
   },
 
   setActiveModal: (modal) => {
@@ -521,6 +675,41 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       room.send(CLIENT_MESSAGES.SKIM_CHADA);
     } catch {
       get().showToast('Failed to skim Chada.', 'danger');
+    }
+  },
+
+  callBoithok: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.CALL_BOITHOK);
+    } catch {
+      get().showToast('Failed to ring Boithok bell.', 'danger');
+    }
+  },
+
+  castVote: (target) => {
+    const room = get().room;
+    if (!room) return;
+    playVoteStamp();
+    set({ myVoteTarget: target });
+    try {
+      room.send(CLIENT_MESSAGES.CAST_VOTE, { target });
+    } catch {
+      get().showToast('Failed to cast vote.', 'danger');
+    }
+  },
+
+  sendBoithokChat: (text, isQuickChat = false, quickKey?: string) => {
+    const room = get().room;
+    if (!room) return;
+    if (isQuickChat && quickKey) {
+      playQuickChatTone(quickKey);
+    }
+    try {
+      room.send(CLIENT_MESSAGES.SEND_BOITHOK_CHAT, { text, isQuickChat });
+    } catch {
+      get().showToast('Failed to send message.', 'danger');
     }
   },
 

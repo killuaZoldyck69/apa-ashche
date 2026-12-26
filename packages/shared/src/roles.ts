@@ -137,7 +137,7 @@ export function assignPhase1Roles(
  * Evaluates authoritative win conditions during active match phases.
  */
 export function evaluateWinCondition(input: WinCheckInput): WinResult | null {
-  if (input.phase !== 'street' && input.phase !== 'role_reveal') {
+  if (input.phase === 'lobby' || input.phase === 'ended') {
     return null;
   }
 
