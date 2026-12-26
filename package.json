@@ -1,0 +1,17 @@
+{
+  "name": "apa-ashche",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c cyan,green \"npm --workspace=@apa-ashche/server run dev\" \"npm --workspace=@apa-ashche/client run dev\"",
+    "typecheck": "npm --workspace=@apa-ashche/shared run build && npm --workspace=@apa-ashche/server run typecheck && npm --workspace=@apa-ashche/client run typecheck",
+    "build": "npm --workspace=@apa-ashche/shared run build && npm --workspace=@apa-ashche/server run build && npm --workspace=@apa-ashche/client run build"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2"
+  }
+}

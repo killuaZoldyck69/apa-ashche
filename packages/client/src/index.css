@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fredoka", "Rubik", "Nunito", sans-serif;
+  --font-mono: "Space Mono", monospace;
+  --color-civic: #22c55e;
+  --color-panic: #ef4444;
+  --color-chada: #f59e0b;
+  --color-outline: #090d16;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100vw;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+    font-family: var(--font-display);
+  }
+}
+
+.font-bangla {
+  font-family: "Hind Siliguri", var(--font-display);
+}
