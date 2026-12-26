@@ -3,9 +3,24 @@ import {
   generateRoomCode,
   normalizeRoomCode,
 } from '@apa-ashche/shared';
-import { AlertTriangle, Dices, Loader2, Play, Radio } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Dices,
+  Link2,
+  Loader2,
+  Play,
+  Radio,
+} from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
+import {
+  buildInviteUrl,
+  getHttpHealthUrl,
+  parseRoomCodeFromSearch,
+} from '../utils/serverUrl';
+
+type ServerHealthStatus = 'waking' | 'ready' | 'offline';
 
 export function LobbyEntry() {
   const status = useGameStore((s) => s.status);
@@ -13,8 +28,31 @@ export function LobbyEntry() {
   const connectToRoom = useGameStore((s) => s.connectToRoom);
   const clearError = useGameStore((s) => s.clearError);
 
+  const [invitedCode] = useState(() => parseRoomCodeFromSearch(window.location.search));
   const [name, setName] = useState('');
-  const [roomCode, setRoomCode] = useState('WARD10');
+  const [roomCode, setRoomCode] = useState(() => invitedCode || 'WARD10');
+  const [serverHealth, setServerHealth] = useState<ServerHealthStatus>('waking');
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const checkServerHealth = useCallback(async () => {
+    setServerHealth('waking');
+    try {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
+      const res = await fetch(getHttpHealthUrl(), {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      window.clearTimeout(timeoutId);
+      setServerHealth(res.ok ? 'ready' : 'offline');
+    } catch {
+      setServerHealth('offline');
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkServerHealth();
+  }, [checkServerHealth]);
 
   const isConnecting = status === 'connecting';
 
@@ -28,14 +66,36 @@ export function LobbyEntry() {
     setRoomCode(generateRoomCode());
   };
 
+  const handleCopyInvite = async () => {
+    const normalized = normalizeRoomCode(roomCode);
+    if (!normalized) return;
+    try {
+      await navigator.clipboard.writeText(
+        buildInviteUrl(window.location.origin, normalized),
+      );
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 1800);
+    } catch {
+      // Clipboard API may be unavailable on insecure origins.
+    }
+  };
+
   return (
     <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_25%_20%,_#1e3a5f_0%,_#0f172a_55%,_#090d16_100%)] p-4 select-none">
       <section className="w-full max-w-md rounded-3xl border-[3px] border-outline bg-amber-50 p-6 text-outline shadow-[0_6px_0_0_#090d16]">
-        <div className="mb-3 inline-flex items-center gap-2 rounded-full border-[3px] border-outline bg-panic px-3 py-1 text-white shadow-[0_3px_0_0_#090d16]">
-          <Radio className="h-3.5 w-3.5" />
-          <span className="font-bangla text-sm font-bold leading-none">
-            আপা আসছে!
-          </span>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border-[3px] border-outline bg-panic px-3 py-1 text-white shadow-[0_3px_0_0_#090d16]">
+            <Radio className="h-3.5 w-3.5" />
+            <span className="font-bangla text-sm font-bold leading-none">
+              আপা আসছে!
+            </span>
+          </div>
+
+          {invitedCode && (
+            <div className="inline-flex items-center gap-1.5 rounded-full border-[3px] border-outline bg-yellow-300 px-3 py-1 font-mono text-[11px] font-bold text-outline shadow-[0_3px_0_0_#090d16]">
+              <span>Invited to Room {invitedCode}</span>
+            </div>
+          )}
         </div>
 
         <h1 className="font-display text-4xl font-bold tracking-tight text-outline">
@@ -44,6 +104,36 @@ export function LobbyEntry() {
         <p className="mt-1 text-sm font-bold text-slate-700">
           Dhaka Ward 10 &bull; Courtyard Lobby
         </p>
+
+        {/* Server Pre-Warm Status Pill */}
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border-2 border-outline bg-white px-3 py-2 text-xs font-bold">
+          {serverHealth === 'ready' ? (
+            <span className="inline-flex items-center gap-2 text-emerald-800">
+              <span className="h-2.5 w-2.5 rounded-full bg-civic ring-2 ring-outline" />
+              Ward 10 Server Ready
+            </span>
+          ) : serverHealth === 'waking' ? (
+            <span className="inline-flex items-center gap-2 text-amber-800">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-outline" />
+              Waking up Ward 10 server... (first load may take ~40s)
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-2 text-red-700">
+              <span className="h-2.5 w-2.5 rounded-full bg-panic ring-2 ring-outline" />
+              Server Offline — check connection
+            </span>
+          )}
+
+          {serverHealth === 'offline' && (
+            <button
+              type="button"
+              onClick={() => void checkServerHealth()}
+              className="shrink-0 cursor-pointer underline hover:text-outline"
+            >
+              Retry
+            </button>
+          )}
+        </div>
 
         {errorMessage && (
           <div
@@ -55,7 +145,7 @@ export function LobbyEntry() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
             <label
               htmlFor="nickname-input"
@@ -97,7 +187,7 @@ export function LobbyEntry() {
                 placeholder="WARD10"
                 maxLength={6}
                 autoComplete="off"
-                className="min-h-[44px] flex-1 rounded-2xl border-[3px] border-outline bg-white px-4 py-2 font-mono text-lg font-bold tracking-widest uppercase text-outline placeholder:text-slate-400 focus:bg-yellow-50 focus:outline-none"
+                className="min-h-[44px] min-w-0 flex-1 rounded-2xl border-[3px] border-outline bg-white px-4 py-2 font-mono text-lg font-bold tracking-widest uppercase text-outline placeholder:text-slate-400 focus:bg-yellow-50 focus:outline-none"
               />
               <button
                 type="button"
@@ -105,11 +195,30 @@ export function LobbyEntry() {
                 disabled={isConnecting}
                 aria-label="Generate random room code"
                 title="Random 6-char code"
-                className="min-h-[44px] min-w-[48px] cursor-pointer rounded-2xl border-[3px] border-outline bg-chada px-3 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] disabled:opacity-60"
+                className="min-h-[44px] min-w-[46px] cursor-pointer rounded-2xl border-[3px] border-outline bg-chada px-3 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] disabled:opacity-60"
               >
                 <Dices className="mx-auto h-5 w-5" />
               </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyInvite()}
+                disabled={isConnecting || !roomCode}
+                aria-label="Copy invite link"
+                title={copiedInvite ? 'Copied Invite Link!' : 'Copy shareable invite link'}
+                className="min-h-[44px] min-w-[46px] cursor-pointer rounded-2xl border-[3px] border-outline bg-sky-300 px-3 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] disabled:opacity-60"
+              >
+                {copiedInvite ? (
+                  <Check className="mx-auto h-5 w-5" />
+                ) : (
+                  <Link2 className="mx-auto h-5 w-5" />
+                )}
+              </button>
             </div>
+            {copiedInvite && (
+              <p className="mt-1.5 font-mono text-[11px] font-bold text-emerald-700">
+                Copied Invite Link!
+              </p>
+            )}
           </div>
 
           <button
@@ -120,7 +229,7 @@ export function LobbyEntry() {
             {isConnecting ? (
               <>
                 <Loader2 className="h-5 w-5 animate-spin" />
-                <span>CONNECTING...</span>
+                <span>Connecting to Ward 10...</span>
               </>
             ) : (
               <>

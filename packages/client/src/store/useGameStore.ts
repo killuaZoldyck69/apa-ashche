@@ -34,6 +34,7 @@ import {
   playVoteStamp,
   setSoundMuted,
 } from '../utils/soundboard';
+import { getHttpHealthUrl, getWsServerUrl } from '../utils/serverUrl';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error';
 export type ActiveModal = null | TaskId | 'defuse_arson' | 'sabotage_menu';
@@ -127,11 +128,47 @@ interface GameStoreState {
   showToast: (message: string, tone?: ActionToastTone) => void;
 }
 
-const SERVER_URL =
-  import.meta.env.VITE_SERVER_URL || 'ws://localhost:2567';
-
 let activeCleanups: Array<() => void> = [];
 let toastTimer: number | null = null;
+
+function isTransientNetworkError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err);
+  return /failed to fetch|network|econnrefused|websocket|timeout|502|503|504/i.test(
+    raw,
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function joinRoomWithWakeupRetry(
+  roomCode: string,
+  name: string,
+): Promise<Room<unknown, WardRoomState>> {
+  const serverUrl = getWsServerUrl();
+  const healthUrl = getHttpHealthUrl();
+  const joinOptions: JoinRoomOptions = { roomCode, name };
+  const maxAttempts = 3;
+
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const client = new Client(serverUrl);
+      return await client.joinOrCreate<WardRoomState>('ward_room', joinOptions);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts && isTransientNetworkError(err)) {
+        // Ping /health to help wake cold-starting free-tier servers
+        void fetch(healthUrl, { cache: 'no-store' }).catch(() => {});
+        await sleep(attempt * 2500);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
 
 function runCleanups() {
   for (const fn of activeCleanups) {
@@ -154,7 +191,7 @@ function clearToastTimer() {
 function formatConnectionError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   if (/failed to fetch|network|econnrefused|websocket/i.test(raw)) {
-    return 'Cannot reach Ward 10 server. Make sure the server is running on port 2567.';
+    return 'Cannot reach Ward 10 server. If it is waking up on a free tier, wait a few seconds and retry.';
   }
   if (/locked|full|maxclients/i.test(raw)) {
     return 'That ward room is locked or full. Try another code.';
@@ -265,15 +302,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
 
     try {
-      const client = new Client(SERVER_URL);
-      const joinOptions: JoinRoomOptions = {
-        roomCode,
-        name: trimmedName,
-      };
-      const room = await client.joinOrCreate<WardRoomState>(
-        'ward_room',
-        joinOptions,
-      );
+      const room = await joinRoomWithWakeupRetry(roomCode, trimmedName);
 
       runCleanups();
       clearToastTimer();

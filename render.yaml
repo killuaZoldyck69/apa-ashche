@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: apa-ashche-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build --workspace=@apa-ashche/shared && npm run build --workspace=@apa-ashche/server
+    startCommand: npm run start --workspace=@apa-ashche/server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_ORIGIN
+        sync: false

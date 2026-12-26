@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
+import { buildInviteUrl } from '../utils/serverUrl';
 import { LobbyBar } from './LobbyBar';
 
 const TOAST_CLASSES = {
@@ -220,8 +221,11 @@ export function WardHud() {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(roomCode);
+      await navigator.clipboard.writeText(
+        buildInviteUrl(window.location.origin, roomCode),
+      );
       setCopied(true);
+      showToast('Copied Invite Link!', 'success');
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
       // Clipboard API may be unavailable on insecure origins.
@@ -464,7 +468,7 @@ export function WardHud() {
           <button
             type="button"
             onClick={() => void handleCopy()}
-            title="Copy room code"
+            title="Copy shareable invite link"
             className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50 px-3 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_4px_0_0_#090d16] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]"
           >
             <span>
