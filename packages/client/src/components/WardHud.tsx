@@ -1,10 +1,12 @@
 import {
+  COALITION_ABILITY_CONFIG,
   ROLE_METADATA,
   ROOM_CONSTANTS,
   TASK_DEFINITIONS,
   getTaskByInteractableId,
   getZoneMeta,
   isCoalitionRole,
+  isUndergroundRole,
 } from '@apa-ashche/shared';
 import {
   Check,
@@ -20,7 +22,9 @@ import {
   LogOut,
   Map as MapIcon,
   Megaphone,
+  Newspaper,
   ShieldAlert,
+  Smartphone,
   Users,
   Wind,
   Zap,
@@ -49,14 +53,23 @@ export function WardHud() {
 
   const activeSabotage = useGameStore((s) => s.activeSabotage);
   const sabotageEndsAt = useGameStore((s) => s.sabotageEndsAt);
+  const rallyZoneId = useGameStore((s) => s.rallyZoneId);
+  const rallyEndsAt = useGameStore((s) => s.rallyEndsAt);
   const assignedTasks = useGameStore((s) => s.assignedTasks);
   const completedTasks = useGameStore((s) => s.completedTasks);
   const sabotageReadyAt = useGameStore((s) => s.sabotageReadyAt);
   const ventReadyAt = useGameStore((s) => s.ventReadyAt);
   const chadaReadyAt = useGameStore((s) => s.chadaReadyAt);
+  const handlerFunds = useGameStore((s) => s.handlerFunds);
+  const bribeReadyAt = useGameStore((s) => s.bribeReadyAt);
+  const pendingBribeTargetId = useGameStore((s) => s.pendingBribeTargetId);
+  const abilityReadyAt = useGameStore((s) => s.abilityReadyAt);
+  const abilityUsesLeft = useGameStore((s) => s.abilityUsesLeft);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const useVent = useGameStore((s) => s.useVent);
   const skimChada = useGameStore((s) => s.skimChada);
+  const useFactCheck = useGameStore((s) => s.useFactCheck);
+  const useCivicRally = useGameStore((s) => s.useCivicRally);
   const callBoithok = useGameStore((s) => s.callBoithok);
 
   const roomCode = useGameStore((s) => s.roomCode);
@@ -205,6 +218,30 @@ export function WardHud() {
         event.preventDefault();
         setActiveModal('sabotage_menu');
       } else if (
+        key === 'q' &&
+        state.phase === 'street' &&
+        !state.isDetained &&
+        state.myRole === 'handler'
+      ) {
+        event.preventDefault();
+        setActiveModal('bkash_bribe');
+      } else if (
+        key === 'q' &&
+        state.phase === 'street' &&
+        !state.isDetained &&
+        state.myRole === 'journalist'
+      ) {
+        event.preventDefault();
+        useFactCheck();
+      } else if (
+        key === 'q' &&
+        state.phase === 'street' &&
+        !state.isDetained &&
+        state.myRole === 'student_lead'
+      ) {
+        event.preventDefault();
+        useCivicRally();
+      } else if (
         key === 'v' &&
         state.phase === 'street' &&
         !state.isDetained &&
@@ -234,6 +271,8 @@ export function WardHud() {
     callBoithok,
     useVent,
     skimChada,
+    useFactCheck,
+    useCivicRally,
   ]);
 
   const handleCopy = async () => {
@@ -266,6 +305,12 @@ export function WardHud() {
   const sabWait = Math.max(0, Math.ceil((sabotageReadyAt - nowTs) / 1000));
   const ventWait = Math.max(0, Math.ceil((ventReadyAt - nowTs) / 1000));
   const chadaWait = Math.max(0, Math.ceil((chadaReadyAt - nowTs) / 1000));
+  const bribeWait = Math.max(0, Math.ceil((bribeReadyAt - nowTs) / 1000));
+  const abilityWait = Math.max(0, Math.ceil((abilityReadyAt - nowTs) / 1000));
+  const rallyLeft =
+    rallyZoneId !== '' && rallyEndsAt > 0
+      ? Math.max(0, Math.ceil((rallyEndsAt - nowTs) / 1000))
+      : 0;
   const bellWait = Math.max(0, Math.ceil((boithokReadyAt - nowTs) / 1000));
   const arsonLeft =
     activeSabotage === 'bus_arson' && sabotageEndsAt > 0
@@ -297,7 +342,7 @@ export function WardHud() {
 
   const useButtonLabel = isDefuseSpot
     ? 'FIX'
-    : phase === 'street' && myRole === 'sleeper'
+    : phase === 'street' && myRole && isUndergroundRole(myRole)
       ? 'FAKE'
       : 'USE';
 
@@ -536,6 +581,18 @@ export function WardHud() {
                 : `🔥 BUS ARSON — Defuse in ${arsonLeft}s!`}
             </div>
           )}
+
+          {rallyZoneId !== '' && (
+            <div
+              role="status"
+              className={`rounded-2xl border-[3px] border-outline bg-emerald-400 text-center font-display font-bold tracking-wide text-outline uppercase shadow-[0_4px_0_0_#090d16] ${
+                isCompact ? 'px-2.5 py-0.5 text-[10px]' : 'px-3.5 py-1 text-xs'
+              }`}
+            >
+              📣 RALLY ({getZoneMeta(rallyZoneId).label.split(' & ')[0]}) —{' '}
+              {rallyLeft}s
+            </div>
+          )}
         </div>
 
         {/* TOP-RIGHT: Wallet + Room Code + MAP + LEAVE */}
@@ -616,7 +673,10 @@ export function WardHud() {
               ) : (
                 <span
                   className={`rounded-lg border-2 border-outline px-2 py-0.5 text-[10px] font-extrabold uppercase sm:px-2.5 sm:text-xs ${
-                    myRole === 'db_inspector' || myRole === 'sleeper'
+                    myRole === 'db_inspector' ||
+                    myRole === 'sleeper' ||
+                    myRole === 'handler' ||
+                    myRole === 'journalist'
                       ? 'text-white'
                       : 'text-outline'
                   }`}
@@ -675,12 +735,118 @@ export function WardHud() {
           {phase === 'street' && myRole && isCoalitionRole(myRole) ? (
             <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
               {reportButton}
+              {myRole === 'journalist' && (
+                <button
+                  type="button"
+                  onClick={useFactCheck}
+                  disabled={isDetained || abilityUsesLeft <= 0 || abilityWait > 0}
+                  className={
+                    !isDetained && abilityUsesLeft > 0 && abilityWait === 0
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-sky-500 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
+                  }
+                >
+                  <Newspaper className={actionIconSize} />
+                  <span className="text-[9px] font-extrabold leading-none sm:text-[10px]">
+                    {abilityWait > 0 ? `${abilityWait}s` : 'FACT-CHECK'}
+                  </span>
+                  <span className="mt-0.5 font-mono text-[9px]">
+                    {showHotkeys
+                      ? `${abilityUsesLeft}/${COALITION_ABILITY_CONFIG.FACT_CHECK_MAX_USES} [Q]`
+                      : `${abilityUsesLeft}/${COALITION_ABILITY_CONFIG.FACT_CHECK_MAX_USES}`}
+                  </span>
+                </button>
+              )}
+              {myRole === 'student_lead' && (
+                <button
+                  type="button"
+                  onClick={useCivicRally}
+                  disabled={
+                    isDetained ||
+                    abilityUsesLeft <= 0 ||
+                    abilityWait > 0 ||
+                    rallyZoneId !== ''
+                  }
+                  className={
+                    !isDetained &&
+                    abilityUsesLeft > 0 &&
+                    abilityWait === 0 &&
+                    rallyZoneId === ''
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-emerald-500 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
+                  }
+                >
+                  <Megaphone className={actionIconSize} />
+                  <span className="text-[9px] font-extrabold leading-none sm:text-[10px]">
+                    {rallyZoneId !== ''
+                      ? `${rallyLeft}s`
+                      : abilityWait > 0
+                        ? `${abilityWait}s`
+                        : 'RALLY'}
+                  </span>
+                  <span className="mt-0.5 font-mono text-[9px]">
+                    {showHotkeys
+                      ? `${abilityUsesLeft}/${COALITION_ABILITY_CONFIG.RALLY_MAX_USES} [Q]`
+                      : `${abilityUsesLeft}/${COALITION_ABILITY_CONFIG.RALLY_MAX_USES}`}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleUseAction}
                 disabled={!nearbyInteractable}
                 className={
                   nearbyInteractable
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                        isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
+                      }`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
+                }
+              >
+                <Hand className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
+                  {useButtonLabel}
+                </span>
+                {(nearbyInteractable || showHotkeys) && (
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
+                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                  </span>
+                )}
+              </button>
+            </div>
+          ) : phase === 'street' && myRole === 'handler' ? (
+            <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
+              {reportButton}
+              <button
+                type="button"
+                onClick={() => setActiveModal('bkash_bribe')}
+                disabled={isDetained}
+                className={
+                  !isDetained
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-[#e2136e] p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
+                }
+              >
+                <Smartphone className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
+                  {pendingBribeTargetId
+                    ? 'WAIT'
+                    : bribeWait > 0
+                      ? `${bribeWait}s`
+                      : 'BRIBE'}
+                </span>
+                <span className="mt-0.5 font-mono text-[8px] sm:text-[9px]">
+                  {showHotkeys
+                    ? `৳${Math.round(handlerFunds)} [Q]`
+                    : `৳${Math.round(handlerFunds)}`}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleUseAction}
+                disabled={isDetained || !nearbyInteractable}
+                className={
+                  !isDetained && nearbyInteractable
                     ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
                         isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
                       }`

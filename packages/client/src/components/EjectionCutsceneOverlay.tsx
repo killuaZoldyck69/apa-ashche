@@ -152,6 +152,7 @@ export function EjectionCutsceneOverlay() {
               <div className="pointer-events-none absolute top-[54px] left-[98px]">
                 <BeanAvatarSvg
                   color={ejectionResult.targetColor ?? '#3b82f6'}
+                  hat={ejectionResult.targetHat}
                   size={48}
                 />
               </div>
@@ -170,11 +171,11 @@ export function EjectionCutsceneOverlay() {
             >
               {ejectionResult.targetName}{' '}
               {ejectionResult.wasSleeper
-                ? 'was an Underground Sleeper.'
-                : 'was NOT an Underground Sleeper.'}
+                ? 'was an Underground Agent.'
+                : 'was NOT an Underground Agent.'}
             </h1>
             <p className="mt-2 font-mono text-sm font-bold text-amber-200">
-              {ejectionResult.remainingSleepers} Underground Sleeper
+              {ejectionResult.remainingSleepers} Underground Agent
               {ejectionResult.remainingSleepers === 1 ? '' : 's'} Remain
             </p>
           </>
@@ -189,7 +190,7 @@ export function EjectionCutsceneOverlay() {
                 : 'No one was detained (Tie Vote)'}
             </h1>
             <p className="mt-2 font-mono text-sm font-bold text-slate-300">
-              {ejectionResult.remainingSleepers} Underground Sleeper
+              {ejectionResult.remainingSleepers} Underground Agent
               {ejectionResult.remainingSleepers === 1 ? '' : 's'} Remain
             </p>
           </>

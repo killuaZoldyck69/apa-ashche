@@ -1,4 +1,11 @@
-export type RoleId = 'citizen' | 'db_inspector' | 'sleeper' | 'muscle';
+export type RoleId =
+  | 'citizen'
+  | 'db_inspector'
+  | 'journalist'
+  | 'student_lead'
+  | 'sleeper'
+  | 'handler'
+  | 'muscle';
 
 export {
   INTERACTABLES,
@@ -24,6 +31,7 @@ export {
   assignPhase1Roles,
   evaluateWinCondition,
   isCoalitionRole,
+  isUndergroundRole,
   type FactionId,
   type MatchEndedPayload,
   type MatchEndedPlayer,
@@ -80,6 +88,26 @@ export {
   type TapeEventKind,
   type VerifyAudioTapePayload,
 } from './cctv.js';
+
+export {
+  HAT_OPTIONS,
+  isValidHatId,
+  type HatId,
+  type HatOption,
+} from './cosmetics.js';
+
+export {
+  COALITION_ABILITY_CONFIG,
+  HANDLER_CONFIG,
+  type AbilitySyncPayload,
+  type BkashOfferClosedPayload,
+  type BkashOfferReceivedPayload,
+  type BribeOutcome,
+  type HandlerStateSyncPayload,
+  type RespondBkashBribePayload,
+  type SendBkashBribePayload,
+  type SetCosmeticsPayload,
+} from './abilities.js';
 
 export {
   JOYSTICK_CONFIG,
@@ -151,6 +179,11 @@ export const CLIENT_MESSAGES = {
   CLOSE_CCTV: 'close_cctv',
   VERIFY_AUDIO_TAPE: 'verify_audio_tape',
   STAMP_EVIDENCE: 'stamp_evidence',
+  SET_COSMETICS: 'set_cosmetics',
+  SEND_BKASH_BRIBE: 'send_bkash_bribe',
+  RESPOND_BKASH_BRIBE: 'respond_bkash_bribe',
+  USE_FACT_CHECK: 'use_fact_check',
+  USE_CIVIC_RALLY: 'use_civic_rally',
 } as const;
 
 export const SERVER_MESSAGES = {
@@ -166,6 +199,10 @@ export const SERVER_MESSAGES = {
   CCTV_STATE: 'cctv_state',
   AUDIO_TAPES_SYNC: 'audio_tapes_sync',
   EVIDENCE_LOG_SYNC: 'evidence_log_sync',
+  HANDLER_STATE_SYNC: 'handler_state_sync',
+  BKASH_OFFER_RECEIVED: 'bkash_offer_received',
+  BKASH_OFFER_CLOSED: 'bkash_offer_closed',
+  ABILITY_SYNC: 'ability_sync',
 } as const;
 
 export interface MoveInputPayload {

@@ -301,6 +301,7 @@ export function GolTableBoithokModal() {
                     >
                       <BeanAvatarSvg
                         color={p.color}
+                        hat={p.hat}
                         size={48}
                         dimmed={p.isDetained}
                         className="shrink-0"

@@ -90,6 +90,7 @@ export function MatchEndOverlay() {
             <div key={p.sessionId} className="flex flex-col items-center">
               <BeanAvatarSvg
                 color={p.color}
+                hat={p.hat}
                 size={92}
                 dimmed={p.isDetained}
               />

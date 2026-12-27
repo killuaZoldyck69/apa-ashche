@@ -4,11 +4,14 @@ import {
   RECONNECT_CONFIG,
   SERVER_MESSAGES,
   normalizeRoomCode,
+  type AbilitySyncPayload,
   type ActionToastPayload,
   type ActionToastTone,
   type ActiveSabotage,
   type AudioTapeSummary,
   type AudioTapesSyncPayload,
+  type BkashOfferClosedPayload,
+  type BkashOfferReceivedPayload,
   type BoithokChatMessage,
   type BoithokStartedPayload,
   type CctvStatePayload,
@@ -16,6 +19,8 @@ import {
   type EjectionResultPayload,
   type EvidenceLogSyncPayload,
   type GamePhase,
+  type HandlerStateSyncPayload,
+  type HatId,
   type InteractableDef,
   type JoinRoomOptions,
   type MatchEndedPayload,
@@ -23,6 +28,7 @@ import {
   type RoleAssignedPayload,
   type RoleId,
   type SabotageKind,
+  type SetCosmeticsPayload,
   type StampedEvidenceItem,
   type TaskId,
   type TaskSyncPayload,
@@ -43,12 +49,19 @@ import {
 import { getHttpHealthUrl, getWsServerUrl } from '../utils/serverUrl';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error';
-export type ActiveModal = null | TaskId | 'defuse_arson' | 'sabotage_menu';
+export type ActiveModal =
+  | null
+  | TaskId
+  | 'defuse_arson'
+  | 'sabotage_menu'
+  | 'wardrobe'
+  | 'bkash_bribe';
 
 export interface RosterPlayer {
   sessionId: string;
   name: string;
   color: string;
+  hat: HatId;
   isHost: boolean;
   isDetained: boolean;
   hasVoted: boolean;
@@ -78,6 +91,7 @@ interface GameStoreState {
   phaseEndsAt: number;
   isHost: boolean;
   myColor: string;
+  myHat: HatId;
   isDetained: boolean;
   emergencyCallsLeft: number;
   myRole: RoleId | null;
@@ -90,11 +104,19 @@ interface GameStoreState {
   // Street mechanics state
   activeSabotage: ActiveSabotage;
   sabotageEndsAt: number;
+  rallyZoneId: ZoneId | '';
+  rallyEndsAt: number;
   assignedTasks: TaskId[];
   completedTasks: TaskId[];
   sabotageReadyAt: number;
   ventReadyAt: number;
   chadaReadyAt: number;
+  handlerFunds: number;
+  bribeReadyAt: number;
+  pendingBribeTargetId: string | null;
+  incomingBribeOffer: BkashOfferReceivedPayload | null;
+  abilityReadyAt: number;
+  abilityUsesLeft: number;
   activeModal: ActiveModal;
 
   // Boithok & ejection state
@@ -150,6 +172,11 @@ interface GameStoreState {
   closeCctv: () => void;
   verifyAudioTape: (tapeId: string, matchedFreqHz: number) => void;
   stampEvidence: (tapeId: string) => void;
+  setCosmetics: (payload: SetCosmeticsPayload) => void;
+  sendBkashBribe: (targetSessionId: string) => void;
+  respondBkashBribe: (offerId: string, accept: boolean) => void;
+  useFactCheck: () => void;
+  useCivicRally: () => void;
   showToast: (message: string, tone?: ActionToastTone) => void;
 }
 
@@ -276,6 +303,7 @@ function snapshotRoster(room: Room<unknown, WardRoomState>): RosterPlayer[] {
       sessionId: sid,
       name: p.name,
       color: p.color,
+      hat: (p.hat || 'none') as HatId,
       isHost: p.isHost,
       isDetained: p.isDetained,
       hasVoted: p.hasVoted,
@@ -291,6 +319,7 @@ const DEFAULT_MATCH_STATE = {
   phaseEndsAt: 0,
   isHost: false,
   myColor: '#3b82f6',
+  myHat: 'none' as HatId,
   isDetained: false,
   emergencyCallsLeft: 1,
   myRole: null as RoleId | null,
@@ -304,11 +333,19 @@ const DEFAULT_MATCH_STATE = {
 const DEFAULT_MECHANICS_STATE = {
   activeSabotage: '' as ActiveSabotage,
   sabotageEndsAt: 0,
+  rallyZoneId: '' as ZoneId | '',
+  rallyEndsAt: 0,
   assignedTasks: [] as TaskId[],
   completedTasks: [] as TaskId[],
   sabotageReadyAt: 0,
   ventReadyAt: 0,
   chadaReadyAt: 0,
+  handlerFunds: 0,
+  bribeReadyAt: 0,
+  pendingBribeTargetId: null as string | null,
+  incomingBribeOffer: null as BkashOfferReceivedPayload | null,
+  abilityReadyAt: 0,
+  abilityUsesLeft: 0,
   activeModal: null as ActiveModal,
 };
 
@@ -396,6 +433,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             isMapOpen: false,
             isCctvOpen: false,
             activeModal: null,
+            incomingBribeOffer: null,
           });
         } else {
           set({
@@ -417,6 +455,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       callbacks.listen('descoPower', (v: number) => set({ descoPower: v })),
       callbacks.listen('cctvViewerCount', (v: number) =>
         set({ cctvViewerCount: v }),
+      ),
+      callbacks.listen('rallyZoneId', (z: ZoneId | '') =>
+        set({ rallyZoneId: z }),
+      ),
+      callbacks.listen('rallyEndsAt', (ts: number) =>
+        set({ rallyEndsAt: ts }),
       ),
       callbacks.listen('activeSabotage', (sab: ActiveSabotage) =>
         set({ activeSabotage: sab }),
@@ -463,6 +507,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             callbacks.listen(player, 'color', (color: string) => {
               syncRoster();
               if (sessionId === room.sessionId) set({ myColor: color });
+            }),
+            callbacks.listen(player, 'hat', (hat: HatId) => {
+              syncRoster();
+              if (sessionId === room.sessionId) {
+                set({ myHat: (hat || 'none') as HatId });
+              }
             }),
           );
 
@@ -602,6 +652,44 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const offHandlerState = room.onMessage(
+      SERVER_MESSAGES.HANDLER_STATE_SYNC,
+      (payload: HandlerStateSyncPayload) => {
+        set({
+          handlerFunds: payload.offshoreTk,
+          bribeReadyAt: payload.bribeReadyAt,
+          pendingBribeTargetId: payload.pendingTargetId,
+        });
+      },
+    );
+
+    const offBribeReceived = room.onMessage(
+      SERVER_MESSAGES.BKASH_OFFER_RECEIVED,
+      (payload: BkashOfferReceivedPayload) => {
+        set({ incomingBribeOffer: payload });
+      },
+    );
+
+    const offBribeClosed = room.onMessage(
+      SERVER_MESSAGES.BKASH_OFFER_CLOSED,
+      (payload: BkashOfferClosedPayload) => {
+        const current = get().incomingBribeOffer;
+        if (current && current.offerId === payload.offerId) {
+          set({ incomingBribeOffer: null });
+        }
+      },
+    );
+
+    const offAbilitySync = room.onMessage(
+      SERVER_MESSAGES.ABILITY_SYNC,
+      (payload: AbilitySyncPayload) => {
+        set({
+          abilityReadyAt: payload.readyAt,
+          abilityUsesLeft: payload.usesLeft,
+        });
+      },
+    );
+
     cleanups.push(
       offRole,
       offEnded,
@@ -615,6 +703,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offCctvState,
       offAudioTapes,
       offEvidenceLog,
+      offHandlerState,
+      offBribeReceived,
+      offBribeClosed,
+      offAbilitySync,
     );
 
     room.onDrop(() => {
@@ -718,6 +810,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           inflation: room.state?.inflation ?? 1.25,
           descoPower: room.state?.descoPower ?? 100,
           cctvViewerCount: room.state?.cctvViewerCount ?? 0,
+          rallyZoneId: (room.state?.rallyZoneId ?? '') as ZoneId | '',
+          rallyEndsAt: room.state?.rallyEndsAt ?? 0,
           isCctvOpen: false,
           activeSabotage: (room.state?.activeSabotage ?? '') as ActiveSabotage,
           sabotageEndsAt: room.state?.sabotageEndsAt ?? 0,
@@ -726,6 +820,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           boithokReadyAt: room.state?.boithokReadyAt ?? 0,
           isHost: myPlayer?.isHost ?? false,
           myColor: myPlayer?.color ?? '#3b82f6',
+          myHat: ((myPlayer?.hat || 'none') as HatId),
           isDetained: myPlayer?.isDetained ?? false,
           emergencyCallsLeft: myPlayer?.emergencyCallsLeft ?? 1,
           currentZone: (myPlayer?.currentZone ?? 'shahbagh') as ZoneId,
@@ -1110,6 +1205,57 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       room.send(CLIENT_MESSAGES.STAMP_EVIDENCE, { tapeId });
     } catch {
       get().showToast('Failed to stamp evidence.', 'danger');
+    }
+  },
+
+  setCosmetics: (payload) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.SET_COSMETICS, payload);
+    } catch {
+      get().showToast('Failed to update wardrobe.', 'danger');
+    }
+  },
+
+  sendBkashBribe: (targetSessionId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.SEND_BKASH_BRIBE, { targetSessionId });
+    } catch {
+      get().showToast('Failed to send bKash transfer.', 'danger');
+    }
+  },
+
+  respondBkashBribe: (offerId, accept) => {
+    const room = get().room;
+    set({ incomingBribeOffer: null });
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.RESPOND_BKASH_BRIBE, { offerId, accept });
+    } catch {
+      get().showToast('Failed to respond to bKash transfer.', 'danger');
+    }
+  },
+
+  useFactCheck: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.USE_FACT_CHECK);
+    } catch {
+      get().showToast('Failed to publish Fact-Check.', 'danger');
+    }
+  },
+
+  useCivicRally: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.USE_CIVIC_RALLY);
+    } catch {
+      get().showToast('Failed to launch Civic Rally.', 'danger');
     }
   },
 

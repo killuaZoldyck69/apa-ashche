@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { BkashBribeModal } from '../BkashBribeModal';
 import { SabotageMenu } from '../SabotageMenu';
+import { WardrobeModal } from '../WardrobeModal';
 import { BusArsonDefuseModal } from './BusArsonDefuseModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
@@ -33,6 +35,10 @@ export function TaskModalHost() {
       return <BusArsonDefuseModal />;
     case 'sabotage_menu':
       return <SabotageMenu />;
+    case 'wardrobe':
+      return <WardrobeModal />;
+    case 'bkash_bribe':
+      return <BkashBribeModal />;
     default:
       return null;
   }

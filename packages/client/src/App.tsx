@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { EjectionCutsceneOverlay } from './components/EjectionCutsceneOverlay';
 import { GolTableBoithokModal } from './components/GolTableBoithokModal';
+import { IncomingBribeToast } from './components/IncomingBribeToast';
 import { LobbyEntry } from './components/LobbyEntry';
 import { MatchEndOverlay } from './components/MatchEndOverlay';
 import { PhaserGame } from './components/PhaserGame';
@@ -31,6 +32,7 @@ export default function App() {
           <WardMapModal />
           <ThanaCctvModal />
           <TaskModalHost />
+          <IncomingBribeToast />
           <GolTableBoithokModal />
           <EjectionCutsceneOverlay />
           <RoleRevealOverlay />

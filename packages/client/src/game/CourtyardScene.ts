@@ -6,7 +6,9 @@ import {
   MAP_BOUNDS,
   WALL_RECTS,
   ZONE_RECTS,
+  getZoneMeta,
   isCoalitionRole,
+  type HatId,
   type InteractableDef,
   type MoveInputPayload,
 } from '@apa-ashche/shared';
@@ -16,16 +18,21 @@ import type {
   WardRoomState,
 } from '../../../server/src/rooms/WardRoom.js';
 import { useGameStore } from '../store/useGameStore';
+import { drawHatGraphics } from './drawHatGraphics';
 import { getVirtualMoveInput, resetVirtualMoveInput } from './inputBridge';
 
 interface AvatarVisual {
   container: Phaser.GameObjects.Container;
   bodyGroup: Phaser.GameObjects.Container;
+  bodyGraphics: Phaser.GameObjects.Graphics;
+  hatGraphics: Phaser.GameObjects.Graphics;
   ghostHalo: Phaser.GameObjects.Graphics;
   nameText: Phaser.GameObjects.Text;
   reconnectText: Phaser.GameObjects.Text;
   player: PlayerState;
   offHost: () => void;
+  offColor: () => void;
+  offHat: () => void;
 }
 
 interface MovementKeys {
@@ -46,6 +53,8 @@ export class CourtyardScene extends Phaser.Scene {
   private moveVector = new Phaser.Math.Vector2(0, 0);
   private highlightGraphics: Phaser.GameObjects.Graphics | null = null;
   private arsonGraphics: Phaser.GameObjects.Graphics | null = null;
+  private rallyGraphics: Phaser.GameObjects.Graphics | null = null;
+  private rallyLabelText: Phaser.GameObjects.Text | null = null;
   private cctvLedGraphics: Phaser.GameObjects.Graphics | null = null;
   private blackoutMaskCitizen: Phaser.GameObjects.Image | null = null;
   private blackoutMaskSleeper: Phaser.GameObjects.Image | null = null;
@@ -74,6 +83,22 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.arsonGraphics = this.add.graphics();
     this.arsonGraphics.setDepth(1800);
+
+    this.rallyGraphics = this.add.graphics();
+    this.rallyGraphics.setDepth(-0.6);
+
+    this.rallyLabelText = this.add
+      .text(0, 0, '📣 CIVIC RALLY ACTIVE — CHADA BLOCKED', {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#064e3b',
+        backgroundColor: '#6ee7b7',
+        padding: { x: 10, y: 4 },
+      })
+      .setOrigin(0.5)
+      .setDepth(-0.55)
+      .setVisible(false);
 
     this.cctvLedGraphics = this.add.graphics();
     this.cctvLedGraphics.setDepth(50);
@@ -527,25 +552,31 @@ export class CourtyardScene extends Phaser.Scene {
     shadow.fillEllipse(0, 22, 46, 16);
     container.add(shadow);
 
-    // Flip-able body group (backpack + bean body + visor)
+    // Flip-able body group (backpack + bean body + visor + cosmetic hat)
     const bodyGroup = this.add.container(0, 0);
 
     const body = this.add.graphics();
-    body.fillStyle(colorInt, 1);
-    body.lineStyle(3, 0x090d16, 1);
-    body.fillRoundedRect(-26, -12, 12, 26, 6);
-    body.strokeRoundedRect(-26, -12, 12, 26, 6);
+    const redrawBody = (hex: string) => {
+      const cInt = Phaser.Display.Color.HexStringToColor(hex || '#3b82f6').color;
+      body.clear();
+      body.fillStyle(cInt, 1);
+      body.lineStyle(3, 0x090d16, 1);
+      body.fillRoundedRect(-26, -12, 12, 26, 6);
+      body.strokeRoundedRect(-26, -12, 12, 26, 6);
 
-    body.fillStyle(colorInt, 1);
-    body.lineStyle(3, 0x090d16, 1);
-    body.fillRoundedRect(-18, -28, 36, 48, 18);
-    body.strokeRoundedRect(-18, -28, 36, 48, 18);
+      body.fillStyle(cInt, 1);
+      body.lineStyle(3, 0x090d16, 1);
+      body.fillRoundedRect(-18, -28, 36, 48, 18);
+      body.strokeRoundedRect(-18, -28, 36, 48, 18);
 
-    body.fillStyle(colorInt, 1);
-    body.fillRoundedRect(-15, 14, 12, 10, 5);
-    body.strokeRoundedRect(-15, 14, 12, 10, 5);
-    body.fillRoundedRect(3, 14, 12, 10, 5);
-    body.strokeRoundedRect(3, 14, 12, 10, 5);
+      body.fillStyle(cInt, 1);
+      body.fillRoundedRect(-15, 14, 12, 10, 5);
+      body.strokeRoundedRect(-15, 14, 12, 10, 5);
+      body.fillRoundedRect(3, 14, 12, 10, 5);
+      body.strokeRoundedRect(3, 14, 12, 10, 5);
+    };
+    redrawBody(player.color || '#3b82f6');
+    void colorInt;
 
     const visor = this.add.graphics();
     visor.fillStyle(0x7dd3fc, 1);
@@ -555,7 +586,10 @@ export class CourtyardScene extends Phaser.Scene {
     visor.fillStyle(0xe0f2fe, 0.9);
     visor.fillRoundedRect(5, -15, 10, 4, 2);
 
-    bodyGroup.add([body, visor]);
+    const hatGraphics = this.add.graphics();
+    drawHatGraphics(hatGraphics, (player.hat || 'none') as HatId);
+
+    bodyGroup.add([body, visor, hatGraphics]);
     bodyGroup.setScale(player.facingLeft ? -1 : 1, 1);
     container.add(bodyGroup);
 
@@ -597,21 +631,33 @@ export class CourtyardScene extends Phaser.Scene {
 
     const room = useGameStore.getState().room;
     let offHost = () => {};
+    let offColor = () => {};
+    let offHat = () => {};
     if (room) {
       const callbacks = Callbacks.get(room);
       offHost = callbacks.listen(player, 'isHost', (isHost: boolean) => {
         nameText.setText(this.formatNameplate(player.name, isHost));
+      });
+      offColor = callbacks.listen(player, 'color', (nextColor: string) => {
+        redrawBody(nextColor);
+      });
+      offHat = callbacks.listen(player, 'hat', (nextHat: HatId) => {
+        drawHatGraphics(hatGraphics, nextHat || 'none');
       });
     }
 
     this.avatars.set(sessionId, {
       container,
       bodyGroup,
+      bodyGraphics: body,
+      hatGraphics,
       ghostHalo,
       nameText,
       reconnectText,
       player,
       offHost,
+      offColor,
+      offHat,
     });
 
     if (isMe) {
@@ -630,6 +676,8 @@ export class CourtyardScene extends Phaser.Scene {
     }
     try {
       avatar.offHost();
+      avatar.offColor();
+      avatar.offHat();
     } catch {
       // Ignore decoder unsubscribe errors on teardown.
     }
@@ -770,7 +818,24 @@ export class CourtyardScene extends Phaser.Scene {
   }
 
   private updateSabotageVisuals(time: number): void {
-    const { activeSabotage, myRole, mySessionId } = useGameStore.getState();
+    const { activeSabotage, rallyZoneId, myRole, mySessionId } = useGameStore.getState();
+
+    // Student Coordinator Civic Rally floor zone border & banner
+    if (this.rallyGraphics && this.rallyLabelText) {
+      this.rallyGraphics.clear();
+      if (rallyZoneId !== '') {
+        const z = getZoneMeta(rallyZoneId);
+        const pulse = 0.55 + 0.45 * Math.sin(time * 0.009);
+        this.rallyGraphics.fillStyle(0x10b981, 0.08 + pulse * 0.06);
+        this.rallyGraphics.fillRect(z.x + 8, z.y + 8, z.w - 16, z.h - 16);
+        this.rallyGraphics.lineStyle(8, 0x10b981, 0.6 + pulse * 0.4);
+        this.rallyGraphics.strokeRect(z.x + 12, z.y + 12, z.w - 24, z.h - 24);
+        this.rallyLabelText.setPosition(z.x + z.w / 2, z.y + 52);
+        this.rallyLabelText.setVisible(true);
+      } else {
+        this.rallyLabelText.setVisible(false);
+      }
+    }
 
     // Bus Arson pulsing cartoon flames
     if (this.arsonGraphics) {
@@ -978,6 +1043,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.avatars.forEach((avatar) => {
       try {
         avatar.offHost();
+        avatar.offColor();
+        avatar.offHat();
       } catch {
         // Ignore teardown errors.
       }

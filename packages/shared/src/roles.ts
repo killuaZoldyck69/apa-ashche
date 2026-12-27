@@ -1,3 +1,4 @@
+import type { HatId } from './cosmetics.js';
 import type { GamePhase, RoleId } from './index.js';
 
 export type FactionId = 'coalition' | 'underground' | 'syndicate';
@@ -33,6 +34,22 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
     objective:
       'Monitor Thana CCTV, verify leaked audio tapes to expose real culprits vs AI deepfakes, and stamp verified evidence into the Boithok log.',
   },
+  journalist: {
+    title: 'Press Journalist',
+    banglaTitle: 'সাংবাদিক',
+    faction: 'coalition',
+    color: '#0ea5e9',
+    objective:
+      'Publish verified Press Fact-Checks to calm Return Panic and complete Ward 10 civic tasks.',
+  },
+  student_lead: {
+    title: 'Student Coordinator',
+    banglaTitle: 'ছাত্র সমন্বয়ক',
+    faction: 'coalition',
+    color: '#10b981',
+    objective:
+      'Launch Civic Rallies to block Chada extortion in your zone and pull Bazaar Inflation down.',
+  },
   sleeper: {
     title: 'Banned Sleeper',
     banglaTitle: 'গুপ্ত স্লিপার',
@@ -40,6 +57,14 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
     color: '#ef4444',
     objective:
       'Trigger sabotages, use Storm Vents, and push Return Panic to 100% without getting caught.',
+  },
+  handler: {
+    title: 'Cross-Border Handler',
+    banglaTitle: 'সীমান্ত হ্যান্ডলার',
+    faction: 'underground',
+    color: '#e11d48',
+    objective:
+      'Fund underground operations with offshore bKash transfers—bribe targets to spike Return Panic or fast-track your Sleeper teammate.',
   },
   muscle: {
     title: 'Stand-Baji Muscle',
@@ -52,7 +77,16 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
 };
 
 export function isCoalitionRole(role: RoleId): boolean {
-  return role === 'citizen' || role === 'db_inspector';
+  return (
+    role === 'citizen' ||
+    role === 'db_inspector' ||
+    role === 'journalist' ||
+    role === 'student_lead'
+  );
+}
+
+export function isUndergroundRole(role: RoleId): boolean {
+  return role === 'sleeper' || role === 'handler';
 }
 
 export const MUSCLE_WEALTH_TARGET_TK = 5000;
@@ -69,6 +103,7 @@ export interface MatchEndedPlayer {
   sessionId: string;
   name: string;
   color: string;
+  hat?: HatId;
   role: RoleId;
   walletTk: number;
   isDetained: boolean;
@@ -110,10 +145,13 @@ export interface WinResult {
 /**
  * Deterministically shuffles session IDs using Fisher-Yates + provided RNG
  * and assigns match roles:
- * - 2 players: 1 sleeper, 1 db_inspector
- * - 3 players: 1 sleeper, 1 db_inspector, 1 muscle
- * - 4-6 players: 1 sleeper, 1 db_inspector, 1 muscle, remaining citizen
- * - 7-10 players: 2 sleeper, 1 db_inspector, 1 muscle, remaining citizen
+ * - 2 players: 1 handler, 1 db_inspector
+ * - 3 players: 1 handler, 1 journalist, 1 muscle
+ * - 4 players: 1 sleeper, 1 db_inspector, 1 journalist, 1 muscle
+ * - 5 players: 1 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead
+ * - 6 players: 1 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead, 1 muscle
+ * - 7-8 players: 1 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead, 1 muscle, remaining citizen
+ * - 9-10 players: 2 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead, 1 muscle, remaining citizen
  */
 export function assignMatchRoles(
   sessionIds: readonly string[],
@@ -129,21 +167,49 @@ export function assignMatchRoles(
   }
 
   const count = pool.length;
-  const sleeperCount = count >= 7 ? 2 : count >= 2 ? 1 : 0;
-  const inspectorCount = count >= 2 ? 1 : 0;
-  const muscleCount = count >= 3 ? 1 : 0;
+  let roleList: RoleId[];
+  if (count === 0) {
+    roleList = [];
+  } else if (count === 1) {
+    roleList = ['citizen'];
+  } else if (count === 2) {
+    roleList = ['handler', 'db_inspector'];
+  } else if (count === 3) {
+    roleList = ['handler', 'journalist', 'muscle'];
+  } else if (count === 4) {
+    roleList = ['sleeper', 'db_inspector', 'journalist', 'muscle'];
+  } else if (count === 5) {
+    roleList = [
+      'sleeper',
+      'handler',
+      'db_inspector',
+      'journalist',
+      'student_lead',
+    ];
+  } else if (count >= 9) {
+    roleList = [
+      'sleeper',
+      'sleeper',
+      'handler',
+      'db_inspector',
+      'journalist',
+      'student_lead',
+      'muscle',
+    ];
+  } else {
+    roleList = [
+      'sleeper',
+      'handler',
+      'db_inspector',
+      'journalist',
+      'student_lead',
+      'muscle',
+    ];
+  }
 
   const assignments = new Map<string, RoleId>();
   for (let i = 0; i < count; i += 1) {
-    if (i < sleeperCount) {
-      assignments.set(pool[i], 'sleeper');
-    } else if (i < sleeperCount + inspectorCount) {
-      assignments.set(pool[i], 'db_inspector');
-    } else if (i < sleeperCount + inspectorCount + muscleCount) {
-      assignments.set(pool[i], 'muscle');
-    } else {
-      assignments.set(pool[i], 'citizen');
-    }
+    assignments.set(pool[i], roleList[i] ?? 'citizen');
   }
 
   return assignments;
@@ -167,10 +233,10 @@ export function evaluateWinCondition(input: WinCheckInput): WinResult | null {
     return { winnerFaction: 'underground', winReason: 'return_panic' };
   }
 
-  const activeSleepers = input.players.filter(
-    (p) => p.role === 'sleeper' && !p.isDetained,
+  const activeUnderground = input.players.filter(
+    (p) => isUndergroundRole(p.role) && !p.isDetained,
   ).length;
-  if (activeSleepers === 0) {
+  if (activeUnderground === 0) {
     return { winnerFaction: 'coalition', winReason: 'sleepers_detained' };
   }
 

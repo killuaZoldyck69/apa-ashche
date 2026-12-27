@@ -1,16 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  HAT_OPTIONS,
   MUSCLE_WEALTH_TARGET_TK,
   assignMatchRoles,
   assignPhase1Roles,
   evaluateWinCondition,
   isCoalitionRole,
+  isUndergroundRole,
+  isValidHatId,
   type RoleId,
 } from '@apa-ashche/shared';
 
 function countRoles(roles: Map<string, RoleId>) {
-  const counts = { citizen: 0, db_inspector: 0, sleeper: 0, muscle: 0 };
+  const counts: Record<RoleId, number> = {
+    citizen: 0,
+    db_inspector: 0,
+    journalist: 0,
+    student_lead: 0,
+    sleeper: 0,
+    handler: 0,
+    muscle: 0,
+  };
   roles.forEach((role) => {
     counts[role] += 1;
   });
@@ -21,54 +32,96 @@ function makeIds(n: number): string[] {
   return Array.from({ length: n }, (_, i) => `p${i + 1}`);
 }
 
-test('assignPhase1Roles/assignMatchRoles returns expected counts for 2, 3, 4, 6, 7, and 10 players', () => {
+test('assignMatchRoles returns exact counts for 2, 3, 4, 5, 6, 8, and 10 players', () => {
   assert.equal(assignPhase1Roles, assignMatchRoles);
-  assert.deepEqual(countRoles(assignPhase1Roles(makeIds(2), () => 0.42)), {
-    sleeper: 1,
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(2), () => 0.42)), {
+    sleeper: 0,
+    handler: 1,
     db_inspector: 1,
+    journalist: 0,
+    student_lead: 0,
     muscle: 0,
     citizen: 0,
   });
-  assert.deepEqual(countRoles(assignPhase1Roles(makeIds(3), () => 0.42)), {
-    sleeper: 1,
-    db_inspector: 1,
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(3), () => 0.42)), {
+    sleeper: 0,
+    handler: 1,
+    db_inspector: 0,
+    journalist: 1,
+    student_lead: 0,
     muscle: 1,
     citizen: 0,
   });
-  assert.deepEqual(countRoles(assignPhase1Roles(makeIds(4), () => 0.42)), {
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(4), () => 0.42)), {
     sleeper: 1,
+    handler: 0,
     db_inspector: 1,
+    journalist: 1,
+    student_lead: 0,
     muscle: 1,
-    citizen: 1,
+    citizen: 0,
   });
-  assert.deepEqual(countRoles(assignPhase1Roles(makeIds(6), () => 0.42)), {
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(5), () => 0.42)), {
     sleeper: 1,
+    handler: 1,
     db_inspector: 1,
+    journalist: 1,
+    student_lead: 1,
+    muscle: 0,
+    citizen: 0,
+  });
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(6), () => 0.42)), {
+    sleeper: 1,
+    handler: 1,
+    db_inspector: 1,
+    journalist: 1,
+    student_lead: 1,
+    muscle: 1,
+    citizen: 0,
+  });
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(8), () => 0.42)), {
+    sleeper: 1,
+    handler: 1,
+    db_inspector: 1,
+    journalist: 1,
+    student_lead: 1,
+    muscle: 1,
+    citizen: 2,
+  });
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(10), () => 0.42)), {
+    sleeper: 2,
+    handler: 1,
+    db_inspector: 1,
+    journalist: 1,
+    student_lead: 1,
     muscle: 1,
     citizen: 3,
-  });
-  assert.deepEqual(countRoles(assignPhase1Roles(makeIds(7), () => 0.42)), {
-    sleeper: 2,
-    db_inspector: 1,
-    muscle: 1,
-    citizen: 3,
-  });
-  assert.deepEqual(countRoles(assignPhase1Roles(makeIds(10), () => 0.42)), {
-    sleeper: 2,
-    db_inspector: 1,
-    muscle: 1,
-    citizen: 6,
   });
 });
 
-test('isCoalitionRole includes citizen and db_inspector only', () => {
-  assert.equal(isCoalitionRole('citizen'), true);
-  assert.equal(isCoalitionRole('db_inspector'), true);
-  assert.equal(isCoalitionRole('sleeper'), false);
+test('faction helpers classify all 7 roles accurately', () => {
+  for (const r of ['citizen', 'db_inspector', 'journalist', 'student_lead'] as RoleId[]) {
+    assert.equal(isCoalitionRole(r), true, `${r} should be coalition`);
+    assert.equal(isUndergroundRole(r), false, `${r} should not be underground`);
+  }
+  for (const r of ['sleeper', 'handler'] as RoleId[]) {
+    assert.equal(isUndergroundRole(r), true, `${r} should be underground`);
+    assert.equal(isCoalitionRole(r), false, `${r} should not be coalition`);
+  }
   assert.equal(isCoalitionRole('muscle'), false);
+  assert.equal(isUndergroundRole('muscle'), false);
 });
 
-test('assignPhase1Roles shuffles deterministically with a seeded RNG', () => {
+test('cosmetic hat validation accepts only the 6 defined hats', () => {
+  assert.equal(HAT_OPTIONS.length, 6);
+  for (const opt of HAT_OPTIONS) {
+    assert.equal(isValidHatId(opt.id), true);
+  }
+  assert.equal(isValidHatId('crown'), false);
+  assert.equal(isValidHatId(123), false);
+});
+
+test('assignMatchRoles shuffles deterministically with a seeded RNG', () => {
   const mkRng = (seed: number) => {
     let s = seed;
     return () => {
@@ -77,72 +130,28 @@ test('assignPhase1Roles shuffles deterministically with a seeded RNG', () => {
     };
   };
 
-  const r1 = assignPhase1Roles(makeIds(6), mkRng(123));
-  const r2 = assignPhase1Roles(makeIds(6), mkRng(123));
+  const r1 = assignMatchRoles(makeIds(6), mkRng(123));
+  const r2 = assignMatchRoles(makeIds(6), mkRng(123));
   assert.deepEqual(Array.from(r1.entries()), Array.from(r2.entries()));
 });
 
-test('evaluateWinCondition handles all 4 win branches and active/inactive phases', () => {
-  const basePlayers = [
-    { role: 'citizen' as RoleId, isDetained: false, walletTk: 500 },
-    { role: 'sleeper' as RoleId, isDetained: false, walletTk: 500 },
-    { role: 'muscle' as RoleId, isDetained: false, walletTk: 1200 },
-  ];
-
-  // Ongoing match -> null
+test('evaluateWinCondition requires ALL Underground agents (sleeper + handler) detained', () => {
+  // Sleeper detained but Handler still active -> match continues
   assert.equal(
-    evaluateWinCondition({
-      phase: 'street',
-      civicStability: 60,
-      returnPanic: 40,
-      players: basePlayers,
-    }),
-    null,
-  );
-
-  // Inactive phases -> null
-  assert.equal(
-    evaluateWinCondition({
-      phase: 'lobby',
-      civicStability: 100,
-      returnPanic: 100,
-      players: basePlayers,
-    }),
-    null,
-  );
-  assert.equal(
-    evaluateWinCondition({
-      phase: 'ended',
-      civicStability: 100,
-      returnPanic: 0,
-      players: basePlayers,
-    }),
-    null,
-  );
-
-  // Branch 1: civic_stability
-  assert.deepEqual(
-    evaluateWinCondition({
-      phase: 'street',
-      civicStability: 100,
-      returnPanic: 25,
-      players: basePlayers,
-    }),
-    { winnerFaction: 'coalition', winReason: 'civic_stability' },
-  );
-
-  // Branch 2: return_panic
-  assert.deepEqual(
     evaluateWinCondition({
       phase: 'street',
       civicStability: 30,
-      returnPanic: 100,
-      players: basePlayers,
+      returnPanic: 40,
+      players: [
+        { role: 'citizen', isDetained: false, walletTk: 500 },
+        { role: 'sleeper', isDetained: true, walletTk: 500 },
+        { role: 'handler', isDetained: false, walletTk: 500 },
+      ],
     }),
-    { winnerFaction: 'underground', winReason: 'return_panic' },
+    null,
   );
 
-  // Branch 3: sleepers_detained
+  // Both Sleeper and Handler detained -> coalition wins
   assert.deepEqual(
     evaluateWinCondition({
       phase: 'street',
@@ -151,23 +160,54 @@ test('evaluateWinCondition handles all 4 win branches and active/inactive phases
       players: [
         { role: 'citizen', isDetained: false, walletTk: 500 },
         { role: 'sleeper', isDetained: true, walletTk: 500 },
+        { role: 'handler', isDetained: true, walletTk: 500 },
       ],
     }),
     { winnerFaction: 'coalition', winReason: 'sleepers_detained' },
   );
 
-  // Branch 4: muscle_wealth
+  // Muscle wealth win
   assert.deepEqual(
     evaluateWinCondition({
       phase: 'street',
       civicStability: 30,
       returnPanic: 40,
       players: [
-        { role: 'citizen', isDetained: false, walletTk: 500 },
-        { role: 'sleeper', isDetained: false, walletTk: 500 },
+        { role: 'handler', isDetained: false, walletTk: 500 },
         { role: 'muscle', isDetained: false, walletTk: MUSCLE_WEALTH_TARGET_TK },
       ],
     }),
     { winnerFaction: 'syndicate', winReason: 'muscle_wealth' },
+  );
+
+  // Civic stability win & Return panic win
+  assert.deepEqual(
+    evaluateWinCondition({
+      phase: 'street',
+      civicStability: 100,
+      returnPanic: 25,
+      players: [{ role: 'handler', isDetained: false, walletTk: 500 }],
+    }),
+    { winnerFaction: 'coalition', winReason: 'civic_stability' },
+  );
+  assert.deepEqual(
+    evaluateWinCondition({
+      phase: 'street',
+      civicStability: 30,
+      returnPanic: 100,
+      players: [{ role: 'handler', isDetained: false, walletTk: 500 }],
+    }),
+    { winnerFaction: 'underground', winReason: 'return_panic' },
+  );
+
+  // Inactive phases -> null
+  assert.equal(
+    evaluateWinCondition({
+      phase: 'lobby',
+      civicStability: 100,
+      returnPanic: 100,
+      players: [{ role: 'handler', isDetained: false, walletTk: 500 }],
+    }),
+    null,
   );
 });

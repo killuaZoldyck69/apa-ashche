@@ -1,5 +1,9 @@
-import { ROLE_METADATA, ROLE_REVEAL_DURATION_MS } from '@apa-ashche/shared';
-import { ShieldCheck } from 'lucide-react';
+import {
+  ROLE_METADATA,
+  ROLE_REVEAL_DURATION_MS,
+  isUndergroundRole,
+} from '@apa-ashche/shared';
+import { Megaphone, Newspaper, ShieldCheck, Smartphone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { BeanAvatarSvg } from './BeanAvatarSvg';
@@ -9,6 +13,7 @@ export function RoleRevealOverlay() {
   const phaseEndsAt = useGameStore((s) => s.phaseEndsAt);
   const myRole = useGameStore((s) => s.myRole);
   const myColor = useGameStore((s) => s.myColor);
+  const myHat = useGameStore((s) => s.myHat);
   const teammates = useGameStore((s) => s.teammates);
   const sleeperCount = useGameStore((s) => s.sleeperCount);
   const muscleCount = useGameStore((s) => s.muscleCount);
@@ -62,7 +67,7 @@ export function RoleRevealOverlay() {
             background: `radial-gradient(circle, ${meta.color}55 0%, ${meta.color}18 70%, transparent 100%)`,
           }}
         >
-          <BeanAvatarSvg color={myColor} size={118} />
+          <BeanAvatarSvg color={myColor} hat={myHat} size={118} />
         </div>
 
         {/* Giant Role Title */}
@@ -70,6 +75,21 @@ export function RoleRevealOverlay() {
           {myRole === 'db_inspector' && (
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl border-[3px] border-outline bg-blue-500 text-white shadow-[0_4px_0_0_#090d16]">
               <ShieldCheck className="h-6 w-6" />
+            </span>
+          )}
+          {myRole === 'journalist' && (
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl border-[3px] border-outline bg-sky-500 text-white shadow-[0_4px_0_0_#090d16]">
+              <Newspaper className="h-6 w-6" />
+            </span>
+          )}
+          {myRole === 'student_lead' && (
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl border-[3px] border-outline bg-emerald-500 text-outline shadow-[0_4px_0_0_#090d16]">
+              <Megaphone className="h-6 w-6" />
+            </span>
+          )}
+          {myRole === 'handler' && (
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl border-[3px] border-outline bg-[#e11d48] text-white shadow-[0_4px_0_0_#090d16]">
+              <Smartphone className="h-6 w-6" />
             </span>
           )}
           <h1
@@ -92,14 +112,14 @@ export function RoleRevealOverlay() {
             {meta.objective}
           </p>
           <p className="mt-2.5 font-mono text-xs font-bold text-slate-700">
-            There are {sleeperCount} Underground Sleeper
+            There are {sleeperCount} Underground Agent
             {sleeperCount === 1 ? '' : 's'} and {muscleCount} Stand-Baji Muscle
             among us.
           </p>
 
-          {myRole === 'sleeper' && teammates.length > 0 && (
+          {isUndergroundRole(myRole) && teammates.length > 0 && (
             <div className="mt-3 rounded-2xl border-2 border-outline bg-red-100 px-3 py-2 text-xs font-bold text-red-900">
-              Fellow Sleeper{teammates.length === 1 ? '' : 's'}:{' '}
+              Fellow Underground Agent{teammates.length === 1 ? '' : 's'}:{' '}
               {teammates.map((t) => t.name).join(', ')}
             </div>
           )}

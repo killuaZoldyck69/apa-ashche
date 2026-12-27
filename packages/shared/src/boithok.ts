@@ -1,3 +1,5 @@
+import type { HatId } from './cosmetics.js';
+
 export const BOITHOK_CONFIG = {
   CALL_COOLDOWN_MS: 25_000,
   DISCUSSION_MS: 10_000,
@@ -52,6 +54,7 @@ export interface EjectionResultPayload {
   targetSessionId?: string;
   targetName?: string;
   targetColor?: string;
+  targetHat?: HatId;
   wasSleeper?: boolean;
   remainingSleepers: number;
   qualityArrestTriggered: boolean;

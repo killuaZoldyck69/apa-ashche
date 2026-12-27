@@ -8,6 +8,8 @@ import {
   CCTV_CONFIG,
   CHADA_REWARDS,
   CLIENT_MESSAGES,
+  COALITION_ABILITY_CONFIG,
+  HANDLER_CONFIG,
   PLAYER_CONFIG,
   RECONNECT_CONFIG,
   ROLE_REVEAL_DURATION_MS,
@@ -17,7 +19,7 @@ import {
   TASK_DEFINITIONS,
   VENT_CYCLE,
   WALL_RECTS,
-  assignPhase1Roles,
+  assignMatchRoles,
   buildSuspectVoiceprintPool,
   calculateCivicStability,
   evaluateWinCondition,
@@ -28,16 +30,21 @@ import {
   getZoneMeta,
   isCoalitionRole,
   isFrequencyMatched,
+  isUndergroundRole,
+  isValidHatId,
   isWithinInteractRange,
   normalizeRoomCode,
   resolveCircleWallCollisions,
   stepDescoPower,
   tallyBoithokVotes,
+  type AbilitySyncPayload,
   type ActionToastPayload,
   type ActiveSabotage,
   type AudioTapeStatus,
   type AudioTapeSummary,
   type AudioTapesSyncPayload,
+  type BkashOfferClosedPayload,
+  type BkashOfferReceivedPayload,
   type BoithokChatMessage,
   type BoithokStartedPayload,
   type CastVotePayload,
@@ -48,15 +55,20 @@ import {
   type EvidenceLogSyncPayload,
   type FactionId,
   type GamePhase,
+  type HandlerStateSyncPayload,
+  type HatId,
   type JoinRoomOptions,
   type MatchEndedPayload,
   type MatchEndedPlayer,
   type MoveInputPayload,
   type ResolveSabotagePayload,
+  type RespondBkashBribePayload,
   type RoleAssignedPayload,
   type RoleId,
   type SabotageKind,
+  type SendBkashBribePayload,
   type SendBoithokChatPayload,
+  type SetCosmeticsPayload,
   type StampEvidencePayload,
   type StampedEvidenceItem,
   type SuspectVoiceprint,
@@ -93,6 +105,7 @@ export const PlayerState = schema(
     emergencyCallsLeft: t.number().default(BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER),
     isDisconnected: t.boolean().default(false),
     isWatchingCctv: t.boolean().default(false),
+    hat: t.string<HatId>().default('none'),
   },
   'PlayerState',
 );
@@ -111,6 +124,8 @@ export const WardRoomState = schema(
     inflation: t.number().default(1.25),
     descoPower: t.number().default(100),
     cctvViewerCount: t.number().default(0),
+    rallyZoneId: t.string<ZoneId | ''>().default(''),
+    rallyEndsAt: t.number().default(0),
     activeSabotage: t.string<ActiveSabotage>().default(''),
     sabotageEndsAt: t.number().default(0),
     meetingCallerId: t.string().default(''),
@@ -156,6 +171,15 @@ const RUMOR_HINTS: readonly string[] = [
   'Unidentified radio burst logged',
 ];
 
+interface InternalBribeOffer {
+  offerId: string;
+  handlerSessionId: string;
+  targetSessionId: string;
+  amountTk: number;
+  expiresAt: number;
+  timer: ReturnType<WardRoom['clock']['setTimeout']> | null;
+}
+
 export class WardRoom extends Room<{
   state: WardRoomState;
   metadata: { roomCode: string };
@@ -185,6 +209,11 @@ export class WardRoom extends Room<{
   private tapeCounter = 0;
   private descoPowerExact = 100;
   private nextRumorAt = 0;
+  private handlerFunds = new Map<string, number>();
+  private handlerBribeReadyAt = new Map<string, number>();
+  private activeBribeOffers = new Map<string, InternalBribeOffer>();
+  private roleAbilityState = new Map<string, AbilitySyncPayload>();
+  private bribeCounter = 0;
 
   override async onCreate(options?: Partial<JoinRoomOptions>) {
     const normalized =
@@ -264,6 +293,26 @@ export class WardRoom extends Room<{
       this.handleStampEvidence(client, payload);
     });
 
+    this.onMessage(CLIENT_MESSAGES.SET_COSMETICS, (client, payload: unknown) => {
+      this.handleSetCosmetics(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.SEND_BKASH_BRIBE, (client, payload: unknown) => {
+      this.handleSendBkashBribe(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.RESPOND_BKASH_BRIBE, (client, payload: unknown) => {
+      this.handleRespondBkashBribe(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.USE_FACT_CHECK, (client) => {
+      this.handleUseFactCheck(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.USE_CIVIC_RALLY, (client) => {
+      this.handleUseCivicRally(client);
+    });
+
     this.setSimulationInterval(
       (deltaTime) => this.stepSimulation(deltaTime),
       1000 / PLAYER_CONFIG.TICK_RATE,
@@ -291,6 +340,7 @@ export class WardRoom extends Room<{
     player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
     player.isDisconnected = false;
     player.isWatchingCctv = false;
+    player.hat = 'none';
 
     this.state.players.set(client.sessionId, player);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
@@ -341,6 +391,8 @@ export class WardRoom extends Room<{
     this.descoPowerExact = 100;
     this.state.descoPower = 100;
     this.state.cctvViewerCount = 0;
+    this.state.rallyZoneId = '';
+    this.state.rallyEndsAt = 0;
     this.state.activeSabotage = '';
     this.state.sabotageEndsAt = 0;
     this.state.meetingCallerId = '';
@@ -680,7 +732,9 @@ export class WardRoom extends Room<{
             ? 'Bus Stand Arson trigger'
             : tape.eventKind === 'vent_activity'
               ? 'Storm Vent activity'
-              : 'Chada extortion';
+              : tape.eventKind === 'bkash_bribe'
+                ? 'Offshore bKash bribe transfer'
+                : 'Chada extortion';
       tape.verifiedSummary = `CONFIRMED LEAK: ${eventLabel} in ${zoneLabel}`;
       this.sendToast(client, `${tape.code} verified AUTHENTIC!`, 'success');
     } else {
@@ -748,6 +802,429 @@ export class WardRoom extends Room<{
     );
   }
 
+  private clearAllBribeOffers(notifyOutcome?: 'expired'): void {
+    this.activeBribeOffers.forEach((offer) => {
+      if (offer.timer) {
+        offer.timer.clear();
+        offer.timer = null;
+      }
+      if (notifyOutcome) {
+        const targetClient = this.clients.find(
+          (c) => c.sessionId === offer.targetSessionId,
+        );
+        const closed: BkashOfferClosedPayload = {
+          offerId: offer.offerId,
+          outcome: notifyOutcome,
+        };
+        targetClient?.send(SERVER_MESSAGES.BKASH_OFFER_CLOSED, closed);
+      }
+    });
+    this.activeBribeOffers.clear();
+  }
+
+  private getPendingTargetForHandler(handlerSessionId: string): string | null {
+    for (const offer of this.activeBribeOffers.values()) {
+      if (offer.handlerSessionId === handlerSessionId) {
+        return offer.targetSessionId;
+      }
+    }
+    return null;
+  }
+
+  private sendHandlerStateSync(sessionId: string): void {
+    if (this.playerRoles.get(sessionId) !== 'handler') {
+      return;
+    }
+    const c = this.clients.find((cl) => cl.sessionId === sessionId);
+    if (!c) {
+      return;
+    }
+    const payload: HandlerStateSyncPayload = {
+      offshoreTk: this.handlerFunds.get(sessionId) ?? 0,
+      bribeReadyAt: this.handlerBribeReadyAt.get(sessionId) ?? 0,
+      pendingTargetId: this.getPendingTargetForHandler(sessionId),
+    };
+    c.send(SERVER_MESSAGES.HANDLER_STATE_SYNC, payload);
+  }
+
+  private sendAbilitySync(sessionId: string): void {
+    const entry = this.roleAbilityState.get(sessionId);
+    if (!entry) {
+      return;
+    }
+    const c = this.clients.find((cl) => cl.sessionId === sessionId);
+    if (!c) {
+      return;
+    }
+    c.send(SERVER_MESSAGES.ABILITY_SYNC, { ...entry });
+  }
+
+  private handleSetCosmetics(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'lobby') {
+      this.sendToast(client, 'Cosmetics can only be changed in the lobby.', 'warning');
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDisconnected) {
+      return;
+    }
+    const candidate = payload as Partial<SetCosmeticsPayload> | null;
+    if (!candidate || typeof candidate !== 'object') {
+      return;
+    }
+
+    if (candidate.hat !== undefined) {
+      if (!isValidHatId(candidate.hat)) {
+        return;
+      }
+      player.hat = candidate.hat;
+    }
+
+    if (candidate.color !== undefined) {
+      if (
+        typeof candidate.color !== 'string' ||
+        !(BEAN_COLORS as readonly string[]).includes(candidate.color)
+      ) {
+        return;
+      }
+      let taken = false;
+      this.state.players.forEach((other, sid) => {
+        if (sid !== client.sessionId && other.color === candidate.color) {
+          taken = true;
+        }
+      });
+      if (taken) {
+        this.sendToast(client, 'That bean color is already taken!', 'warning');
+        return;
+      }
+      player.color = candidate.color;
+    }
+  }
+
+  private handleSendBkashBribe(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const sender = this.state.players.get(client.sessionId);
+    if (!sender || sender.isDetained || sender.isDisconnected) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'handler') {
+      return;
+    }
+    const targetSessionId = (payload as Partial<SendBkashBribePayload> | null)
+      ?.targetSessionId;
+    if (typeof targetSessionId !== 'string' || targetSessionId === client.sessionId) {
+      return;
+    }
+    const target = this.state.players.get(targetSessionId);
+    if (!target || target.isDetained || target.isDisconnected) {
+      this.sendToast(client, 'Target is unavailable.', 'warning');
+      return;
+    }
+
+    const now = Date.now();
+    const readyAt = this.handlerBribeReadyAt.get(client.sessionId) ?? 0;
+    if (now < readyAt) {
+      const waitSec = Math.ceil((readyAt - now) / 1000);
+      this.sendToast(client, `bKash transfer ready in ${waitSec}s.`, 'warning');
+      return;
+    }
+    if (this.getPendingTargetForHandler(client.sessionId) !== null) {
+      this.sendToast(client, 'Wait for your pending bKash offer to finish.', 'warning');
+      return;
+    }
+
+    const offshore = this.handlerFunds.get(client.sessionId) ?? 0;
+    const targetRole = this.playerRoles.get(targetSessionId);
+
+    // Branch A: Underground Sleeper fast-track wire
+    if (targetRole === 'sleeper') {
+      if (offshore < HANDLER_CONFIG.SLEEPER_BOOST_COST_TK) {
+        this.sendToast(
+          client,
+          `Need ৳${HANDLER_CONFIG.SLEEPER_BOOST_COST_TK} offshore funds.`,
+          'warning',
+        );
+        return;
+      }
+      this.handlerFunds.set(
+        client.sessionId,
+        offshore - HANDLER_CONFIG.SLEEPER_BOOST_COST_TK,
+      );
+      this.handlerBribeReadyAt.set(
+        client.sessionId,
+        now + HANDLER_CONFIG.BRIBE_COOLDOWN_MS,
+      );
+      const targetCooldowns = this.getCooldowns(targetSessionId);
+      targetCooldowns.sabotageReadyAt = 0;
+      const targetClient = this.clients.find((c) => c.sessionId === targetSessionId);
+      if (targetClient) {
+        this.sendCooldownSync(targetClient);
+        this.sendToast(
+          targetClient,
+          '📱 Offshore bKash Fast-Track received! Sabotage cooldown reset.',
+          'warning',
+        );
+      }
+      this.sendHandlerStateSync(client.sessionId);
+      this.sendToast(
+        client,
+        `Sent ৳${HANDLER_CONFIG.SLEEPER_BOOST_COST_TK} fast-track wire to ${target.name}!`,
+        'success',
+      );
+      return;
+    }
+
+    // Branch B: Anonymous bribe to non-Underground player
+    if (offshore < HANDLER_CONFIG.BRIBE_AMOUNT_TK) {
+      this.sendToast(
+        client,
+        `Need ৳${HANDLER_CONFIG.BRIBE_AMOUNT_TK} offshore funds.`,
+        'warning',
+      );
+      return;
+    }
+    for (const existing of this.activeBribeOffers.values()) {
+      if (existing.targetSessionId === targetSessionId) {
+        this.sendToast(client, 'Target already has an incoming transfer.', 'warning');
+        return;
+      }
+    }
+
+    this.bribeCounter += 1;
+    const offerId = `bribe-${this.bribeCounter}`;
+    const expiresAt = now + HANDLER_CONFIG.OFFER_EXPIRES_MS;
+    const timer = this.clock.setTimeout(() => {
+      const active = this.activeBribeOffers.get(offerId);
+      if (!active) return;
+      this.activeBribeOffers.delete(offerId);
+      this.handlerBribeReadyAt.set(
+        active.handlerSessionId,
+        Date.now() + HANDLER_CONFIG.BRIBE_COOLDOWN_MS,
+      );
+      const targetClient = this.clients.find(
+        (c) => c.sessionId === active.targetSessionId,
+      );
+      const closed: BkashOfferClosedPayload = { offerId, outcome: 'expired' };
+      targetClient?.send(SERVER_MESSAGES.BKASH_OFFER_CLOSED, closed);
+      const handlerClient = this.clients.find(
+        (c) => c.sessionId === active.handlerSessionId,
+      );
+      if (handlerClient) {
+        this.sendToast(handlerClient, 'bKash bribe offer expired.', 'warning');
+      }
+      this.sendHandlerStateSync(active.handlerSessionId);
+    }, HANDLER_CONFIG.OFFER_EXPIRES_MS);
+
+    this.activeBribeOffers.set(offerId, {
+      offerId,
+      handlerSessionId: client.sessionId,
+      targetSessionId,
+      amountTk: HANDLER_CONFIG.BRIBE_AMOUNT_TK,
+      expiresAt,
+      timer,
+    });
+
+    const targetClient = this.clients.find((c) => c.sessionId === targetSessionId);
+    const offerPayload: BkashOfferReceivedPayload = {
+      offerId,
+      amountTk: HANDLER_CONFIG.BRIBE_AMOUNT_TK,
+      expiresAt,
+    };
+    targetClient?.send(SERVER_MESSAGES.BKASH_OFFER_RECEIVED, offerPayload);
+    this.sendHandlerStateSync(client.sessionId);
+    this.sendToast(client, `Anonymous bKash offer sent to ${target.name}.`, 'info');
+  }
+
+  private handleRespondBkashBribe(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const target = this.state.players.get(client.sessionId);
+    if (!target || target.isDetained || target.isDisconnected) {
+      return;
+    }
+    const candidate = payload as Partial<RespondBkashBribePayload> | null;
+    if (
+      typeof candidate?.offerId !== 'string' ||
+      typeof candidate?.accept !== 'boolean'
+    ) {
+      return;
+    }
+    const offer = this.activeBribeOffers.get(candidate.offerId);
+    if (!offer || offer.targetSessionId !== client.sessionId) {
+      return;
+    }
+
+    if (offer.timer) {
+      offer.timer.clear();
+      offer.timer = null;
+    }
+    this.activeBribeOffers.delete(offer.offerId);
+
+    const handlerPlayer = this.state.players.get(offer.handlerSessionId);
+    const handlerClient = this.clients.find(
+      (c) => c.sessionId === offer.handlerSessionId,
+    );
+    const currentOffshore = this.handlerFunds.get(offer.handlerSessionId) ?? 0;
+    this.handlerBribeReadyAt.set(
+      offer.handlerSessionId,
+      Date.now() + HANDLER_CONFIG.BRIBE_COOLDOWN_MS,
+    );
+
+    if (candidate.accept) {
+      this.handlerFunds.set(
+        offer.handlerSessionId,
+        Math.max(0, currentOffshore - HANDLER_CONFIG.BRIBE_AMOUNT_TK),
+      );
+      target.walletTk += offer.amountTk;
+      this.state.returnPanic = Math.min(
+        100,
+        this.state.returnPanic + HANDLER_CONFIG.BRIBE_PANIC_DELTA,
+      );
+
+      if (handlerPlayer) {
+        this.recordAuthenticTape(
+          handlerPlayer,
+          'bkash_bribe',
+          handlerPlayer.currentZone,
+          'Offshore bKash bribe transfer intercepted',
+        );
+      }
+
+      const closed: BkashOfferClosedPayload = {
+        offerId: offer.offerId,
+        outcome: 'accepted',
+      };
+      client.send(SERVER_MESSAGES.BKASH_OFFER_CLOSED, closed);
+      this.sendToast(
+        client,
+        `Accepted +৳${offer.amountTk} (+${HANDLER_CONFIG.BRIBE_PANIC_DELTA}% Return Panic!)`,
+        'warning',
+      );
+      if (handlerClient) {
+        this.sendToast(
+          handlerClient,
+          `bKash bribe accepted! Return Panic +${HANDLER_CONFIG.BRIBE_PANIC_DELTA}%.`,
+          'success',
+        );
+      }
+      this.sendHandlerStateSync(offer.handlerSessionId);
+      this.checkAndHandleWin();
+    } else {
+      this.handlerFunds.set(
+        offer.handlerSessionId,
+        Math.max(0, currentOffshore - HANDLER_CONFIG.DECLINE_FEE_TK),
+      );
+      const closed: BkashOfferClosedPayload = {
+        offerId: offer.offerId,
+        outcome: 'declined',
+      };
+      client.send(SERVER_MESSAGES.BKASH_OFFER_CLOSED, closed);
+      this.sendToast(client, 'Declined anonymous bKash bribe.', 'info');
+      if (handlerClient) {
+        this.sendToast(
+          handlerClient,
+          `Bribe declined (-৳${HANDLER_CONFIG.DECLINE_FEE_TK} transfer fee)`,
+          'danger',
+        );
+      }
+      this.sendHandlerStateSync(offer.handlerSessionId);
+    }
+  }
+
+  private handleUseFactCheck(client: Client): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (
+      !player ||
+      player.isDetained ||
+      player.isDisconnected ||
+      player.isWatchingCctv
+    ) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'journalist') {
+      return;
+    }
+    const ability = this.roleAbilityState.get(client.sessionId);
+    const now = Date.now();
+    if (!ability || ability.usesLeft <= 0) {
+      this.sendToast(client, 'No Fact-Checks remaining.', 'warning');
+      return;
+    }
+    if (now < ability.readyAt) {
+      const waitSec = Math.ceil((ability.readyAt - now) / 1000);
+      this.sendToast(client, `Fact-Check ready in ${waitSec}s.`, 'warning');
+      return;
+    }
+
+    ability.usesLeft -= 1;
+    ability.readyAt = now + COALITION_ABILITY_CONFIG.FACT_CHECK_COOLDOWN_MS;
+    this.state.returnPanic = Math.max(
+      0,
+      this.state.returnPanic + COALITION_ABILITY_CONFIG.FACT_CHECK_PANIC_DELTA,
+    );
+    this.sendAbilitySync(client.sessionId);
+    this.broadcastToast(
+      `📰 PRESS FACT-CHECK: Verified news calmed Ward 10 (${COALITION_ABILITY_CONFIG.FACT_CHECK_PANIC_DELTA}% Return Panic)!`,
+      'success',
+    );
+  }
+
+  private handleUseCivicRally(client: Client): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (
+      !player ||
+      player.isDetained ||
+      player.isDisconnected ||
+      player.isWatchingCctv
+    ) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'student_lead') {
+      return;
+    }
+    const ability = this.roleAbilityState.get(client.sessionId);
+    const now = Date.now();
+    if (!ability || ability.usesLeft <= 0) {
+      this.sendToast(client, 'No Civic Rallies remaining.', 'warning');
+      return;
+    }
+    if (now < ability.readyAt) {
+      const waitSec = Math.ceil((ability.readyAt - now) / 1000);
+      this.sendToast(client, `Civic Rally ready in ${waitSec}s.`, 'warning');
+      return;
+    }
+    if (this.state.rallyZoneId !== '') {
+      this.sendToast(client, 'A Civic Rally is already active!', 'warning');
+      return;
+    }
+
+    ability.usesLeft -= 1;
+    ability.readyAt = now + COALITION_ABILITY_CONFIG.RALLY_COOLDOWN_MS;
+    this.state.rallyZoneId = player.currentZone;
+    this.state.rallyEndsAt = now + COALITION_ABILITY_CONFIG.RALLY_DURATION_MS;
+    this.state.inflation = Math.max(
+      1.0,
+      Number(
+        (this.state.inflation + COALITION_ABILITY_CONFIG.RALLY_INFLATION_DELTA).toFixed(2),
+      ),
+    );
+    this.sendAbilitySync(client.sessionId);
+    const zoneLabel = getZoneMeta(player.currentZone).label.split(' & ')[0];
+    this.broadcastToast(
+      `📣 CIVIC RALLY at ${zoneLabel}! Chada blocked for 12s & Inflation lowered.`,
+      'success',
+    );
+  }
+
   private async handleStartMatch(client: Client): Promise<void> {
     const sender = this.state.players.get(client.sessionId);
     if (!sender || !sender.isHost) {
@@ -787,6 +1264,10 @@ export class WardRoom extends Room<{
     this.stampedEvidence = [];
     this.tapeCounter = 0;
     this.nextRumorAt = 0;
+    this.clearAllBribeOffers();
+    this.handlerFunds.clear();
+    this.handlerBribeReadyAt.clear();
+    this.roleAbilityState.clear();
 
     const sessionIds: string[] = [];
     this.state.players.forEach((player, sessionId) => {
@@ -811,10 +1292,10 @@ export class WardRoom extends Room<{
       });
     });
 
-    const assigned = assignPhase1Roles(sessionIds);
+    const assigned = assignMatchRoles(sessionIds);
     let sleeperCount = 0;
     let muscleCount = 0;
-    const sleeperEntries: Array<{ sessionId: string; name: string }> = [];
+    const undergroundEntries: Array<{ sessionId: string; name: string }> = [];
 
     assigned.forEach((role, sid) => {
       this.playerRoles.set(sid, role);
@@ -822,16 +1303,31 @@ export class WardRoom extends Room<{
       if (!p) {
         return;
       }
-      if (role === 'sleeper') {
+      if (isUndergroundRole(role)) {
         sleeperCount += 1;
-        sleeperEntries.push({ sessionId: sid, name: p.name });
+        undergroundEntries.push({ sessionId: sid, name: p.name });
       } else if (role === 'muscle') {
         muscleCount += 1;
+      }
+      if (role === 'handler') {
+        this.handlerFunds.set(sid, HANDLER_CONFIG.STARTING_OFFSHORE_TK);
+        this.handlerBribeReadyAt.set(sid, 0);
+      } else if (role === 'journalist') {
+        this.roleAbilityState.set(sid, {
+          readyAt: 0,
+          usesLeft: COALITION_ABILITY_CONFIG.FACT_CHECK_MAX_USES,
+        });
+      } else if (role === 'student_lead') {
+        this.roleAbilityState.set(sid, {
+          readyAt: 0,
+          usesLeft: COALITION_ABILITY_CONFIG.RALLY_MAX_USES,
+        });
       }
       this.matchRoster.set(sid, {
         sessionId: sid,
         name: p.name,
         color: p.color,
+        hat: p.hat,
         role,
         walletTk: p.walletTk,
         isDetained: p.isDetained,
@@ -846,10 +1342,9 @@ export class WardRoom extends Room<{
       if (!role) {
         continue;
       }
-      const teammates =
-        role === 'sleeper'
-          ? sleeperEntries.filter((e) => e.sessionId !== c.sessionId)
-          : [];
+      const teammates = isUndergroundRole(role)
+        ? undergroundEntries.filter((e) => e.sessionId !== c.sessionId)
+        : [];
       const payload: RoleAssignedPayload = {
         role,
         teammates,
@@ -862,6 +1357,10 @@ export class WardRoom extends Room<{
       this.sendEvidenceLogToClient(c);
       if (role === 'db_inspector') {
         this.sendAudioTapesToClient(c);
+      } else if (role === 'handler') {
+        this.sendHandlerStateSync(c.sessionId);
+      } else if (role === 'journalist' || role === 'student_lead') {
+        this.sendAbilitySync(c.sessionId);
       }
     }
 
@@ -1133,10 +1632,25 @@ export class WardRoom extends Room<{
     }
 
     const booth = getInteractableById('bus_chada_booth');
+    const rallyActive =
+      this.state.rallyZoneId !== '' && now < this.state.rallyEndsAt;
+
     if (
       booth &&
       isWithinInteractRange(player.x, player.y, booth.x, booth.y, booth.radius)
     ) {
+      if (
+        rallyActive &&
+        (player.currentZone === this.state.rallyZoneId ||
+          booth.zoneId === this.state.rallyZoneId)
+      ) {
+        this.sendToast(
+          client,
+          'Blocked by an active Student Civic Rally in this zone!',
+          'warning',
+        );
+        return;
+      }
       player.walletTk += CHADA_REWARDS.BOOTH_SKIM;
       this.state.inflation = Number((this.state.inflation + 0.08).toFixed(2));
       this.state.returnPanic = Math.min(100, this.state.returnPanic + 5);
@@ -1185,6 +1699,18 @@ export class WardRoom extends Room<{
 
     if (closestTarget) {
       const target = closestTarget as PlayerState;
+      if (
+        rallyActive &&
+        (player.currentZone === this.state.rallyZoneId ||
+          target.currentZone === this.state.rallyZoneId)
+      ) {
+        this.sendToast(
+          client,
+          'Blocked by an active Student Civic Rally in this zone!',
+          'warning',
+        );
+        return;
+      }
       const stolen = Math.min(
         CHADA_REWARDS.PLAYER_EXTORT,
         Math.max(0, target.walletTk),
@@ -1270,6 +1796,9 @@ export class WardRoom extends Room<{
 
     player.emergencyCallsLeft -= 1;
     this.closeCctvForAll('Gol-Table Boithok called');
+    this.clearAllBribeOffers('expired');
+    this.state.rallyZoneId = '';
+    this.state.rallyEndsAt = 0;
     this.boithokVotes.clear();
     this.earlyLockInScheduled = false;
     this.clearAllInputs();
@@ -1429,6 +1958,7 @@ export class WardRoom extends Room<{
     let wasSleeper: boolean | undefined;
     let targetName: string | undefined;
     let targetColor: string | undefined;
+    let targetHat: HatId | undefined;
 
     if (result.outcome === 'detained' && result.targetSessionId) {
       const targetPlayer = this.state.players.get(result.targetSessionId);
@@ -1436,8 +1966,9 @@ export class WardRoom extends Room<{
         targetPlayer.isDetained = true;
         targetName = targetPlayer.name;
         targetColor = targetPlayer.color;
+        targetHat = targetPlayer.hat;
         const role = this.playerRoles.get(result.targetSessionId);
-        wasSleeper = role === 'sleeper';
+        wasSleeper = role ? isUndergroundRole(role) : false;
 
         if (role && isCoalitionRole(role)) {
           this.state.returnPanic = Math.min(
@@ -1451,7 +1982,8 @@ export class WardRoom extends Room<{
 
     let remainingSleepers = 0;
     this.state.players.forEach((p, sid) => {
-      if (!p.isDetained && this.playerRoles.get(sid) === 'sleeper') {
+      const r = this.playerRoles.get(sid);
+      if (!p.isDetained && r && isUndergroundRole(r)) {
         remainingSleepers += 1;
       }
     });
@@ -1464,6 +1996,7 @@ export class WardRoom extends Room<{
       targetSessionId: result.targetSessionId,
       targetName,
       targetColor,
+      targetHat,
       wasSleeper,
       remainingSleepers,
       qualityArrestTriggered,
@@ -1556,6 +2089,10 @@ export class WardRoom extends Room<{
     this.stampedEvidence = [];
     this.tapeCounter = 0;
     this.nextRumorAt = 0;
+    this.clearAllBribeOffers();
+    this.handlerFunds.clear();
+    this.handlerBribeReadyAt.clear();
+    this.roleAbilityState.clear();
 
     this.state.phase = 'lobby';
     await this.unlock();
@@ -1597,6 +2134,9 @@ export class WardRoom extends Room<{
     this.clearAllTimers();
     this.clearAllInputs();
     this.closeCctvForAll('Match ended');
+    this.clearAllBribeOffers('expired');
+    this.state.rallyZoneId = '';
+    this.state.rallyEndsAt = 0;
 
     this.state.players.forEach((player, sessionId) => {
       const existing = this.matchRoster.get(sessionId);
@@ -1675,6 +2215,15 @@ export class WardRoom extends Room<{
           this.recordDeepfakeRumorTape();
         }
       }
+
+      if (
+        this.state.rallyZoneId !== '' &&
+        this.state.rallyEndsAt > 0 &&
+        Date.now() >= this.state.rallyEndsAt
+      ) {
+        this.state.rallyZoneId = '';
+        this.state.rallyEndsAt = 0;
+      }
     }
 
     if (
@@ -1731,16 +2280,16 @@ export class WardRoom extends Room<{
       if (role) {
         let sleeperCount = 0;
         let muscleCount = 0;
-        const sleeperEntries: Array<{ sessionId: string; name: string }> = [];
+        const undergroundEntries: Array<{ sessionId: string; name: string }> = [];
 
         this.playerRoles.forEach((r, sid) => {
-          if (r === 'sleeper') {
+          if (isUndergroundRole(r)) {
             sleeperCount += 1;
             const pName =
               this.state.players.get(sid)?.name ??
               this.matchRoster.get(sid)?.name ??
               'Ward Member';
-            sleeperEntries.push({ sessionId: sid, name: pName });
+            undergroundEntries.push({ sessionId: sid, name: pName });
           } else if (r === 'muscle') {
             muscleCount += 1;
           }
@@ -1748,10 +2297,9 @@ export class WardRoom extends Room<{
 
         const payload: RoleAssignedPayload = {
           role,
-          teammates:
-            role === 'sleeper'
-              ? sleeperEntries.filter((e) => e.sessionId !== client.sessionId)
-              : [],
+          teammates: isUndergroundRole(role)
+            ? undergroundEntries.filter((e) => e.sessionId !== client.sessionId)
+            : [],
           sleeperCount,
           muscleCount,
         };
@@ -1762,6 +2310,18 @@ export class WardRoom extends Room<{
       this.sendCooldownSync(client);
       this.sendEvidenceLogToClient(client);
       this.sendAudioTapesToClient(client);
+      this.sendHandlerStateSync(client.sessionId);
+      this.sendAbilitySync(client.sessionId);
+      for (const offer of this.activeBribeOffers.values()) {
+        if (offer.targetSessionId === client.sessionId && Date.now() < offer.expiresAt) {
+          const offerPayload: BkashOfferReceivedPayload = {
+            offerId: offer.offerId,
+            amountTk: offer.amountTk,
+            expiresAt: offer.expiresAt,
+          };
+          client.send(SERVER_MESSAGES.BKASH_OFFER_RECEIVED, offerPayload);
+        }
+      }
       const closeCctv: CctvStatePayload = { isOpen: false };
       client.send(SERVER_MESSAGES.CCTV_STATE, closeCctv);
     }
@@ -1808,6 +2368,37 @@ export class WardRoom extends Room<{
     this.playerCooldowns.delete(sessionId);
     this.boithokVotes.delete(sessionId);
     this.lastChatAt.delete(sessionId);
+    this.handlerFunds.delete(sessionId);
+    this.handlerBribeReadyAt.delete(sessionId);
+    this.roleAbilityState.delete(sessionId);
+
+    // Clean up any pending bribe offers involving the leaving player
+    const offersToCancel: InternalBribeOffer[] = [];
+    this.activeBribeOffers.forEach((offer) => {
+      if (offer.handlerSessionId === sessionId || offer.targetSessionId === sessionId) {
+        offersToCancel.push(offer);
+      }
+    });
+    for (const offer of offersToCancel) {
+      if (offer.timer) {
+        offer.timer.clear();
+        offer.timer = null;
+      }
+      this.activeBribeOffers.delete(offer.offerId);
+      if (offer.targetSessionId !== sessionId) {
+        const targetClient = this.clients.find(
+          (c) => c.sessionId === offer.targetSessionId,
+        );
+        targetClient?.send(SERVER_MESSAGES.BKASH_OFFER_CLOSED, {
+          offerId: offer.offerId,
+          outcome: 'expired',
+        });
+      }
+      if (offer.handlerSessionId !== sessionId) {
+        this.sendHandlerStateSync(offer.handlerSessionId);
+      }
+    }
+
     this.recountCctvViewers();
 
     if (wasHost && this.state.players.size > 0) {
@@ -1899,6 +2490,10 @@ export class WardRoom extends Room<{
     this.stampedEvidence = [];
     this.tapeCounter = 0;
     this.nextRumorAt = 0;
+    this.clearAllBribeOffers();
+    this.handlerFunds.clear();
+    this.handlerBribeReadyAt.clear();
+    this.roleAbilityState.clear();
     console.log(`[WardRoom] Disposed ${this.roomId} (roomCode=${this.state.roomCode})`);
   }
 }
