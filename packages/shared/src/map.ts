@@ -421,6 +421,47 @@ export const OBSTACLE_RECTS: readonly ObstacleRect[] = [
     w: 282,
     h: 242,
   },
+  // Ward Office & TCB Hub (x: 24..788, y: 24..738)
+  {
+    id: 'ward_office_north_wall',
+    zoneId: 'ward_office',
+    x: 24,
+    y: 24,
+    w: 336,
+    h: 158,
+  },
+  {
+    id: 'ward_office_west_wall',
+    zoneId: 'ward_office',
+    x: 24,
+    y: 182,
+    w: 68,
+    h: 158,
+  },
+  {
+    id: 'ward_tcb_truck',
+    zoneId: 'ward_office',
+    x: 528,
+    y: 38,
+    w: 244,
+    h: 172,
+  },
+  {
+    id: 'ward_courtyard_benches',
+    zoneId: 'ward_office',
+    x: 24,
+    y: 510,
+    w: 214,
+    h: 228,
+  },
+  {
+    id: 'ward_corner_planter',
+    zoneId: 'ward_office',
+    x: 574,
+    y: 538,
+    w: 214,
+    h: 200,
+  },
 ] as const;
 
 export const COLLISION_RECTS: readonly WallRect[] = [
@@ -434,8 +475,8 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     zoneId: 'ward_office',
     label: 'Swipe Family Card',
     kind: 'task',
-    x: 300,
-    y: 260,
+    x: 200,
+    y: 196,
     radius: 90,
   },
   {

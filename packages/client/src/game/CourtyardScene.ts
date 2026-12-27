@@ -47,6 +47,7 @@ import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
+import { drawWardOfficeSignboards } from './zones/wardOfficeSignboards';
 import {
   ZONE_ART_CONFIG,
   ZONE_ART_LIST,
@@ -117,7 +118,9 @@ export class CourtyardScene extends Phaser.Scene {
   private secretariatOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaOverheadImage: Phaser.GameObjects.Image | null = null;
   private busStandOverheadImage: Phaser.GameObjects.Image | null = null;
+  private wardOfficeOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
+  private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
   private karwanTrainController: KarwanTrainController | null = null;
   private parliamentFlagController: ParliamentFlagController | null = null;
@@ -172,6 +175,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.secretariatOverheadImage = null;
     this.thanaOverheadImage = null;
     this.busStandOverheadImage = null;
+    this.wardOfficeOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
 
     this.drawZonesAndFloors();
@@ -182,7 +186,9 @@ export class CourtyardScene extends Phaser.Scene {
     drawSecretariatSignboards(this);
     drawLocalThanaSignboards(this);
     drawBusStandSignboards(this);
+    drawWardOfficeSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
+    this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
     this.metroController = createShahbaghMetroController(
       this,
@@ -558,7 +564,8 @@ export class CourtyardScene extends Phaser.Scene {
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
-                  zone.id === 'local_thana'
+                  zone.id === 'local_thana' ||
+                  zone.id === 'ward_office'
                 ? 0.92
                 : zone.id === 'karwan_bazar'
                   ? 0.9
@@ -574,6 +581,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.thanaOverheadImage = img;
         } else if (zone.id === 'bus_stand') {
           this.busStandOverheadImage = img;
+        } else if (zone.id === 'ward_office') {
+          this.wardOfficeOverheadImage = img;
         }
         continue;
       }
@@ -2144,6 +2153,66 @@ export class CourtyardScene extends Phaser.Scene {
       );
     }
 
+    // Smart walk-under fade for Ward Office TCB canopy, porch awning & corner trees
+    const wz = getZoneMeta('ward_office');
+    if (this.wardOfficeOverheadImage) {
+      let targetAlpha = 0.92;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inWard =
+          px >= wz.x && px <= wz.x + wz.w && py >= wz.y && py <= wz.y + wz.h;
+        if (inWard) {
+          const rx = (px - wz.x) / wz.w;
+          const ry = (py - wz.y) / wz.h;
+          const underTcbCanopy =
+            rx >= 0.5 && rx <= 0.96 && ry >= 0.04 && ry <= 0.38;
+          const nearLeftFoliage = rx < 0.22;
+          const underLeftAwning = rx < 0.34 && ry > 0.45;
+          const underRightTrees = rx > 0.7 && ry > 0.62;
+          if (
+            underTcbCanopy ||
+            nearLeftFoliage ||
+            underLeftAwning ||
+            underRightTrees
+          ) {
+            targetAlpha = 0.36;
+          }
+        }
+      }
+      this.wardOfficeOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.wardOfficeOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
+    // Live TCB Relief Event highlight ring around family_card_desk + TCB apron beacon
+    if (this.wardOfficeAmbientGraphics) {
+      this.wardOfficeAmbientGraphics.clear();
+      if (roomState?.activeBazaarEvent === 'tcb_subsidy_drop') {
+        const p = 0.5 + 0.5 * Math.sin(time * 0.008);
+        const desk = INTERACTABLES.find((i) => i.id === 'family_card_desk');
+        const dx = desk?.x ?? 200;
+        const dy = desk?.y ?? 196;
+        this.wardOfficeAmbientGraphics.fillStyle(0x10b981, 0.14 + p * 0.12);
+        this.wardOfficeAmbientGraphics.fillCircle(dx, dy, 46 + p * 12);
+        this.wardOfficeAmbientGraphics.lineStyle(4, 0x10b981, 0.7 + p * 0.3);
+        this.wardOfficeAmbientGraphics.strokeCircle(dx, dy, 46 + p * 12);
+        this.wardOfficeAmbientGraphics.lineStyle(2.5, 0x6ee7b7, 0.8 + p * 0.2);
+        this.wardOfficeAmbientGraphics.strokeCircle(dx, dy, 34 + p * 6);
+
+        const ax = wz.x + wz.w * 0.76;
+        const ay = wz.y + wz.h * 0.31;
+        this.wardOfficeAmbientGraphics.fillStyle(0x10b981, 0.12 + p * 0.1);
+        this.wardOfficeAmbientGraphics.fillEllipse(ax, ay, 124, 44);
+        this.wardOfficeAmbientGraphics.lineStyle(3, 0x34d399, 0.55 + p * 0.35);
+        this.wardOfficeAmbientGraphics.strokeEllipse(ax, ay, 124, 44);
+      }
+    }
+
     // Subtle live Local Thana ambient pulses (CCTV glow + DMP pickup lightbar)
     if (this.thanaAmbientGraphics) {
       this.thanaAmbientGraphics.clear();
@@ -2198,8 +2267,11 @@ export class CourtyardScene extends Phaser.Scene {
     this.secretariatOverheadImage = null;
     this.thanaOverheadImage = null;
     this.busStandOverheadImage = null;
+    this.wardOfficeOverheadImage = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
+    this.wardOfficeAmbientGraphics?.destroy();
+    this.wardOfficeAmbientGraphics = null;
 
     resetVirtualMoveInput();
     this.sendMoveInput(0, 0);

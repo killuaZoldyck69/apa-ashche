@@ -14,7 +14,7 @@ import {
 
 const PLAYER_RADIUS = 22;
 
-test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat + Local Thana + Bus Stand landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
+test('OBSTACLE_RECTS defines all 6 zones (36 landmark boxes) and COLLISION_RECTS combines walls + obstacles', () => {
   const ids = new Set(OBSTACLE_RECTS.map((o) => o.id));
   assert.deepEqual(ids, new Set([
     'shahbagh_bsmmu',
@@ -48,6 +48,11 @@ test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat + Local Thana
     'bus_pump_island_top',
     'bus_pump_island_bottom',
     'bus_waiting_plaza_wall',
+    'ward_office_north_wall',
+    'ward_office_west_wall',
+    'ward_tcb_truck',
+    'ward_courtyard_benches',
+    'ward_corner_planter',
   ]));
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
   for (const obs of OBSTACLE_RECTS) {
@@ -300,4 +305,41 @@ test('Bus Stand doorways stay open and all interactables are clear and reachable
       `${id} overlaps COLLISION_RECTS at (${item.x},${item.y}) -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
     );
   }
+});
+
+test('Ward Office doorways, cutaway office floor, and family_card_desk are unobstructed and reachable', () => {
+  const corridors = [
+    { name: 'East (Secretariat <-> Ward Office)', a: { x: 800, y: 380 }, b: { x: 436, y: 410 } },
+    { name: 'South (Ward Office <-> Local Thana)', a: { x: 406, y: 750 }, b: { x: 436, y: 410 } },
+    { name: 'Cutaway office entry', a: { x: 380, y: 320 }, b: { x: 200, y: 238 } },
+  ];
+
+  for (const c of corridors) {
+    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = c.a.x + (c.b.x - c.a.x) * t;
+      const py = c.a.y + (c.b.y - c.a.y) * t;
+      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
+      );
+    }
+  }
+
+  const standX = 200;
+  const standY = 238;
+  const resolved = resolveCircleWallCollisions(standX, standY, PLAYER_RADIUS, COLLISION_RECTS);
+  assert.ok(
+    Math.hypot(resolved.x - standX, resolved.y - standY) < 1e-6,
+    `Cutaway stand point (${standX},${standY}) hit COLLISION_RECTS -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
+  );
+
+  const desk = INTERACTABLES.find((i) => i.id === 'family_card_desk')!;
+  assert.ok(
+    Math.hypot(standX - desk.x, standY - desk.y) <= desk.radius,
+    `family_card_desk out of reach from (${standX},${standY}): dist=${Math.hypot(standX - desk.x, standY - desk.y).toFixed(1)}`,
+  );
 });
