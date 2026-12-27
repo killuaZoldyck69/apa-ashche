@@ -8,9 +8,12 @@ export type RoleId =
   | 'muscle';
 
 export {
+  COLLISION_RECTS,
   INTERACTABLES,
   MAP_BOUNDS,
+  OBSTACLE_RECTS,
   SHAHBAGH_SPAWN,
+  SHAHBAGH_SPAWN_POINTS,
   WALL_RECTS,
   ZONE_RECTS,
   getZoneAtPosition,
@@ -18,6 +21,7 @@ export {
   resolveCircleWallCollisions,
   type InteractableDef,
   type InteractableKind,
+  type ObstacleRect,
   type WallRect,
   type ZoneId,
   type ZoneRect,

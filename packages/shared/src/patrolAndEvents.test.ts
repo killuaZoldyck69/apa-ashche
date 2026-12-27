@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WALL_RECTS, resolveCircleWallCollisions } from './map.js';
+import { COLLISION_RECTS, resolveCircleWallCollisions } from './map.js';
 import {
   BAZAAR_CONFIG,
   PATROL_CONFIG,
@@ -11,7 +11,7 @@ import {
   stepPatrolAlongWaypoints,
 } from './patrolAndEvents.js';
 
-test('PATROL_WAYPOINTS segments never intersect any wall in WALL_RECTS (with 24px clearance)', () => {
+test('PATROL_WAYPOINTS segments never intersect any rect in COLLISION_RECTS (with 24px clearance)', () => {
   const clearance = 24;
   for (let i = 0; i < PATROL_WAYPOINTS.length; i += 1) {
     const a = PATROL_WAYPOINTS[i];
@@ -22,10 +22,10 @@ test('PATROL_WAYPOINTS segments never intersect any wall in WALL_RECTS (with 24p
       const t = s / steps;
       const px = a.x + (b.x - a.x) * t;
       const py = a.y + (b.y - a.y) * t;
-      const resolved = resolveCircleWallCollisions(px, py, clearance, WALL_RECTS);
+      const resolved = resolveCircleWallCollisions(px, py, clearance, COLLISION_RECTS);
       assert.ok(
         Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Segment ${i} (${a.x},${a.y})->(${b.x},${b.y}) hit wall near (${px.toFixed(1)},${py.toFixed(1)})`,
+        `Segment ${i} (${a.x},${a.y})->(${b.x},${b.y}) hit collision rect near (${px.toFixed(1)},${py.toFixed(1)})`,
       );
     }
   }

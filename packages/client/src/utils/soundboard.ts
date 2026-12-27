@@ -227,3 +227,45 @@ export function playEjectionSiren(): void {
   playTone(490, 260, 'sine', 0.07, 220);
   playTone(620, 260, 'sine', 0.06, 480);
 }
+
+/**
+ * Subtle ~2.2s bandpass-filtered noise swell mimicking a passing Dhaka MRT-6 train.
+ * Respects persistent mute & volume settings cleanly.
+ */
+export function playMetroWhoosh(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const durationSec = 2.2;
+    const sampleCount = Math.floor(ctx.sampleRate * durationSec);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(1.6, ctx.currentTime);
+    filter.frequency.setValueAtTime(240, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(620, ctx.currentTime + 0.9);
+    filter.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + durationSec);
+
+    const gain = ctx.createGain();
+    const peak = Math.max(0.001, 0.045 * prefs.volume);
+    gain.gain.setValueAtTime(0.0005, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(peak, ctx.currentTime + 0.85);
+    gain.gain.exponentialRampToValueAtTime(0.0005, ctx.currentTime + durationSec);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(ctx.currentTime);
+    src.stop(ctx.currentTime + durationSec + 0.05);
+  } catch {
+    // Ignore locked audio context errors.
+  }
+}

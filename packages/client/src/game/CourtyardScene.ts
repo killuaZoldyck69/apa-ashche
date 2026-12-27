@@ -20,8 +20,22 @@ import type {
 } from '../../../server/src/rooms/WardRoom.js';
 import { useGameStore } from '../store/useGameStore';
 import { playStep } from '../utils/soundboard';
+import {
+  attachDebugWallsOverlay,
+  isDebugWallsEnabled,
+} from './debugWallsOverlay';
 import { drawHatGraphics } from './drawHatGraphics';
 import { getVirtualMoveInput, resetVirtualMoveInput } from './inputBridge';
+import {
+  createShahbaghMetroController,
+  type ShahbaghMetroController,
+} from './zones/createMetroTrain';
+import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
+import {
+  ZONE_ART_CONFIG,
+  ZONE_ART_LIST,
+  hasLoadedZoneTexture,
+} from './zones/zoneArtConfig';
 
 interface AvatarVisual {
   container: Phaser.GameObjects.Container;
@@ -81,10 +95,35 @@ export class CourtyardScene extends Phaser.Scene {
   private lastSentDx = 0;
   private lastSentDy = 0;
   private lastCompletedTaskCount = 0;
+  private failedZoneAssets = new Set<string>();
+  private shahbaghOverheadImage: Phaser.GameObjects.Image | null = null;
+  private metroController: ShahbaghMetroController | null = null;
+  private debugCleanup: (() => void) | null = null;
   private isShuttingDown = false;
 
   constructor() {
     super('CourtyardScene');
+  }
+
+  preload(): void {
+    this.failedZoneAssets.clear();
+    const onLoadError = (file: Phaser.Loader.File) => {
+      if (file?.key) {
+        this.failedZoneAssets.add(file.key);
+      }
+    };
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
+    for (const entry of ZONE_ART_LIST) {
+      if (!this.textures.exists(entry.bgKey)) {
+        this.load.image(entry.bgKey, entry.bgUrl);
+      }
+      if (!this.textures.exists(entry.overheadKey)) {
+        this.load.image(entry.overheadKey, entry.overheadUrl);
+      }
+    }
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
+    });
   }
 
   create(): void {
@@ -92,20 +131,27 @@ export class CourtyardScene extends Phaser.Scene {
     this.lastSentDx = 0;
     this.lastSentDy = 0;
     this.lastNearbyId = null;
+    this.shahbaghOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
 
     this.drawZonesAndFloors();
     this.drawLandmarks();
     this.drawWalls();
+    drawShahbaghSignboards(this);
+    this.drawOverheadLayers();
+    this.metroController = createShahbaghMetroController(
+      this,
+      getZoneMeta('shahbagh'),
+    );
 
     this.highlightGraphics = this.add.graphics();
-    this.highlightGraphics.setDepth(-0.5);
+    this.highlightGraphics.setDepth(5.5);
 
     this.arsonGraphics = this.add.graphics();
-    this.arsonGraphics.setDepth(1800);
+    this.arsonGraphics.setDepth(15);
 
     this.rallyGraphics = this.add.graphics();
-    this.rallyGraphics.setDepth(-0.6);
+    this.rallyGraphics.setDepth(5);
 
     this.rallyLabelText = this.add
       .text(0, 0, '📣 CIVIC RALLY ACTIVE — CHADA BLOCKED', {
@@ -117,11 +163,11 @@ export class CourtyardScene extends Phaser.Scene {
         padding: { x: 10, y: 4 },
       })
       .setOrigin(0.5)
-      .setDepth(-0.55)
+      .setDepth(5.2)
       .setVisible(false);
 
     this.cctvLedGraphics = this.add.graphics();
-    this.cctvLedGraphics.setDepth(50);
+    this.cctvLedGraphics.setDepth(4);
 
     this.setupPatrolJeep();
     this.setupBlackoutOverlay();
@@ -132,20 +178,24 @@ export class CourtyardScene extends Phaser.Scene {
     this.setupKeyboard();
     this.bindRoomState();
 
+    if (isDebugWallsEnabled()) {
+      this.debugCleanup = attachDebugWallsOverlay(this);
+    }
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleTeardown, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.handleTeardown, this);
   }
 
   private drawZonesAndFloors(): void {
-    const g = this.add.graphics();
-    g.setDepth(-5);
+    const baseG = this.add.graphics();
+    baseG.setDepth(-1);
 
     // Outer base behind perimeter walls
-    g.fillStyle(0x090d16, 1);
-    g.fillRect(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
+    baseG.fillStyle(0x090d16, 1);
+    baseG.fillRect(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
 
     // Paved neutral doorway thresholds underneath divider openings
-    g.fillStyle(0xd6cfc2, 1);
+    baseG.fillStyle(0xd6cfc2, 1);
     const doorwayThresholds = [
       { x: 786, y: 300, w: 28, h: 160 },
       { x: 1586, y: 300, w: 28, h: 160 },
@@ -156,12 +206,30 @@ export class CourtyardScene extends Phaser.Scene {
       { x: 1914, y: 736, w: 160, h: 28 },
     ];
     for (const dt of doorwayThresholds) {
-      g.fillRect(dt.x, dt.y, dt.w, dt.h);
+      baseG.fillRect(dt.x, dt.y, dt.w, dt.h);
     }
 
-    // Individual room floors with subtle grid lines
+    const g = this.add.graphics();
+    g.setDepth(0);
+
+    // Individual room floors (Tier 0: Pre-rendered ground art OR procedural fallback)
     const tileSize = 64;
     for (const zone of ZONE_RECTS) {
+      const art = ZONE_ART_CONFIG[zone.id];
+      if (hasLoadedZoneTexture(this, art.bgKey, this.failedZoneAssets)) {
+        this.add
+          .image(zone.x, zone.y, art.bgKey)
+          .setOrigin(0, 0)
+          .setDisplaySize(zone.w, zone.h)
+          .setDepth(0);
+        continue;
+      }
+
+      if (zone.id === 'shahbagh') {
+        this.drawShahbaghProceduralGround(g, zone);
+        continue;
+      }
+
       const floorColor = Phaser.Display.Color.HexStringToColor(
         zone.floorColor,
       ).color;
@@ -218,7 +286,7 @@ export class CourtyardScene extends Phaser.Scene {
 
       // Room floor English + Bangla decal
       const cx = zone.x + zone.w / 2;
-      const cy = zone.y + (zone.id === 'shahbagh' ? 88 : zone.h - 92);
+      const cy = zone.y + zone.h - 92;
 
       this.add
         .text(cx, cy - 16, zone.label.toUpperCase(), {
@@ -230,7 +298,7 @@ export class CourtyardScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
         .setAlpha(0.32)
-        .setDepth(-4);
+        .setDepth(0.2);
 
       this.add
         .text(cx, cy + 12, zone.banglaLabel, {
@@ -242,16 +310,262 @@ export class CourtyardScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
         .setAlpha(0.35)
-        .setDepth(-4);
+        .setDepth(0.2);
+    }
+  }
+
+  private drawShahbaghProceduralGround(
+    g: Phaser.GameObjects.Graphics,
+    zone: { x: number; y: number; w: number; h: number },
+  ): void {
+    // 1. Dark Dhaka asphalt intersection base
+    g.fillStyle(0x334155, 1);
+    g.fillRect(zone.x, zone.y, zone.w, zone.h);
+
+    // Subtle concrete sidewalks framing each of the 4 corner blocks
+    g.fillStyle(0xd6d3d1, 1);
+    g.lineStyle(3, 0x090d16, 0.85);
+    const cornerPads = [
+      { x: 812, y: 762, w: 280, h: 256 },
+      { x: 1308, y: 762, w: 280, h: 256 },
+      { x: 812, y: 1222, w: 280, h: 254 },
+      { x: 1308, y: 1222, w: 280, h: 254 },
+    ];
+    for (const p of cornerPads) {
+      g.fillRoundedRect(p.x, p.y, p.w, p.h, 16);
+      g.strokeRoundedRect(p.x, p.y, p.w, p.h, 16);
+    }
+
+    // 2. Dashed yellow road lane dividers along N, S, W, E arms
+    g.fillStyle(0xfacc15, 0.85);
+    for (let y = 780; y < 960; y += 36) {
+      g.fillRect(1197, y, 6, 20);
+    }
+    for (let y = 1280; y < 1460; y += 36) {
+      g.fillRect(1197, y, 6, 20);
+    }
+    for (let x = 830; x < 1030; x += 36) {
+      g.fillRect(x, 1117, 20, 6);
+    }
+    for (let x = 1368; x < 1568; x += 36) {
+      g.fillRect(x, 1117, 20, 6);
+    }
+
+    // 3. White zebra crosswalks at all 4 approaches
+    const sx = 1200;
+    const sy = 1120;
+    g.fillStyle(0xf8fafc, 0.88);
+    for (let i = -3; i <= 3; i += 1) {
+      g.fillRect(sx + i * 24 - 7, 948, 14, 38);
+      g.fillRect(sx + i * 24 - 7, 1254, 14, 38);
+      g.fillRect(1022, sy + i * 24 - 7, 38, 14);
+      g.fillRect(1340, sy + i * 24 - 7, 38, 14);
+    }
+
+    // 4. Prajanma Chattar roundabout ring + alternating red/white curb + 64x64 planter core
+    g.fillStyle(0x475569, 0.85);
+    g.fillCircle(sx, sy, 142);
+    const curbSegments = 16;
+    for (let i = 0; i < curbSegments; i += 1) {
+      const a0 = (i * Math.PI * 2) / curbSegments;
+      const a1 = ((i + 1) * Math.PI * 2) / curbSegments;
+      g.lineStyle(10, i % 2 === 0 ? 0xef4444 : 0xf8fafc, 0.95);
+      g.beginPath();
+      g.arc(sx, sy, 142, a0, a1);
+      g.strokePath();
+    }
+    g.lineStyle(3, 0x090d16, 0.85);
+    g.strokeCircle(sx, sy, 147);
+    g.strokeCircle(sx, sy, 137);
+    g.fillStyle(0xe7dfd1, 0.92);
+    g.fillCircle(sx, sy, 137);
+
+    // Center obstacle planter core matching OBSTACLE_RECTS.shahbagh_planter_core (1168, 1088, 64, 64)
+    g.fillStyle(0x090d16, 0.25);
+    g.fillRoundedRect(1172, 1094, 64, 64, 14);
+    g.fillStyle(0x94a3b8, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(1168, 1088, 64, 64, 14);
+    g.strokeRoundedRect(1168, 1088, 64, 64, 14);
+    g.fillStyle(0x16a34a, 1);
+    g.fillRoundedRect(1175, 1095, 50, 50, 10);
+    g.fillStyle(0xef4444, 1);
+    g.fillCircle(1188, 1110, 6);
+    g.fillStyle(0xfacc15, 1);
+    g.fillCircle(1212, 1108, 6);
+    g.fillStyle(0xf472b6, 1);
+    g.fillCircle(1200, 1130, 6);
+
+    // 5. Corner 1 (Top-Left): BSMMU Hospital + Ambulance Bay (816, 768, 268, 244)
+    g.fillStyle(0x090d16, 0.25);
+    g.fillRoundedRect(822, 774, 262, 238, 12);
+    g.fillStyle(0xf8fafc, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(816, 768, 268, 194, 12);
+    g.strokeRoundedRect(816, 768, 268, 194, 12);
+    // Rooftop hospital cross
+    g.fillStyle(0x0284c7, 1);
+    g.fillRoundedRect(828, 782, 244, 52, 8);
+    g.strokeRoundedRect(828, 782, 244, 52, 8);
+    g.fillStyle(0xef4444, 1);
+    g.fillRect(942, 858, 16, 56);
+    g.fillRect(922, 878, 56, 16);
+    // Ambulance bay + parked ambulance
+    g.fillStyle(0x475569, 1);
+    g.fillRoundedRect(824, 968, 250, 40, 6);
+    g.strokeRoundedRect(824, 968, 250, 40, 6);
+    g.fillStyle(0xf8fafc, 1);
+    g.fillRoundedRect(968, 974, 92, 28, 6);
+    g.strokeRoundedRect(968, 974, 92, 28, 6);
+    g.fillStyle(0xef4444, 1);
+    g.fillRect(1008, 980, 12, 16);
+
+    // 6. Corner 2 (Top-Right): BIRDEM + MRT-6 Stairs (1316, 768, 268, 244)
+    g.fillStyle(0x090d16, 0.25);
+    g.fillRoundedRect(1322, 774, 262, 238, 12);
+    g.fillStyle(0xe2e8f0, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(1316, 768, 268, 162, 12);
+    g.strokeRoundedRect(1316, 768, 268, 162, 12);
+    g.fillStyle(0x0f766e, 1);
+    g.fillRoundedRect(1328, 780, 244, 50, 8);
+    g.strokeRoundedRect(1328, 780, 244, 50, 8);
+    g.fillStyle(0x94a3b8, 1);
+    for (let wx = 1334; wx < 1560; wx += 46) {
+      g.fillRoundedRect(wx, 846, 36, 62, 5);
+      g.strokeRoundedRect(wx, 846, 36, 62, 5);
+    }
+    // MRT-6 station stairs box
+    g.fillStyle(0x16a34a, 1);
+    g.fillRoundedRect(1316, 938, 268, 74, 10);
+    g.strokeRoundedRect(1316, 938, 268, 74, 10);
+    g.fillStyle(0xf8fafc, 0.85);
+    for (let step = 0; step < 5; step += 1) {
+      g.fillRect(1340 + step * 16, 956, 10, 42);
+    }
+
+    // 7. Corner 3 (Bottom-Left): National Museum + Flower Market Stalls (816, 1228, 268, 244)
+    g.fillStyle(0x090d16, 0.25);
+    g.fillRoundedRect(822, 1234, 262, 238, 12);
+    g.fillStyle(0xfef3c7, 1);
+    g.lineStyle(3, 0x090d16, 1);
+    g.fillRoundedRect(816, 1228, 268, 152, 12);
+    g.strokeRoundedRect(816, 1228, 268, 152, 12);
+    // Museum dome
+    g.fillStyle(0xb45309, 1);
+    g.fillCircle(950, 1326, 42);
+    g.strokeCircle(950, 1326, 42);
+    g.fillStyle(0xf59e0b, 1);
+    g.fillCircle(950, 1326, 26);
+    // Blank signboard
+    g.fillStyle(0x78350f, 1);
+    g.fillRoundedRect(830, 1244, 240, 44, 8);
+    g.strokeRoundedRect(830, 1244, 240, 44, 8);
+    // Flower market colorful stalls
+    const stallCols = [0xec4899, 0xfacc15, 0xef4444, 0xf97316, 0xa855f7];
+    stallCols.forEach((col, i) => {
+      g.fillStyle(col, 1);
+      g.fillRoundedRect(822 + i * 52, 1388, 48, 76, 8);
+      g.strokeRoundedRect(822 + i * 52, 1388, 48, 76, 8);
+    });
+
+    // 8. Corner 4 (Bottom-Right): Suhrawardy Udyan fenced park (1316, 1228, 268, 244)
+    g.fillStyle(0x090d16, 0.25);
+    g.fillRoundedRect(1322, 1234, 262, 238, 12);
+    g.fillStyle(0x15803d, 1);
+    g.lineStyle(4, 0x090d16, 1);
+    g.fillRoundedRect(1316, 1228, 268, 244, 14);
+    g.strokeRoundedRect(1316, 1228, 268, 244, 14);
+    // Inner park footpath & lawn
+    g.fillStyle(0x22c55e, 1);
+    g.fillRoundedRect(1334, 1246, 232, 208, 10);
+    g.fillStyle(0xd6cfc2, 0.9);
+    g.fillRoundedRect(1344, 1326, 212, 36, 8);
+    // Park gate iron fence rail highlight
+    g.lineStyle(3, 0xfef08a, 0.9);
+    g.strokeRoundedRect(1316, 1228, 268, 244, 14);
+  }
+
+  private drawOverheadLayers(): void {
+    for (const zone of ZONE_RECTS) {
+      const art = ZONE_ART_CONFIG[zone.id];
+      if (hasLoadedZoneTexture(this, art.overheadKey, this.failedZoneAssets)) {
+        const img = this.add
+          .image(zone.x, zone.y, art.overheadKey)
+          .setOrigin(0, 0)
+          .setDisplaySize(zone.w, zone.h)
+          .setDepth(30)
+          .setAlpha(zone.id === 'shahbagh' ? 0.92 : 0.82);
+        if (zone.id === 'shahbagh') {
+          this.shahbaghOverheadImage = img;
+        }
+        continue;
+      }
+
+      if (zone.id === 'shahbagh') {
+        // Soft asphalt shadow underneath the MRT-6 elevated viaduct
+        const shadowG = this.add.graphics();
+        shadowG.setDepth(0.5);
+        shadowG.fillStyle(0x090d16, 0.2);
+        shadowG.fillRect(1262, 762, 76, 714);
+
+        // Semi-transparent procedural MRT-6 elevated viaduct + corner tree canopies (Depth 30)
+        const ovG = this.add.graphics();
+        ovG.setDepth(30);
+        ovG.setAlpha(0.36);
+
+        // Elevated concrete girder deck
+        ovG.fillStyle(0xcbd5e1, 1);
+        ovG.lineStyle(4, 0x090d16, 1);
+        ovG.fillRect(1248, 762, 78, 714);
+        ovG.strokeRect(1248, 762, 78, 714);
+
+        // Side parapet strips (green MRT-6 trim)
+        ovG.fillStyle(0x16a34a, 1);
+        ovG.fillRect(1248, 762, 8, 714);
+        ovG.fillRect(1318, 762, 8, 714);
+
+        // Parallel steel rails & cross-ties
+        ovG.fillStyle(0x475569, 1);
+        for (let ty = 774; ty < 1476; ty += 26) {
+          ovG.fillRect(1262, ty, 50, 6);
+        }
+        ovG.fillStyle(0x1e293b, 1);
+        ovG.fillRect(1268, 762, 5, 714);
+        ovG.fillRect(1284, 762, 5, 714);
+        ovG.fillRect(1292, 762, 5, 714);
+        ovG.fillRect(1306, 762, 5, 714);
+
+        // Overhanging Krishnachura blossoms (Suhrawardy bottom-right corner)
+        const canopyG = this.add.graphics();
+        canopyG.setDepth(30);
+        canopyG.setAlpha(0.55);
+        canopyG.fillStyle(0x166534, 1);
+        canopyG.fillCircle(1352, 1262, 44);
+        canopyG.fillCircle(1396, 1244, 34);
+        canopyG.fillStyle(0xef4444, 1);
+        canopyG.fillCircle(1344, 1254, 18);
+        canopyG.fillCircle(1378, 1248, 16);
+        canopyG.fillStyle(0xf97316, 1);
+        canopyG.fillCircle(1364, 1272, 15);
+
+        // Overhanging Banyan canopy (National Museum / BSMMU edges)
+        canopyG.fillStyle(0x15803d, 1);
+        canopyG.fillCircle(1058, 1260, 38);
+        canopyG.fillCircle(1056, 994, 34);
+        canopyG.fillStyle(0x22c55e, 1);
+        canopyG.fillCircle(1066, 1252, 22);
+        canopyG.fillCircle(1064, 988, 20);
+      }
     }
   }
 
   private drawWalls(): void {
     const shadowG = this.add.graphics();
-    shadowG.setDepth(-3);
+    shadowG.setDepth(2);
 
     const wallG = this.add.graphics();
-    wallG.setDepth(-2);
+    wallG.setDepth(3);
 
     const faceHeight = 14;
 
@@ -281,9 +595,12 @@ export class CourtyardScene extends Phaser.Scene {
 
   private drawLandmarks(): void {
     const g = this.add.graphics();
-    g.setDepth(-1);
+    g.setDepth(1);
+    const hasBg = (id: keyof typeof ZONE_ART_CONFIG) =>
+      hasLoadedZoneTexture(this, ZONE_ART_CONFIG[id].bgKey, this.failedZoneAssets);
 
     // 1. Ward Office: TCB Family Card Desk (300, 260)
+    if (!hasBg('ward_office')) {
     g.fillStyle(0x090d16, 0.22);
     g.fillRoundedRect(206, 214, 200, 102, 16);
     g.fillStyle(0x16a34a, 1);
@@ -322,8 +639,10 @@ export class CourtyardScene extends Phaser.Scene {
     }
     this.drawPottedPlant(g, 66, 70);
     this.drawPottedPlant(g, 688, 74);
+    }
 
     // 2. Secretariat: Green-baize Gol-Table + chairs + brass bell dome (1200, 360)
+    if (!hasBg('secretariat')) {
     this.drawPottedPlant(g, 862, 74);
     this.drawPottedPlant(g, 1492, 74);
     g.fillStyle(0x090d16, 0.22);
@@ -363,49 +682,12 @@ export class CourtyardScene extends Phaser.Scene {
     g.fillStyle(0xfef9c3, 0.9);
     g.fillCircle(1195, 355, 5);
     this.addLabel(1200, 224, 'GOL-TABLE BOITHOK', '#78350f');
+    }
 
-    // 3. Shahbagh: Central Roundabout + red/white curb + crosswalks + planters (1200, 1119)
-    const sx = 1200;
-    const sy = 1119;
-    // Zebra crosswalk stripes (4 directions)
-    g.fillStyle(0xffffff, 0.88);
-    g.lineStyle(2, 0x090d16, 0.2);
-    for (let i = -2; i <= 2; i += 1) {
-      g.fillRect(sx + i * 24 - 8, sy - 210, 16, 48);
-      g.fillRect(sx + i * 24 - 8, sy + 162, 16, 48);
-      g.fillRect(sx - 210, sy + i * 24 - 8, 48, 16);
-      g.fillRect(sx + 162, sy + i * 24 - 8, 48, 16);
-    }
-    // Multi-ring painted red/white Dhaka street curb around monument island
-    const curbSegments = 16;
-    for (let i = 0; i < curbSegments; i += 1) {
-      const a0 = (i * Math.PI * 2) / curbSegments;
-      const a1 = ((i + 1) * Math.PI * 2) / curbSegments;
-      g.lineStyle(12, i % 2 === 0 ? 0xef4444 : 0xf8fafc, 0.95);
-      g.beginPath();
-      g.arc(sx, sy, 148, a0, a1);
-      g.strokePath();
-    }
-    g.lineStyle(4, 0x090d16, 0.9);
-    g.strokeCircle(sx, sy, 154);
-    g.strokeCircle(sx, sy, 142);
-    g.fillStyle(0x64748b, 0.28);
-    g.fillCircle(sx, sy, 142);
-    g.fillStyle(0xfef3c7, 0.92);
-    g.lineStyle(4, 0x090d16, 0.85);
-    g.fillCircle(sx, sy, 102);
-    g.strokeCircle(sx, sy, 102);
-    g.fillStyle(0x22c55e, 0.82);
-    g.fillCircle(sx, sy, 58);
-    g.strokeCircle(sx, sy, 58);
-    this.addLabel(sx, sy, 'SHAHBAGH', '#090d16');
-    // Corner flowerbed planters (clear of patrol lanes)
-    this.drawFlowerPlanter(g, 868, 820);
-    this.drawFlowerPlanter(g, 1532, 820);
-    this.drawFlowerPlanter(g, 868, 1422);
-    this.drawFlowerPlanter(g, 1532, 1422);
+    // 3. Shahbagh landmarks are rendered at Depth 0 via drawShahbaghProceduralGround() / pre-rendered art
 
     // 4. Karwan Bazar: Striped awnings + Cha-er Tong + Produce crates + LPG cage + DESCO box
+    if (!hasBg('karwan_bazar')) {
     const awningColors = [0xef4444, 0xf8fafc, 0xf59e0b, 0x16a34a, 0xf8fafc, 0xef4444, 0xf59e0b, 0x16a34a];
     for (let i = 0; i < awningColors.length; i += 1) {
       const ax = 1632 + i * 58;
@@ -492,8 +774,10 @@ export class CourtyardScene extends Phaser.Scene {
     g.fillStyle(0x22c55e, 1);
     g.fillRect(2156, 150, 44, 16);
     this.addLabel(2178, 108, 'DESCO METER', '#854d0e');
+    }
 
     // 5. Bus Stand: Detailed BRTC Bus + CNG Auto + Petrol Pump + Chada Booth (1860, 1260)
+    if (!hasBg('bus_stand')) {
     // BRTC Bus shadow + body
     g.fillStyle(0x090d16, 0.28);
     g.fillRoundedRect(1748, 920, 300, 114, 18);
@@ -528,7 +812,7 @@ export class CourtyardScene extends Phaser.Scene {
         color: '#ffffff',
       })
       .setOrigin(0.5)
-      .setDepth(-0.8);
+      .setDepth(1.2);
 
     // Bright green CNG Auto-Rickshaw parked cleanly in bottom-right bay (clear of lanes)
     g.fillStyle(0x090d16, 0.25);
@@ -572,8 +856,10 @@ export class CourtyardScene extends Phaser.Scene {
     g.lineStyle(2, 0x090d16, 1);
     g.strokeRect(1796, 1312, 128, 11);
     this.addLabel(1860, 1192, 'CHADA BOOTH', '#78350f');
+    }
 
     // 6. Local Thana: Iron Cell Bars + floor shadow + CCTV Desk + Barricade cones
+    if (!hasBg('local_thana')) {
     // Custody cell floor + iron bars + cast floor shadow
     g.fillStyle(0x94a3b8, 0.55);
     g.lineStyle(4, 0x090d16, 1);
@@ -627,6 +913,7 @@ export class CourtyardScene extends Phaser.Scene {
       g.fillCircle(209 + i * 50, 1252, 3.5);
     }
     this.addLabel(260, 1172, 'THANA CCTV', '#1e3a8a');
+    }
 
     // 7. Three Storm Vents
     const vents = INTERACTABLES.filter((i) => i.kind === 'vent');
@@ -708,7 +995,7 @@ export class CourtyardScene extends Phaser.Scene {
   private spawnDustPuff(x: number, y: number): void {
     const puff = this.add.graphics();
     puff.setPosition(x, y);
-    puff.setDepth(Math.max(1, y - 12));
+    puff.setDepth(10 + y * 0.001 - 0.001);
     puff.fillStyle(0xfef3c7, 0.68);
     puff.fillCircle(0, 0, 5 + Math.random() * 3);
     this.tweens.add({
@@ -728,7 +1015,7 @@ export class CourtyardScene extends Phaser.Scene {
       const dist = 14 + Math.random() * 14;
       const puff = this.add.graphics();
       puff.setPosition(x, y);
-      puff.setDepth(y + 18);
+      puff.setDepth(10 + y * 0.001 + 0.002);
       puff.fillStyle(i % 2 === 0 ? 0xe2e8f0 : 0x94a3b8, 0.88);
       puff.lineStyle(2, 0x090d16, 0.35);
       puff.fillCircle(0, 0, 12);
@@ -762,7 +1049,7 @@ export class CourtyardScene extends Phaser.Scene {
         strokeThickness: 4,
       })
       .setOrigin(0.5)
-      .setDepth(3200);
+      .setDepth(19.5);
     this.tweens.add({
       targets: popup,
       y: y - 42,
@@ -782,7 +1069,7 @@ export class CourtyardScene extends Phaser.Scene {
         color,
       })
       .setOrigin(0.5)
-      .setDepth(-0.8);
+      .setDepth(1.2);
   }
 
   private setupKeyboard(): void {
@@ -974,7 +1261,7 @@ export class CourtyardScene extends Phaser.Scene {
       .setVisible(Boolean(player.isDisconnected));
     container.add(reconnectText);
 
-    container.setDepth(player.y);
+    container.setDepth(10 + player.y * 0.001);
 
     const room = useGameStore.getState().room;
     let offHost = () => {};
@@ -1156,8 +1443,8 @@ export class CourtyardScene extends Phaser.Scene {
   }
 
   private setupPatrolJeep(): void {
-    const container = this.add.container(1200, 1120);
-    container.setDepth(1120);
+    const container = this.add.container(1200, 1036);
+    container.setDepth(10 + 1036 * 0.001 + 0.0005);
     container.setVisible(false);
 
     const sweep = this.add.graphics();
@@ -1252,19 +1539,19 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.blackoutFill = this.add.graphics();
     this.blackoutFill.setScrollFactor(0);
-    this.blackoutFill.setDepth(5000);
+    this.blackoutFill.setDepth(50);
     this.blackoutFill.setVisible(false);
 
     this.blackoutMaskCitizen = this.add
       .image(0, 0, 'blackout_220')
       .setScrollFactor(0)
-      .setDepth(5001)
+      .setDepth(50.1)
       .setVisible(false);
 
     this.blackoutMaskSleeper = this.add
       .image(0, 0, 'blackout_340')
       .setScrollFactor(0)
-      .setDepth(5001)
+      .setDepth(50.1)
       .setVisible(false);
   }
 
@@ -1511,7 +1798,7 @@ export class CourtyardScene extends Phaser.Scene {
       avatar.lastWalletTk = avatar.player.walletTk;
       avatar.wasFrozen = isFrozen;
 
-      avatar.container.setDepth(avatar.container.y);
+      avatar.container.setDepth(10 + avatar.container.y * 0.001);
       const faceDir = avatar.player.facingLeft ? -1 : 1;
 
       if (speedPxPerSec > 15) {
@@ -1594,7 +1881,9 @@ export class CourtyardScene extends Phaser.Scene {
             Phaser.Math.Linear(this.patrolContainer.y, ty, alpha),
           );
         }
-        this.patrolContainer.setDepth(this.patrolContainer.y + 8);
+        this.patrolContainer.setDepth(
+          10 + this.patrolContainer.y * 0.001 + 0.0005,
+        );
         this.patrolBodyGroup.setScale(roomState.patrolFacingLeft ? -1 : 1, 1);
 
         const pPulse = 0.5 + 0.5 * Math.sin(time * 0.008);
@@ -1621,6 +1910,39 @@ export class CourtyardScene extends Phaser.Scene {
     }
 
     this.updateSabotageVisuals(time);
+
+    // Smart walk-under fade for Shahbagh overhead MRT-6 viaduct & tree canopies
+    const localAv = mySid ? this.avatars.get(mySid) : undefined;
+    let currentOverheadAlpha = 0.92;
+    if (this.shahbaghOverheadImage) {
+      let targetAlpha = 0.92;
+      if (localAv) {
+        const sz = getZoneMeta('shahbagh');
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inShahbagh =
+          px >= sz.x && px <= sz.x + sz.w && py >= sz.y && py <= sz.y + sz.h;
+        const inMrtBand =
+          px >= sz.x + sz.w * 0.41 && px <= sz.x + sz.w * 0.59;
+        const inSuhrawardyCanopy =
+          px > sz.x + sz.w * 0.62 && py > sz.y + sz.h * 0.62;
+        if (inShahbagh && (inMrtBand || inSuhrawardyCanopy)) {
+          targetAlpha = 0.4;
+        }
+      }
+      currentOverheadAlpha = Phaser.Math.Linear(
+        this.shahbaghOverheadImage.alpha,
+        targetAlpha,
+        Math.min(1, dtSec * 8),
+      );
+      this.shahbaghOverheadImage.setAlpha(currentOverheadAlpha);
+    }
+
+    this.metroController?.update(
+      Date.now(),
+      currentOverheadAlpha,
+      localAv?.player.currentZone ?? null,
+    );
   }
 
   private handleTeardown(): void {
@@ -1628,6 +1950,12 @@ export class CourtyardScene extends Phaser.Scene {
       return;
     }
     this.isShuttingDown = true;
+
+    this.debugCleanup?.();
+    this.debugCleanup = null;
+    this.metroController?.destroy();
+    this.metroController = null;
+    this.shahbaghOverheadImage = null;
 
     resetVirtualMoveInput();
     this.sendMoveInput(0, 0);

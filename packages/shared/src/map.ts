@@ -14,8 +14,21 @@ export const MAP_BOUNDS = {
 
 export const SHAHBAGH_SPAWN = {
   x: 1200,
-  y: 1119,
+  y: 984,
 } as const;
+
+export const SHAHBAGH_SPAWN_POINTS: readonly { x: number; y: number }[] = [
+  { x: 1200, y: 1020 },
+  { x: 1288, y: 1064 },
+  { x: 1310, y: 1120 },
+  { x: 1288, y: 1176 },
+  { x: 1200, y: 1220 },
+  { x: 1112, y: 1176 },
+  { x: 1090, y: 1120 },
+  { x: 1112, y: 1064 },
+  { x: 1200, y: 956 },
+  { x: 1200, y: 1284 },
+] as const;
 
 export interface ZoneRect {
   id: ZoneId;
@@ -33,6 +46,11 @@ export interface WallRect {
   y: number;
   w: number;
   h: number;
+}
+
+export interface ObstacleRect extends WallRect {
+  id: string;
+  zoneId: ZoneId;
 }
 
 export type InteractableKind = 'task' | 'bell' | 'vent' | 'chada' | 'cctv';
@@ -144,6 +162,58 @@ export const WALL_RECTS: readonly WallRect[] = [
   { x: 1290, y: 738, w: 322, h: 24 },
   { x: 1612, y: 738, w: 302, h: 24 },
   { x: 2074, y: 738, w: 302, h: 24 },
+] as const;
+
+/**
+ * Interior landmark building collision boxes so alive players and the
+ * Army Patrol jeep cannot walk through illustrated buildings.
+ */
+export const OBSTACLE_RECTS: readonly ObstacleRect[] = [
+  {
+    id: 'shahbagh_bsmmu',
+    zoneId: 'shahbagh',
+    x: 812,
+    y: 762,
+    w: 240,
+    h: 222,
+  },
+  {
+    id: 'shahbagh_birdem',
+    zoneId: 'shahbagh',
+    x: 1348,
+    y: 762,
+    w: 240,
+    h: 228,
+  },
+  {
+    id: 'shahbagh_museum_flowers',
+    zoneId: 'shahbagh',
+    x: 812,
+    y: 1232,
+    w: 256,
+    h: 244,
+  },
+  {
+    id: 'shahbagh_suhrawardy',
+    zoneId: 'shahbagh',
+    x: 1348,
+    y: 1226,
+    w: 240,
+    h: 250,
+  },
+  {
+    id: 'shahbagh_planter_core',
+    zoneId: 'shahbagh',
+    x: 1154,
+    y: 1076,
+    w: 92,
+    h: 86,
+  },
+] as const;
+
+export const COLLISION_RECTS: readonly WallRect[] = [
+  ...WALL_RECTS,
+  ...OBSTACLE_RECTS,
 ] as const;
 
 export const INTERACTABLES: readonly InteractableDef[] = [

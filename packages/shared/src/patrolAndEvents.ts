@@ -16,12 +16,14 @@ export interface PatrolWaypoint {
 }
 
 /**
- * 12-point closed loop traversing all 6 Dhaka Ward 10 zones via exact
- * doorway midpoints so the Army Patrol Jeep never clips any wall.
+ * 14-point closed loop traversing all 6 Dhaka Ward 10 zones via exact
+ * doorway midpoints and skirting the northern arc of Prajanma Chattar
+ * so the Army Patrol Jeep never clips any wall or Shahbagh obstacle.
  * shahbagh -> bus_stand -> karwan_bazar -> secretariat -> ward_office -> local_thana -> shahbagh
  */
 export const PATROL_WAYPOINTS: readonly PatrolWaypoint[] = [
-  { x: 1200, y: 1120 }, // shahbagh
+  { x: 1200, y: 1024 }, // shahbagh north plaza
+  { x: 1296, y: 1048 }, // shahbagh NE roundabout arc
   { x: 1600, y: 1120 }, // doorway: shahbagh <-> bus_stand
   { x: 1994, y: 1120 }, // bus_stand
   { x: 1994, y: 750 },  // doorway: bus_stand <-> karwan_bazar
@@ -33,6 +35,7 @@ export const PATROL_WAYPOINTS: readonly PatrolWaypoint[] = [
   { x: 406, y: 750 },   // doorway: ward_office <-> local_thana
   { x: 406, y: 1120 },  // local_thana
   { x: 800, y: 1120 },  // doorway: local_thana <-> shahbagh
+  { x: 1104, y: 1048 }, // shahbagh NW roundabout arc
 ] as const;
 
 export type BazaarEventKind = 'lpg_shortage' | 'fuel_hike' | 'tcb_subsidy_drop';

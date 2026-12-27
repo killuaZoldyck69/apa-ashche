@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  COLLISION_RECTS,
+  OBSTACLE_RECTS,
+  SHAHBAGH_SPAWN,
+  SHAHBAGH_SPAWN_POINTS,
+  WALL_RECTS,
+  getZoneAtPosition,
+  resolveCircleWallCollisions,
+} from './map.js';
+
+const PLAYER_RADIUS = 22;
+
+test('OBSTACLE_RECTS defines 5 Shahbagh landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
+  const ids = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  assert.deepEqual(ids, new Set([
+    'shahbagh_bsmmu',
+    'shahbagh_birdem',
+    'shahbagh_museum_flowers',
+    'shahbagh_suhrawardy',
+    'shahbagh_planter_core',
+  ]));
+  assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
+  for (const obs of OBSTACLE_RECTS) {
+    assert.equal(obs.zoneId, 'shahbagh');
+    assert.ok(obs.w > 0 && obs.h > 0);
+  }
+});
+
+test('SHAHBAGH_SPAWN_POINTS and SHAHBAGH_SPAWN jitter never overlap COLLISION_RECTS', () => {
+  for (let i = 0; i < SHAHBAGH_SPAWN_POINTS.length; i += 1) {
+    const pt = SHAHBAGH_SPAWN_POINTS[i];
+    const resolved = resolveCircleWallCollisions(
+      pt.x,
+      pt.y,
+      PLAYER_RADIUS,
+      COLLISION_RECTS,
+    );
+    assert.equal(
+      resolved.x,
+      pt.x,
+      `Spawn point ${i} (${pt.x},${pt.y}) collided on X`,
+    );
+    assert.equal(
+      resolved.y,
+      pt.y,
+      `Spawn point ${i} (${pt.x},${pt.y}) collided on Y`,
+    );
+    assert.equal(getZoneAtPosition(pt.x, pt.y), 'shahbagh');
+  }
+
+  const jitterOffsets = [
+    { dx: 0, dy: 0 },
+    { dx: -70, dy: -50 },
+    { dx: 70, dy: -50 },
+    { dx: -70, dy: 50 },
+    { dx: 70, dy: 50 },
+  ];
+  for (const o of jitterOffsets) {
+    const sx = SHAHBAGH_SPAWN.x + o.dx;
+    const sy = SHAHBAGH_SPAWN.y + o.dy;
+    const resolved = resolveCircleWallCollisions(
+      sx,
+      sy,
+      PLAYER_RADIUS,
+      COLLISION_RECTS,
+    );
+    assert.equal(resolved.x, sx);
+    assert.equal(resolved.y, sy);
+    assert.equal(getZoneAtPosition(sx, sy), 'shahbagh');
+  }
+});
+
+test('All 3 Shahbagh doorways and road arms stay >= 170px wide and unobstructed', () => {
+  const bsmmu = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_bsmmu')!;
+  const birdem = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_birdem')!;
+  const museum = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_museum_flowers')!;
+  const suhrawardy = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_suhrawardy')!;
+
+  // Road arm widths >= 170px
+  assert.ok(birdem.x - (bsmmu.x + bsmmu.w) >= 170, 'North road arm must be >= 170px');
+  assert.ok(suhrawardy.x - (museum.x + museum.w) >= 170, 'South road arm must be >= 170px');
+  assert.ok(museum.y - (bsmmu.y + bsmmu.h) >= 170, 'West road arm must be >= 170px');
+  assert.ok(suhrawardy.y - (birdem.y + birdem.h) >= 170, 'East road arm must be >= 170px');
+
+  const corridors = [
+    { name: 'North (Secretariat <-> Shahbagh)', a: { x: 1200, y: 750 }, b: { x: 1200, y: 1020 } },
+    { name: 'West (Local Thana <-> Shahbagh)', a: { x: 800, y: 1120 }, b: { x: 1090, y: 1120 } },
+    { name: 'East (Bus Stand <-> Shahbagh)', a: { x: 1600, y: 1120 }, b: { x: 1310, y: 1120 } },
+  ];
+
+  for (const c of corridors) {
+    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = c.a.x + (c.b.x - c.a.x) * t;
+      const py = c.a.y + (c.b.y - c.a.y) * t;
+      const resolved = resolveCircleWallCollisions(
+        px,
+        py,
+        PLAYER_RADIUS,
+        COLLISION_RECTS,
+      );
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
+      );
+    }
+  }
+});

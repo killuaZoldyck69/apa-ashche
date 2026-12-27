@@ -12,6 +12,7 @@ import {
   CHADA_REWARDS,
   CLIENT_MESSAGES,
   COALITION_ABILITY_CONFIG,
+  COLLISION_RECTS,
   HANDLER_CONFIG,
   MATCH_PRESETS,
   PATROL_CONFIG,
@@ -22,9 +23,9 @@ import {
   ROOM_CONSTANTS,
   SERVER_MESSAGES,
   SHAHBAGH_SPAWN,
+  SHAHBAGH_SPAWN_POINTS,
   TASK_DEFINITIONS,
   VENT_CYCLE,
-  WALL_RECTS,
   assignMatchRoles,
   buildSuspectVoiceprintPool,
   calculateCivicStability,
@@ -405,13 +406,17 @@ export class WardRoom extends Room<{
   }
 
   private pickSafeShahbaghSpawn(): { x: number; y: number } {
-    const jitterX = (Math.random() - 0.5) * 140;
-    const jitterY = (Math.random() - 0.5) * 100;
+    const base =
+      SHAHBAGH_SPAWN_POINTS[
+        Math.floor(Math.random() * SHAHBAGH_SPAWN_POINTS.length)
+      ] ?? SHAHBAGH_SPAWN;
+    const jitterX = (Math.random() - 0.5) * 20;
+    const jitterY = (Math.random() - 0.5) * 20;
     const resolved = resolveCircleWallCollisions(
-      SHAHBAGH_SPAWN.x + jitterX,
-      SHAHBAGH_SPAWN.y + jitterY,
+      base.x + jitterX,
+      base.y + jitterY,
       PLAYER_CONFIG.RADIUS,
-      WALL_RECTS,
+      COLLISION_RECTS,
     );
     return clampToMapBounds(resolved.x, resolved.y);
   }
@@ -2660,9 +2665,11 @@ export class WardRoom extends Room<{
         return;
       }
 
-      // OSD Ghosts pass through interior walls while staying clamped to MAP_BOUNDS
+      // OSD Ghosts pass through interior walls & obstacles while staying clamped to MAP_BOUNDS
       const walls =
-        this.state.phase === 'street' && player.isDetained ? [] : WALL_RECTS;
+        this.state.phase === 'street' && player.isDetained
+          ? []
+          : COLLISION_RECTS;
       const next = stepPlayerPosition(
         player.x,
         player.y,

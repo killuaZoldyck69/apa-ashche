@@ -66,6 +66,7 @@ function ZoneCameraFeed({
   activeSabotage: string;
   pulseTick: number;
 }) {
+  const [bgFailed, setBgFailed] = useState(false);
   const zone = getZoneMeta(cam.zoneId);
   const zonePlayers = players.filter(
     (p) =>
@@ -146,6 +147,17 @@ function ZoneCameraFeed({
             height={zone.h}
             fill={zone.floorColor}
           />
+          {!bgFailed && (
+            <image
+              href={`/assets/zones/${cam.zoneId}_bg.webp`}
+              x={zone.x}
+              y={zone.y}
+              width={zone.w}
+              height={zone.h}
+              preserveAspectRatio="none"
+              onError={() => setBgFailed(true)}
+            />
+          )}
           {/* Landmark hints matching map coordinates */}
           {cam.zoneId === 'ward_office' && (
             <rect
