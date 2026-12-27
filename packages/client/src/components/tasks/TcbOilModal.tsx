@@ -43,7 +43,7 @@ export function TcbOilModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Inspect LPG and Load TCB Oil"
-        className="w-full max-w-md rounded-3xl border-[4px] border-outline bg-orange-100 p-5 text-outline shadow-[0_8px_0_0_#090d16]"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-orange-100 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -77,10 +77,13 @@ export function TcbOilModal() {
 
         <button
           type="button"
-          onPointerDown={() => setHolding(true)}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setHolding(true);
+          }}
           onPointerUp={() => setHolding(false)}
-          onPointerLeave={() => setHolding(false)}
           onPointerCancel={() => setHolding(false)}
+          onLostPointerCapture={() => setHolding(false)}
           disabled={done}
           className="min-h-[56px] w-full cursor-pointer touch-none rounded-2xl border-[3px] border-outline bg-chada px-4 py-3 font-display text-base font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]"
         >

@@ -4,7 +4,7 @@ import { useGameStore } from '../../store/useGameStore';
 
 type SwipeStatus = 'ready' | 'too_fast' | 'too_slow' | 'approved';
 
-const TRACK_MAX_PX = 280;
+const DEFAULT_TRACK_MAX_PX = 280;
 
 export function FamilyCardModal() {
   const setActiveModal = useGameStore((s) => s.setActiveModal);
@@ -14,13 +14,26 @@ export function FamilyCardModal() {
   const [status, setStatus] = useState<SwipeStatus>('ready');
   const [isDragging, setIsDragging] = useState(false);
 
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLButtonElement | null>(null);
+  const maxTrackRef = useRef(DEFAULT_TRACK_MAX_PX);
   const dragStartClientX = useRef(0);
   const dragStartTime = useRef(0);
   const completedRef = useRef(false);
 
+  const getTrackMaxPx = () => {
+    const trackWidth = trackRef.current?.clientWidth ?? 0;
+    const cardWidth = cardRef.current?.offsetWidth ?? 144;
+    if (trackWidth <= 0) {
+      return DEFAULT_TRACK_MAX_PX;
+    }
+    return Math.max(120, trackWidth - cardWidth - 16);
+  };
+
   const handlePointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (completedRef.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    maxTrackRef.current = getTrackMaxPx();
     setIsDragging(true);
     setStatus('ready');
     dragStartClientX.current = e.clientX - cardX;
@@ -30,7 +43,7 @@ export function FamilyCardModal() {
   const handlePointerMove = (e: PointerEvent<HTMLButtonElement>) => {
     if (!isDragging || completedRef.current) return;
     const raw = e.clientX - dragStartClientX.current;
-    const clamped = Math.max(0, Math.min(TRACK_MAX_PX, raw));
+    const clamped = Math.max(0, Math.min(maxTrackRef.current, raw));
     setCardX(clamped);
   };
 
@@ -38,7 +51,7 @@ export function FamilyCardModal() {
     if (!isDragging || completedRef.current) return;
     setIsDragging(false);
 
-    if (cardX < TRACK_MAX_PX - 20) {
+    if (cardX < maxTrackRef.current - 20) {
       setStatus('ready');
       setCardX(0);
       return;
@@ -86,7 +99,7 @@ export function FamilyCardModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Swipe Family Card"
-        className="w-full max-w-lg rounded-3xl border-[4px] border-outline bg-slate-700 p-5 text-white shadow-[0_8px_0_0_#090d16]"
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border-[4px] border-outline bg-slate-700 p-4 text-white shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -122,12 +135,16 @@ export function FamilyCardModal() {
           </div>
 
           {/* Drag Track */}
-          <div className="relative h-28 overflow-hidden rounded-xl border-[3px] border-outline bg-slate-800 p-2">
+          <div
+            ref={trackRef}
+            className="relative h-28 overflow-hidden rounded-xl border-[3px] border-outline bg-slate-800 p-2"
+          >
             {/* Guide rail */}
             <div className="pointer-events-none absolute top-1/2 right-4 left-4 h-3 -translate-y-1/2 rounded-full bg-outline/80" />
 
             {/* Draggable Green TCB Card */}
             <button
+              ref={cardRef}
               type="button"
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}

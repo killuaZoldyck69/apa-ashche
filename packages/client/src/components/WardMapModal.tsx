@@ -53,7 +53,7 @@ export function WardMapModal() {
       onClick={() => setMapOpen(false)}
     >
       <section
-        className="w-full max-w-4xl rounded-3xl border-[3px] border-outline bg-amber-50 p-4 text-outline shadow-[0_8px_0_0_#090d16]"
+        className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-3xl border-[3px] border-outline bg-amber-50 p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -84,7 +84,7 @@ export function WardMapModal() {
         <div className="overflow-hidden rounded-2xl border-[3px] border-outline bg-slate-900">
           <svg
             viewBox={`0 0 ${MAP_BOUNDS.WIDTH} ${MAP_BOUNDS.HEIGHT}`}
-            className="block h-auto max-h-[68vh] w-full"
+            className="block h-auto max-h-[60dvh] w-full"
           >
             {/* Room Floors */}
             {ZONE_RECTS.map((zone) => (

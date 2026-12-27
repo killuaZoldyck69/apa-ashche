@@ -25,6 +25,8 @@ type ServerHealthStatus = 'waking' | 'ready' | 'offline';
 export function LobbyEntry() {
   const status = useGameStore((s) => s.status);
   const errorMessage = useGameStore((s) => s.errorMessage);
+  const toastMessage = useGameStore((s) => s.toastMessage);
+  const toastTone = useGameStore((s) => s.toastTone);
   const connectToRoom = useGameStore((s) => s.connectToRoom);
   const clearError = useGameStore((s) => s.clearError);
 
@@ -81,8 +83,8 @@ export function LobbyEntry() {
   };
 
   return (
-    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_25%_20%,_#1e3a5f_0%,_#0f172a_55%,_#090d16_100%)] p-4 select-none">
-      <section className="w-full max-w-md rounded-3xl border-[3px] border-outline bg-amber-50 p-6 text-outline shadow-[0_6px_0_0_#090d16]">
+    <div className="relative flex h-dvh w-screen items-center justify-center overflow-y-auto bg-[radial-gradient(circle_at_25%_20%,_#1e3a5f_0%,_#0f172a_55%,_#090d16_100%)] p-4 select-none">
+      <section className="my-auto w-full max-w-md rounded-3xl border-[3px] border-outline bg-amber-50 p-5 text-outline shadow-[0_6px_0_0_#090d16] sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 rounded-full border-[3px] border-outline bg-panic px-3 py-1 text-white shadow-[0_3px_0_0_#090d16]">
             <Radio className="h-3.5 w-3.5" />
@@ -134,6 +136,23 @@ export function LobbyEntry() {
             </button>
           )}
         </div>
+
+        {toastMessage && !errorMessage && (
+          <div
+            role="status"
+            className={`mt-4 rounded-2xl border-[3px] border-outline p-3 text-center text-xs font-bold shadow-[0_3px_0_0_#090d16] ${
+              toastTone === 'warning'
+                ? 'bg-yellow-300 text-outline'
+                : toastTone === 'danger'
+                  ? 'bg-panic text-white'
+                  : toastTone === 'success'
+                    ? 'bg-civic text-outline'
+                    : 'bg-sky-200 text-outline'
+            }`}
+          >
+            {toastMessage}
+          </div>
+        )}
 
         {errorMessage && (
           <div

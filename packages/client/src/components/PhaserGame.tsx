@@ -33,7 +33,7 @@ export function PhaserGame() {
     <div
       ref={containerRef}
       id="game-canvas"
-      className="fixed inset-0 h-screen w-screen overflow-hidden"
+      className="fixed inset-0 h-dvh w-screen overflow-hidden"
     />
   );
 }

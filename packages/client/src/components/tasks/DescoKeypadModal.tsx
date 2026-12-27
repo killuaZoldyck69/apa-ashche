@@ -64,7 +64,7 @@ export function DescoKeypadModal() {
         role="dialog"
         aria-modal="true"
         aria-label="DESCO Prepaid Keypad"
-        className="w-full max-w-sm rounded-3xl border-[4px] border-outline bg-yellow-400 p-5 text-outline shadow-[0_8px_0_0_#090d16]"
+        className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl border-[4px] border-outline bg-yellow-400 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -123,13 +123,13 @@ export function DescoKeypadModal() {
         </div>
 
         {/* Keypad */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
             <button
               key={digit}
               type="button"
               onClick={() => pressDigit(digit)}
-              className="min-h-[48px] cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px]"
+              className="min-h-[44px] cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
             >
               {digit}
             </button>
@@ -140,7 +140,7 @@ export function DescoKeypadModal() {
               setError(false);
               setInput('');
             }}
-            className="flex min-h-[48px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-slate-300 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px]"
+            className="flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-slate-300 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
           >
             <Delete className="mr-1 h-4 w-4" />
             CLR
@@ -148,14 +148,14 @@ export function DescoKeypadModal() {
           <button
             type="button"
             onClick={() => pressDigit('0')}
-            className="min-h-[48px] cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px]"
+            className="min-h-[44px] cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
           >
             0
           </button>
           <button
             type="button"
             onClick={() => submitToken(input)}
-            className="min-h-[48px] cursor-pointer rounded-xl border-[3px] border-outline bg-civic font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px]"
+            className="min-h-[44px] cursor-pointer rounded-xl border-[3px] border-outline bg-civic font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
           >
             ENTER
           </button>

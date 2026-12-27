@@ -33,6 +33,7 @@ export function GolTableBoithokModal() {
   const phaseEndsAt = useGameStore((s) => s.phaseEndsAt);
   const boithokChat = useGameStore((s) => s.boithokChat);
   const myVoteTarget = useGameStore((s) => s.myVoteTarget);
+  const myHasVoted = useGameStore((s) => s.myHasVoted);
   const isSoundMuted = useGameStore((s) => s.isSoundMuted);
   const castVote = useGameStore((s) => s.castVote);
   const sendBoithokChat = useGameStore((s) => s.sendBoithokChat);
@@ -41,6 +42,7 @@ export function GolTableBoithokModal() {
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
   const [chatText, setChatText] = useState('');
   const [mobileTab, setMobileTab] = useState<'vote' | 'chat'>('vote');
+  const [lastSeenChatCount, setLastSeenChatCount] = useState(0);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -48,11 +50,19 @@ export function GolTableBoithokModal() {
     if (phase !== 'boithok') {
       setSelectedTarget(null);
       setChatText('');
+      setMobileTab('vote');
+      setLastSeenChatCount(0);
       return;
     }
     const id = window.setInterval(() => setNowTs(Date.now()), 200);
     return () => window.clearInterval(id);
   }, [phase]);
+
+  useEffect(() => {
+    if (mobileTab === 'chat') {
+      setLastSeenChatCount(boithokChat.length);
+    }
+  }, [mobileTab, boithokChat.length]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -85,8 +95,10 @@ export function GolTableBoithokModal() {
   const isDiscussion = nowTs < votingOpenAt;
   const discussionSec = Math.max(0, Math.ceil((votingOpenAt - nowTs) / 1000));
   const votingSec = Math.max(0, Math.ceil((phaseEndsAt - nowTs) / 1000));
-  const meVoted = myVoteTarget !== null;
+  const meVoted = myVoteTarget !== null || myHasVoted;
   const canVote = !isDiscussion && !isDetained && !meVoted;
+  const unreadCount =
+    mobileTab === 'chat' ? 0 : Math.max(0, boithokChat.length - lastSeenChatCount);
 
   const alivePlayers = roster.filter((p) => !p.isDetained);
   const votedCount = alivePlayers.filter((p) => p.hasVoted).length;
@@ -113,26 +125,34 @@ export function GolTableBoithokModal() {
       aria-label="Gol-Table Boithok Voting Tablet"
       className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-outline/75 p-2 sm:p-4 backdrop-blur-[3px] select-none"
     >
-      <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border-[4px] border-outline bg-[#cbd5e1] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4">
-        {/* Mobile Tab Switcher */}
+      <div className="flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-y-auto rounded-3xl border-[4px] border-outline bg-[#cbd5e1] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4">
+        {/* Mobile Tab Switcher (< 768px) */}
         <div className="mb-2.5 flex gap-2 md:hidden">
           <button
             type="button"
             onClick={() => setMobileTab('vote')}
-            className={`min-h-[44px] flex-1 rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
+            className={`min-h-[44px] flex-1 cursor-pointer rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
               mobileTab === 'vote' ? 'bg-amber-300' : 'bg-white/80'
             }`}
           >
-            Voting ({votedCount}/{alivePlayers.length})
+            Roster ({votedCount}/{alivePlayers.length})
           </button>
           <button
             type="button"
-            onClick={() => setMobileTab('chat')}
-            className={`min-h-[44px] flex-1 rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
+            onClick={() => {
+              setMobileTab('chat');
+              setLastSeenChatCount(boithokChat.length);
+            }}
+            className={`relative flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
               mobileTab === 'chat' ? 'bg-sky-300' : 'bg-white/80'
             }`}
           >
-            Chat &amp; Slang ({boithokChat.length})
+            <span>Chat &amp; Soundboard</span>
+            {unreadCount > 0 && (
+              <span className="inline-flex min-w-[22px] items-center justify-center rounded-full border-2 border-outline bg-panic px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+                {unreadCount}
+              </span>
+            )}
           </button>
         </div>
 
@@ -254,6 +274,11 @@ export function GolTableBoithokModal() {
                           {p.isDetained && (
                             <span className="rounded-md border-2 border-outline bg-panic px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-white">
                               DETAINED (OSD)
+                            </span>
+                          )}
+                          {p.isDisconnected && (
+                            <span className="rounded-md border-2 border-outline bg-amber-300 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-outline">
+                              RECONNECTING
                             </span>
                           )}
                         </div>

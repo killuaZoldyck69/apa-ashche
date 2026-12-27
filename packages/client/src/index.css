@@ -15,9 +15,21 @@
   #root {
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     margin: 0;
     overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
     font-family: var(--font-display);
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    touch-action: auto;
   }
 }
 

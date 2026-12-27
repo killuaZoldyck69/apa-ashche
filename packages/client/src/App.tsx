@@ -1,10 +1,14 @@
+import { useEffect } from 'react';
 import { EjectionCutsceneOverlay } from './components/EjectionCutsceneOverlay';
 import { GolTableBoithokModal } from './components/GolTableBoithokModal';
 import { LobbyEntry } from './components/LobbyEntry';
 import { MatchEndOverlay } from './components/MatchEndOverlay';
 import { PhaserGame } from './components/PhaserGame';
+import { ReconnectBanner } from './components/ReconnectBanner';
 import { RoleRevealOverlay } from './components/RoleRevealOverlay';
+import { RotateDeviceOverlay } from './components/RotateDeviceOverlay';
 import { TaskModalHost } from './components/tasks/TaskModalHost';
+import { VirtualJoystick } from './components/VirtualJoystick';
 import { WardHud } from './components/WardHud';
 import { WardMapModal } from './components/WardMapModal';
 import { useGameStore } from './store/useGameStore';
@@ -12,20 +16,29 @@ import { useGameStore } from './store/useGameStore';
 export default function App() {
   const status = useGameStore((s) => s.status);
 
-  if (status === 'connected') {
-    return (
-      <div className="relative h-screen w-screen overflow-hidden bg-outline">
-        <PhaserGame />
-        <WardHud />
-        <WardMapModal />
-        <TaskModalHost />
-        <GolTableBoithokModal />
-        <EjectionCutsceneOverlay />
-        <RoleRevealOverlay />
-        <MatchEndOverlay />
-      </div>
-    );
-  }
+  useEffect(() => {
+    void useGameStore.getState().tryAutoReconnect();
+  }, []);
 
-  return <LobbyEntry />;
+  return (
+    <>
+      {status === 'connected' ? (
+        <div className="relative h-dvh w-screen overflow-hidden bg-outline">
+          <PhaserGame />
+          <WardHud />
+          <VirtualJoystick />
+          <WardMapModal />
+          <TaskModalHost />
+          <GolTableBoithokModal />
+          <EjectionCutsceneOverlay />
+          <RoleRevealOverlay />
+          <MatchEndOverlay />
+        </div>
+      ) : (
+        <LobbyEntry />
+      )}
+      <ReconnectBanner />
+      <RotateDeviceOverlay />
+    </>
+  );
 }

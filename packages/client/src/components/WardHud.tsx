@@ -24,9 +24,10 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { buildInviteUrl } from '../utils/serverUrl';
+import { isCompactViewport, useViewportFlags } from '../utils/touchDetect';
 import { LobbyBar } from './LobbyBar';
 
 const TOAST_CLASSES = {
@@ -74,9 +75,18 @@ export function WardHud() {
   const setMapOpen = useGameStore((s) => s.setMapOpen);
   const showToast = useGameStore((s) => s.showToast);
 
+  const { isTouch, isCompact } = useViewportFlags();
   const [copied, setCopied] = useState(false);
-  const [tasksExpanded, setTasksExpanded] = useState(true);
+  const [tasksExpanded, setTasksExpanded] = useState(() => !isCompactViewport());
+  const prevCompactRef = useRef(isCompact);
   const [nowTs, setNowTs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (isCompact && !prevCompactRef.current) {
+      setTasksExpanded(false);
+    }
+    prevCompactRef.current = isCompact;
+  }, [isCompact]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTs(Date.now()), 250);
@@ -289,6 +299,11 @@ export function WardHud() {
       ? assignedTasks
       : (['swipe_family_card', 'desco_recharge', 'deliver_tcb_oil'] as const);
 
+  const actionBtnSize =
+    isCompact || isTouch ? 'h-[64px] w-[66px] min-h-[44px]' : 'h-[78px] w-[84px]';
+  const actionIconSize = isCompact || isTouch ? 'mb-0.5 h-5 w-5' : 'mb-1 h-6 w-6';
+  const showHotkeys = !isTouch;
+
   const reportButton = (
     <button
       type="button"
@@ -307,32 +322,60 @@ export function WardHud() {
       }
       className={
         canRingBell
-          ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
-          : 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-50'
+          ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+          : `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-50`
       }
     >
-      <Megaphone className="mb-1 h-6 w-6" />
-      <span className="text-[11px] font-extrabold leading-none">
+      <Megaphone className={actionIconSize} />
+      <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
         {bellWait > 0 && phase === 'street' ? `${bellWait}s` : 'REPORT'}
       </span>
-      <span className="mt-0.5 font-mono text-[9px]">
-        {canRingBell ? 'BELL!' : '[R]'}
-      </span>
+      {(canRingBell || showHotkeys) && (
+        <span className="mt-0.5 font-mono text-[9px]">
+          {canRingBell ? 'BELL!' : '[R]'}
+        </span>
+      )}
     </button>
   );
 
+  const safePad = isCompact ? '0.5rem' : '0.75rem';
+
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4 select-none">
+    <div
+      className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between select-none"
+      style={{
+        paddingTop: `max(${safePad}, env(safe-area-inset-top, 0px))`,
+        paddingRight: `max(${safePad}, env(safe-area-inset-right, 0px))`,
+        paddingBottom: `max(${safePad}, env(safe-area-inset-bottom, 0px))`,
+        paddingLeft: `max(${safePad}, env(safe-area-inset-left, 0px))`,
+      }}
+    >
       {/* Top 3-Column Non-Overlapping Header Row */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         {/* TOP-LEFT: Bars + Live Collapsible Task Checklist */}
-        <div className="pointer-events-auto flex w-60 shrink-0 flex-col gap-2">
-          <div className="rounded-2xl border-[3px] border-outline bg-amber-50/95 p-2.5 shadow-[0_4px_0_0_#090d16]">
-            <div className="mb-1 flex items-center justify-between text-[11px] font-extrabold tracking-wide uppercase text-outline">
+        <div
+          className={`pointer-events-auto flex shrink-0 flex-col gap-1.5 ${
+            isCompact ? 'w-40 sm:w-44' : 'w-60'
+          }`}
+        >
+          <div
+            className={`rounded-2xl border-[3px] border-outline bg-amber-50/95 shadow-[0_4px_0_0_#090d16] ${
+              isCompact ? 'p-1.5' : 'p-2.5'
+            }`}
+          >
+            <div
+              className={`mb-0.5 flex items-center justify-between font-extrabold tracking-wide uppercase text-outline ${
+                isCompact ? 'text-[9px]' : 'mb-1 text-[11px]'
+              }`}
+            >
               <span>Total Tasks</span>
               <span className="font-mono">{taskPercent}%</span>
             </div>
-            <div className="relative h-4 w-full overflow-hidden rounded-lg border-2 border-outline bg-slate-800">
+            <div
+              className={`relative w-full overflow-hidden rounded-lg border-2 border-outline bg-slate-800 ${
+                isCompact ? 'h-3' : 'h-4'
+              }`}
+            >
               <div
                 className="h-full bg-civic transition-all duration-300"
                 style={{ width: `${taskPercent}%` }}
@@ -345,11 +388,19 @@ export function WardHud() {
               </div>
             </div>
 
-            <div className="mt-2 mb-1 flex items-center justify-between text-[11px] font-extrabold tracking-wide uppercase text-outline">
+            <div
+              className={`mb-0.5 flex items-center justify-between font-extrabold tracking-wide uppercase text-outline ${
+                isCompact ? 'mt-1 text-[9px]' : 'mt-2 mb-1 text-[11px]'
+              }`}
+            >
               <span>Return Panic</span>
               <span className="font-mono text-panic">{panicPercent}%</span>
             </div>
-            <div className="relative h-4 w-full overflow-hidden rounded-lg border-2 border-outline bg-slate-800">
+            <div
+              className={`relative w-full overflow-hidden rounded-lg border-2 border-outline bg-slate-800 ${
+                isCompact ? 'h-3' : 'h-4'
+              }`}
+            >
               <div
                 className="h-full bg-panic transition-all duration-300"
                 style={{ width: `${panicPercent}%` }}
@@ -367,7 +418,11 @@ export function WardHud() {
             <button
               type="button"
               onClick={() => setTasksExpanded((v) => !v)}
-              className="flex min-h-[36px] w-full cursor-pointer items-center justify-between px-3 py-1.5 text-[11px] font-extrabold tracking-wide uppercase text-outline"
+              className={`flex w-full cursor-pointer items-center justify-between font-extrabold tracking-wide uppercase text-outline ${
+                isCompact
+                  ? 'min-h-[34px] px-2.5 py-1 text-[10px]'
+                  : 'min-h-[36px] px-3 py-1.5 text-[11px]'
+              }`}
             >
               <span>
                 Ward Tasks
@@ -380,7 +435,7 @@ export function WardHud() {
               )}
             </button>
             {tasksExpanded && (
-              <ul className="space-y-1.5 border-t-2 border-outline/20 px-3 pt-1.5 pb-2.5 text-xs font-bold text-outline">
+              <ul className="max-h-[42dvh] space-y-1.5 overflow-y-auto border-t-2 border-outline/20 px-2.5 pt-1.5 pb-2 text-xs font-bold text-outline sm:px-3 sm:pb-2.5">
                 {checklistTasks.map((taskId) => {
                   const def = TASK_DEFINITIONS[taskId];
                   const isDone = completedTasks.includes(taskId);
@@ -414,54 +469,78 @@ export function WardHud() {
         </div>
 
         {/* TOP-CENTER: OSD Ghost badge + Live Zone + Telemetry + Sabotage Crisis Banner */}
-        <div className="pointer-events-none flex min-w-0 flex-1 flex-col items-center gap-2">
+        <div className="pointer-events-none flex min-w-0 flex-1 flex-col items-center gap-1.5">
           {isDetained && phase === 'street' && (
-            <div className="inline-flex items-center gap-1.5 rounded-full border-[3px] border-outline bg-cyan-300 px-3.5 py-1 font-mono text-xs font-extrabold tracking-wider text-outline uppercase shadow-[0_3px_0_0_#090d16]">
-              <Ghost className="h-4 w-4" />
-              <span>OSD Ghost Mode</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full border-[3px] border-outline bg-cyan-300 px-3 py-0.5 font-mono text-[10px] font-extrabold tracking-wider text-outline uppercase shadow-[0_3px_0_0_#090d16] sm:px-3.5 sm:py-1 sm:text-xs">
+              <Ghost className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span>OSD Ghost</span>
             </div>
           )}
 
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-4 py-2 text-outline shadow-[0_4px_0_0_#090d16]">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-sm font-bold leading-none">
+          <div
+            className={`pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-50/95 text-outline shadow-[0_4px_0_0_#090d16] ${
+              isCompact ? 'gap-1.5 px-2.5 py-1' : 'gap-2 px-4 py-2'
+            }`}
+          >
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`truncate font-display font-bold leading-none ${
+                  isCompact ? 'max-w-[110px] text-xs' : 'text-sm'
+                }`}
+              >
                 {zoneMeta.label}
               </span>
-              <span className="font-bangla rounded-md border-2 border-outline bg-yellow-200 px-1.5 py-0.5 text-xs font-bold leading-none">
-                {zoneMeta.banglaLabel}
-              </span>
+              {!isCompact && (
+                <span className="font-bangla rounded-md border-2 border-outline bg-yellow-200 px-1.5 py-0.5 text-xs font-bold leading-none">
+                  {zoneMeta.banglaLabel}
+                </span>
+              )}
             </div>
             <span className="hidden h-4 w-[2px] bg-outline/25 sm:inline-block" />
-            <span className="font-mono text-xs font-bold text-amber-800">
-              INFLATION: {inflation.toFixed(2)}x
+            <span
+              className={`font-mono font-bold text-amber-800 ${
+                isCompact ? 'text-[10px]' : 'text-xs'
+              }`}
+            >
+              {isCompact ? `${inflation.toFixed(2)}x` : `INFLATION: ${inflation.toFixed(2)}x`}
             </span>
             <span className="hidden h-4 w-[2px] bg-outline/25 sm:inline-block" />
             <span
-              className={`inline-flex items-center gap-1 font-mono text-xs font-bold ${
-                descoPower === 0 ? 'text-panic' : 'text-emerald-700'
-              }`}
+              className={`inline-flex items-center gap-0.5 font-mono font-bold ${
+                isCompact ? 'text-[10px]' : 'text-xs'
+              } ${descoPower === 0 ? 'text-panic' : 'text-emerald-700'}`}
             >
-              <Zap className="h-3.5 w-3.5" />
-              DESCO: {Math.round(descoPower)}%
+              <Zap className={isCompact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+              {isCompact ? `${Math.round(descoPower)}%` : `DESCO: ${Math.round(descoPower)}%`}
             </span>
           </div>
 
           {activeSabotage !== '' && (
             <div
               role="alert"
-              className="animate-pulse rounded-2xl border-[3px] border-outline bg-panic px-4 py-1.5 text-center font-display text-xs font-bold tracking-wide text-white uppercase shadow-[0_4px_0_0_#090d16] sm:text-sm"
+              className={`animate-pulse rounded-2xl border-[3px] border-outline bg-panic text-center font-display font-bold tracking-wide text-white uppercase shadow-[0_4px_0_0_#090d16] ${
+                isCompact ? 'px-2.5 py-1 text-[10px]' : 'px-4 py-1.5 text-xs sm:text-sm'
+              }`}
             >
               {activeSabotage === 'desco_blackout'
-                ? '⚡ DESCO BLACKOUT — Recharge Meter at Karwan Bazar!'
-                : `🔥 BUS ARSON — Defuse at Bus Stand in ${arsonLeft}s!`}
+                ? '⚡ DESCO BLACKOUT — Karwan Bazar Meter!'
+                : `🔥 BUS ARSON — Defuse in ${arsonLeft}s!`}
             </div>
           )}
         </div>
 
         {/* TOP-RIGHT: Wallet + Room Code + MAP + LEAVE */}
-        <div className="pointer-events-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-          <div className="flex min-h-[44px] items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-chada px-3 py-1.5 font-mono text-sm font-bold text-outline shadow-[0_4px_0_0_#090d16]">
-            <span className="font-bangla text-base leading-none">৳</span>
+        <div
+          className={`pointer-events-auto flex shrink-0 flex-wrap items-center justify-end ${
+            isCompact ? 'max-w-[230px] gap-1' : 'gap-2'
+          }`}
+        >
+          <div
+            className={`flex min-h-[44px] items-center gap-1 rounded-2xl border-[3px] border-outline bg-chada font-mono font-bold text-outline shadow-[0_4px_0_0_#090d16] ${
+              isCompact ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+            }`}
+          >
+            <span className="font-bangla text-sm leading-none sm:text-base">৳</span>
             <span>{Math.round(walletTk)}</span>
           </div>
 
@@ -469,10 +548,14 @@ export function WardHud() {
             type="button"
             onClick={() => void handleCopy()}
             title="Copy shareable invite link"
-            className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50 px-3 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_4px_0_0_#090d16] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]"
+            className={`flex min-h-[44px] cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-amber-50 font-mono font-bold text-outline shadow-[0_4px_0_0_#090d16] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+              isCompact ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-xs'
+            }`}
           >
             <span>
-              {roomCode} ({playerCount}/{ROOM_CONSTANTS.MAX_PLAYERS})
+              {isCompact
+                ? roomCode
+                : `${roomCode} (${playerCount}/${ROOM_CONSTANTS.MAX_PLAYERS})`}
             </span>
             {copied ? (
               <Check className="h-3.5 w-3.5 text-civic" />
@@ -485,36 +568,45 @@ export function WardHud() {
             type="button"
             onClick={toggleMap}
             aria-pressed={isMapOpen}
-            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-blue-500 px-3.5 py-1.5 font-display text-sm font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]"
+            className={`flex min-h-[44px] cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-blue-500 font-display font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+              isCompact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm'
+            }`}
           >
             <MapIcon className="h-4 w-4" />
-            <span>MAP [M]</span>
+            <span>{showHotkeys && !isCompact ? 'MAP [M]' : 'MAP'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void leaveRoom()}
-            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-panic px-3.5 py-1.5 font-display text-sm font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]"
+            aria-label="Leave room"
+            className={`flex min-h-[44px] cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-panic font-display font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+              isCompact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm'
+            }`}
           >
             <LogOut className="h-4 w-4" />
-            <span>LEAVE</span>
+            <span className={isCompact ? 'hidden sm:inline' : ''}>LEAVE</span>
           </button>
         </div>
       </div>
 
       {/* Bottom Row */}
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex items-end justify-between gap-2 sm:gap-4">
         {/* Bottom-Left: Secret Role Pill + Hint */}
-        <div className="flex flex-col items-start gap-2">
+        <div
+          className={`flex flex-col items-start gap-2 ${
+            isTouch ? 'ml-[128px]' : ''
+          }`}
+        >
           {phase === 'street' && roleMeta && (
-            <div className="pointer-events-auto flex min-h-[44px] items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-3 py-1.5 text-outline shadow-[0_4px_0_0_#090d16]">
+            <div className="pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-2.5 py-1 text-outline shadow-[0_4px_0_0_#090d16] sm:gap-2 sm:px-3 sm:py-1.5">
               {hideRoleBadge ? (
-                <span className="font-mono text-xs font-bold uppercase text-slate-600">
-                  Role Hidden
+                <span className="font-mono text-[10px] font-bold uppercase text-slate-600 sm:text-xs">
+                  Hidden
                 </span>
               ) : (
                 <span
-                  className="rounded-lg border-2 border-outline px-2.5 py-0.5 text-xs font-extrabold uppercase text-outline"
+                  className="rounded-lg border-2 border-outline px-2 py-0.5 text-[10px] font-extrabold uppercase text-outline sm:px-2.5 sm:text-xs"
                   style={{ backgroundColor: roleMeta.color }}
                 >
                   {roleMeta.title}
@@ -535,23 +627,25 @@ export function WardHud() {
             </div>
           )}
 
-          <div className="pointer-events-none flex items-center gap-2">
-            <div className="rounded-xl border-[3px] border-outline bg-amber-50/90 px-3 py-1.5 text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16]">
-              WASD / Arrows &bull; M Map &bull; Space Use &bull; R Bell
+          {showHotkeys && (
+            <div className="pointer-events-none flex items-center gap-2">
+              <div className="rounded-xl border-[3px] border-outline bg-amber-50/90 px-3 py-1.5 text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16]">
+                WASD / Arrows &bull; M Map &bull; Space Use &bull; R Bell
+              </div>
+              <div className="hidden items-center gap-1 rounded-xl border-[3px] border-outline bg-civic/90 px-2.5 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] md:inline-flex">
+                <Users className="h-3.5 w-3.5" />
+                <span>{playerCount}</span>
+              </div>
             </div>
-            <div className="hidden items-center gap-1 rounded-xl border-[3px] border-outline bg-civic/90 px-2.5 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] md:inline-flex">
-              <Users className="h-3.5 w-3.5" />
-              <span>{playerCount}</span>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Bottom-Center: Toast + Lobby Start Bar */}
-        <div className="flex flex-1 flex-col items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
           {toastMessage && (
             <div
               role="status"
-              className={`pointer-events-none rounded-2xl border-[3px] border-outline px-4 py-2 text-center font-display text-sm font-bold shadow-[0_4px_0_0_#090d16] ${TOAST_CLASSES[toastTone]}`}
+              className={`pointer-events-none rounded-2xl border-[3px] border-outline px-3 py-1.5 text-center font-display text-xs font-bold shadow-[0_4px_0_0_#090d16] sm:px-4 sm:py-2 sm:text-sm ${TOAST_CLASSES[toastTone]}`}
             >
               {toastMessage}
             </div>
@@ -560,9 +654,13 @@ export function WardHud() {
         </div>
 
         {/* Bottom-Right Role-Aware Arcade Action Cluster */}
-        <div className="pointer-events-auto grid grid-cols-2 gap-2.5">
+        <div
+          className={`pointer-events-auto grid shrink-0 grid-cols-2 ${
+            isCompact || isTouch ? 'gap-2' : 'gap-2.5'
+          }`}
+        >
           {phase === 'street' && myRole === 'citizen' ? (
-            <div className="col-span-2 flex justify-end gap-2.5">
+            <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
               {reportButton}
               <button
                 type="button"
@@ -570,19 +668,21 @@ export function WardHud() {
                 disabled={!nearbyInteractable}
                 className={
                   nearbyInteractable
-                    ? `flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
                         isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
                       }`
-                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                 }
               >
-                <Hand className="mb-0.5 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <Hand className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   {useButtonLabel}
                 </span>
-                <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
-                  {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
-                </span>
+                {(nearbyInteractable || showHotkeys) && (
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
+                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                  </span>
+                )}
               </button>
             </div>
           ) : phase === 'street' && myRole === 'sleeper' ? (
@@ -594,15 +694,17 @@ export function WardHud() {
                 disabled={isDetained || activeSabotage !== '' || sabWait > 0}
                 className={
                   !isDetained && activeSabotage === '' && sabWait === 0
-                    ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
-                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]'
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
                 }
               >
-                <Flame className="mb-1 h-6 w-6" />
-                <span className="text-[10px] font-extrabold leading-none">
+                <Flame className={actionIconSize} />
+                <span className="text-[9px] font-extrabold leading-none sm:text-[10px]">
                   {sabWait > 0 ? `${sabWait}s` : 'SABOTAGE'}
                 </span>
-                <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
+                {showHotkeys && (
+                  <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
+                )}
               </button>
               <button
                 type="button"
@@ -614,15 +716,17 @@ export function WardHud() {
                 disabled={!canVentHere}
                 className={
                   canVentHere
-                    ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
-                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-70 shadow-[0_4px_0_0_#090d16]'
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-70 shadow-[0_4px_0_0_#090d16]`
                 }
               >
-                <Wind className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <Wind className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   {ventWait > 0 ? `${ventWait}s` : 'VENT'}
                 </span>
-                <span className="mt-0.5 font-mono text-[10px]">[V]</span>
+                {showHotkeys && (
+                  <span className="mt-0.5 font-mono text-[10px]">[V]</span>
+                )}
               </button>
               <button
                 type="button"
@@ -630,23 +734,25 @@ export function WardHud() {
                 disabled={isDetained || !nearbyInteractable}
                 className={
                   !isDetained && nearbyInteractable
-                    ? `flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
                         isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
                       }`
-                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                 }
               >
-                <Hand className="mb-0.5 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <Hand className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   {useButtonLabel}
                 </span>
-                <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
-                  {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
-                </span>
+                {(nearbyInteractable || showHotkeys) && (
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
+                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                  </span>
+                )}
               </button>
             </>
           ) : phase === 'street' && myRole === 'muscle' ? (
-            <div className="col-span-2 flex justify-end gap-2.5">
+            <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
               {reportButton}
               <button
                 type="button"
@@ -654,15 +760,17 @@ export function WardHud() {
                 disabled={isDetained || chadaWait > 0}
                 className={
                   !isDetained && chadaWait === 0
-                    ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-chada p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
-                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-200/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]'
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-chada p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-200/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
                 }
               >
-                <Coins className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <Coins className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   {chadaWait > 0 ? `${chadaWait}s` : 'CHADA'}
                 </span>
-                <span className="mt-0.5 font-mono text-[10px]">[E]</span>
+                {showHotkeys && (
+                  <span className="mt-0.5 font-mono text-[10px]">[E]</span>
+                )}
               </button>
               <button
                 type="button"
@@ -670,19 +778,21 @@ export function WardHud() {
                 disabled={isDetained || !nearbyInteractable}
                 className={
                   !isDetained && nearbyInteractable
-                    ? `flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
                         isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
                       }`
-                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                 }
               >
-                <Hand className="mb-0.5 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <Hand className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   {useButtonLabel}
                 </span>
-                <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
-                  {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
-                </span>
+                {(nearbyInteractable || showHotkeys) && (
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
+                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                  </span>
+                )}
               </button>
             </div>
           ) : (
@@ -692,25 +802,29 @@ export function WardHud() {
                 type="button"
                 disabled
                 title="Role ability unlocked on match start"
-                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
+                className={`flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`}
               >
-                <ShieldAlert className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <ShieldAlert className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   ABILITY
                 </span>
-                <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
+                {showHotkeys && (
+                  <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
+                )}
               </button>
               <button
                 type="button"
                 disabled
                 title="Chada unlocked for Muscle on match start"
-                className="flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]"
+                className={`flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`}
               >
-                <Coins className="mb-1 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <Coins className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   CHADA
                 </span>
-                <span className="mt-0.5 font-mono text-[10px]">[E]</span>
+                {showHotkeys && (
+                  <span className="mt-0.5 font-mono text-[10px]">[E]</span>
+                )}
               </button>
               <button
                 type="button"
@@ -718,17 +832,19 @@ export function WardHud() {
                 disabled={!nearbyInteractable}
                 className={
                   nearbyInteractable
-                    ? 'flex h-[78px] w-[84px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]'
-                    : 'flex h-[78px] w-[84px] cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]'
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                 }
               >
-                <Hand className="mb-0.5 h-6 w-6" />
-                <span className="text-[11px] font-extrabold leading-none">
+                <Hand className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   USE
                 </span>
-                <span className="mt-0.5 max-w-full truncate px-1 text-[9px] font-bold leading-tight">
-                  {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
-                </span>
+                {(nearbyInteractable || showHotkeys) && (
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
+                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                  </span>
+                )}
               </button>
             </>
           )}

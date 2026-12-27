@@ -1,6 +1,7 @@
-import { Callbacks, Client, type Room } from '@colyseus/sdk';
+import { Callbacks, Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   CLIENT_MESSAGES,
+  RECONNECT_CONFIG,
   SERVER_MESSAGES,
   normalizeRoomCode,
   type ActionToastPayload,
@@ -47,10 +48,18 @@ export interface RosterPlayer {
   isDetained: boolean;
   hasVoted: boolean;
   walletTk: number;
+  isDisconnected: boolean;
+}
+
+interface SavedReconnectSession {
+  token: string;
+  roomCode: string;
+  name: string;
 }
 
 interface GameStoreState {
   status: ConnectionStatus;
+  isReconnecting: boolean;
   roomCode: string;
   playerName: string;
   mySessionId: string | null;
@@ -90,6 +99,7 @@ interface GameStoreState {
   boithokChat: BoithokChatMessage[];
   ejectionResult: EjectionResultPayload | null;
   myVoteTarget: string | null;
+  myHasVoted: boolean;
   isSoundMuted: boolean;
 
   // Authoritative telemetry & local player HUD state
@@ -107,6 +117,8 @@ interface GameStoreState {
   toastTone: ActionToastTone;
 
   connectToRoom: (name: string, rawRoomCode: string) => Promise<void>;
+  tryAutoReconnect: () => Promise<void>;
+  cancelReconnect: () => Promise<void>;
   leaveRoom: () => Promise<void>;
   clearError: () => void;
   startMatch: () => void;
@@ -130,6 +142,51 @@ interface GameStoreState {
 
 let activeCleanups: Array<() => void> = [];
 let toastTimer: number | null = null;
+let reconnectEpoch = 0;
+
+function saveReconnectSession(token: string, roomCode: string, name: string): void {
+  if (!token) return;
+  try {
+    const payload: SavedReconnectSession = { token, roomCode, name };
+    window.sessionStorage.setItem(
+      RECONNECT_CONFIG.STORAGE_KEY,
+      JSON.stringify(payload),
+    );
+  } catch {
+    // sessionStorage may be blocked in restricted contexts.
+  }
+}
+
+function loadReconnectSession(): SavedReconnectSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(RECONNECT_CONFIG.STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedReconnectSession>;
+    if (
+      typeof parsed?.token === 'string' &&
+      parsed.token.length > 0 &&
+      typeof parsed.roomCode === 'string' &&
+      typeof parsed.name === 'string'
+    ) {
+      return {
+        token: parsed.token,
+        roomCode: parsed.roomCode,
+        name: parsed.name,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function clearReconnectSession(): void {
+  try {
+    window.sessionStorage.removeItem(RECONNECT_CONFIG.STORAGE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function isTransientNetworkError(err: unknown): boolean {
   const raw = err instanceof Error ? err.message : String(err);
@@ -210,6 +267,7 @@ function snapshotRoster(room: Room<unknown, WardRoomState>): RosterPlayer[] {
       isDetained: p.isDetained,
       hasVoted: p.hasVoted,
       walletTk: p.walletTk,
+      isDisconnected: Boolean(p.isDisconnected),
     });
   });
   return list;
@@ -248,6 +306,7 @@ const DEFAULT_BOITHOK_STATE = {
   boithokChat: [] as BoithokChatMessage[],
   ejectionResult: null as EjectionResultPayload | null,
   myVoteTarget: null as string | null,
+  myHasVoted: false,
 };
 
 const DEFAULT_HUD_STATE = {
@@ -263,355 +322,540 @@ const DEFAULT_HUD_STATE = {
   toastTone: 'info' as ActionToastTone,
 };
 
-export const useGameStore = create<GameStoreState>((set, get) => ({
-  status: 'idle',
-  roomCode: '',
-  playerName: '',
-  mySessionId: null,
-  playerCount: 0,
-  roster: [],
-  errorMessage: null,
-  room: null,
-  isSoundMuted: false,
-  ...DEFAULT_MATCH_STATE,
-  ...DEFAULT_MECHANICS_STATE,
-  ...DEFAULT_BOITHOK_STATE,
-  ...DEFAULT_HUD_STATE,
-
-  connectToRoom: async (name: string, rawRoomCode: string) => {
-    const { status } = get();
-    if (status === 'connecting' || status === 'connected') {
-      return;
-    }
-
-    const roomCode = normalizeRoomCode(rawRoomCode);
-    if (roomCode.length === 0) {
-      set({
-        status: 'error',
-        errorMessage: 'Please enter a valid 1–6 character room code.',
-      });
-      return;
-    }
-
-    const trimmedName = name.trim();
-    set({
-      status: 'connecting',
-      roomCode,
-      playerName: trimmedName,
-      errorMessage: null,
-    });
-
-    try {
-      const room = await joinRoomWithWakeupRetry(roomCode, trimmedName);
-
-      runCleanups();
+export const useGameStore = create<GameStoreState>((set, get) => {
+  const attachRoom = (
+    room: Room<unknown, WardRoomState>,
+    fallbackRoomCode: string,
+    playerName: string,
+    preserveMatchState: boolean,
+  ) => {
+    runCleanups();
+    if (!preserveMatchState) {
       clearToastTimer();
+    }
 
-      const callbacks = Callbacks.get(room);
-      const cleanups: Array<() => void> = [];
+    const resolvedRoomCode = room.state?.roomCode || fallbackRoomCode;
+    saveReconnectSession(room.reconnectionToken, resolvedRoomCode, playerName);
 
-      const syncRoster = () => {
-        const roster = snapshotRoster(room);
-        set({ roster, playerCount: roster.length });
-      };
+    room.reconnection.minUptime = 0;
+    room.reconnection.maxDelay = 3000;
+    room.reconnection.maxRetries = 12;
 
-      cleanups.push(
-        callbacks.listen('phase', (nextPhase: GamePhase) => {
-          if (nextPhase === 'lobby') {
-            set({
-              phase: nextPhase,
-              myRole: null,
-              teammates: [],
-              sleeperCount: 0,
-              muscleCount: 0,
-              matchResult: null,
-              hideRoleBadge: false,
-              isMapOpen: false,
-              ...DEFAULT_MECHANICS_STATE,
-              ...DEFAULT_BOITHOK_STATE,
-            });
-          } else if (
-            nextPhase === 'role_reveal' ||
-            nextPhase === 'boithok' ||
-            nextPhase === 'ejection' ||
-            nextPhase === 'ended'
-          ) {
-            set({ phase: nextPhase, isMapOpen: false, activeModal: null });
-          } else {
-            set({
-              phase: nextPhase,
-              myVoteTarget: null,
-              ejectionResult: null,
-            });
-          }
-        }),
-        callbacks.listen('phaseEndsAt', (endsAt: number) =>
-          set({ phaseEndsAt: endsAt }),
-        ),
-        callbacks.listen('civicStability', (v: number) =>
-          set({ civicStability: v }),
-        ),
-        callbacks.listen('returnPanic', (v: number) => set({ returnPanic: v })),
-        callbacks.listen('inflation', (v: number) => set({ inflation: v })),
-        callbacks.listen('descoPower', (v: number) => set({ descoPower: v })),
-        callbacks.listen('activeSabotage', (sab: ActiveSabotage) =>
-          set({ activeSabotage: sab }),
-        ),
-        callbacks.listen('sabotageEndsAt', (ts: number) =>
-          set({ sabotageEndsAt: ts }),
-        ),
-        callbacks.listen('meetingCallerId', (id: string) =>
-          set({ meetingCallerId: id }),
-        ),
-        callbacks.listen('votingOpenAt', (ts: number) =>
-          set({ votingOpenAt: ts }),
-        ),
-        callbacks.listen('boithokReadyAt', (ts: number) =>
-          set({ boithokReadyAt: ts }),
-        ),
-      );
+    const callbacks = Callbacks.get(room);
+    const cleanups: Array<() => void> = [];
 
-      cleanups.push(
-        callbacks.onAdd(
-          'players',
-          (player: PlayerState, sessionId: string) => {
-            syncRoster();
-            cleanups.push(
-              callbacks.listen(player, 'isHost', (isHost: boolean) => {
-                syncRoster();
-                if (sessionId === room.sessionId) set({ isHost });
-              }),
-              callbacks.listen(player, 'isDetained', (isDetained: boolean) => {
-                syncRoster();
-                if (sessionId === room.sessionId) set({ isDetained });
-              }),
-              callbacks.listen(player, 'hasVoted', () => {
-                syncRoster();
-              }),
-              callbacks.listen(player, 'walletTk', (tk: number) => {
-                syncRoster();
-                if (sessionId === room.sessionId) set({ walletTk: tk });
-              }),
-              callbacks.listen(player, 'color', (color: string) => {
-                syncRoster();
-                if (sessionId === room.sessionId) set({ myColor: color });
-              }),
-            );
+    const syncRoster = () => {
+      const roster = snapshotRoster(room);
+      set({ roster, playerCount: roster.length });
+    };
 
-            if (sessionId === room.sessionId) {
-              cleanups.push(
-                callbacks.listen(player, 'currentZone', (zone: ZoneId) => {
-                  set({ currentZone: zone });
-                }),
-                callbacks.listen(
-                  player,
-                  'emergencyCallsLeft',
-                  (left: number) => {
-                    set({ emergencyCallsLeft: left });
-                  },
-                ),
-              );
-            }
-          },
-          true,
-        ),
-        callbacks.onRemove('players', () => {
-          syncRoster();
-        }),
-      );
-
-      const offRole = room.onMessage(
-        SERVER_MESSAGES.ROLE_ASSIGNED,
-        (payload: RoleAssignedPayload) => {
+    cleanups.push(
+      callbacks.listen('phase', (nextPhase: GamePhase) => {
+        if (nextPhase === 'lobby') {
           set({
-            myRole: payload.role,
-            teammates: payload.teammates,
-            sleeperCount: payload.sleeperCount,
-            muscleCount: payload.muscleCount,
+            phase: nextPhase,
+            myRole: null,
+            teammates: [],
+            sleeperCount: 0,
+            muscleCount: 0,
             matchResult: null,
             hideRoleBadge: false,
-          });
-        },
-      );
-
-      const offEnded = room.onMessage(
-        SERVER_MESSAGES.MATCH_ENDED,
-        (payload: MatchEndedPayload) => {
-          set({
-            matchResult: payload,
             isMapOpen: false,
-            activeModal: null,
-          });
-        },
-      );
-
-      const offError = room.onMessage(
-        SERVER_MESSAGES.MATCH_ERROR,
-        (payload: MatchErrorPayload) => {
-          get().showToast(payload.message, 'danger');
-        },
-      );
-
-      const offTaskSync = room.onMessage(
-        SERVER_MESSAGES.TASK_SYNC,
-        (payload: TaskSyncPayload) => {
-          set({
-            assignedTasks: payload.assignedTasks,
-            completedTasks: payload.completedTasks,
-          });
-        },
-      );
-
-      const offCooldownSync = room.onMessage(
-        SERVER_MESSAGES.COOLDOWN_SYNC,
-        (payload: CooldownSyncPayload) => {
-          set({
-            sabotageReadyAt: payload.sabotageReadyAt,
-            ventReadyAt: payload.ventReadyAt,
-            chadaReadyAt: payload.chadaReadyAt,
-          });
-        },
-      );
-
-      const offToast = room.onMessage(
-        SERVER_MESSAGES.ACTION_TOAST,
-        (payload: ActionToastPayload) => {
-          get().showToast(payload.message, payload.tone);
-        },
-      );
-
-      const offBoithokStarted = room.onMessage(
-        SERVER_MESSAGES.BOITHOK_STARTED,
-        (payload: BoithokStartedPayload) => {
-          playMeetingBell();
-          set({
-            meetingCallerId: payload.callerId,
-            votingOpenAt: payload.votingOpenAt,
-            phaseEndsAt: payload.endsAt,
-            boithokChat: [],
-            myVoteTarget: null,
-            ejectionResult: null,
-            activeModal: null,
-            isMapOpen: false,
-          });
-        },
-      );
-
-      const offBoithokChat = room.onMessage(
-        SERVER_MESSAGES.BOITHOK_CHAT,
-        (payload: BoithokChatMessage) => {
-          set((state) => ({
-            boithokChat: [...state.boithokChat.slice(-60), payload],
-          }));
-        },
-      );
-
-      const offEjection = room.onMessage(
-        SERVER_MESSAGES.EJECTION_RESULT,
-        (payload: EjectionResultPayload) => {
-          playEjectionSiren();
-          set({ ejectionResult: payload });
-        },
-      );
-
-      cleanups.push(
-        offRole,
-        offEnded,
-        offError,
-        offTaskSync,
-        offCooldownSync,
-        offToast,
-        offBoithokStarted,
-        offBoithokChat,
-        offEjection,
-      );
-
-      const onLeaveHandler = () => {
-        if (get().room === room) {
-          runCleanups();
-          clearToastTimer();
-          set({
-            status: 'idle',
-            room: null,
-            mySessionId: null,
-            playerCount: 0,
-            roster: [],
-            ...DEFAULT_MATCH_STATE,
             ...DEFAULT_MECHANICS_STATE,
             ...DEFAULT_BOITHOK_STATE,
-            ...DEFAULT_HUD_STATE,
           });
-        }
-      };
-
-      const onErrorHandler = (_code: number, message?: string) => {
-        if (get().room === room) {
+        } else if (
+          nextPhase === 'role_reveal' ||
+          nextPhase === 'boithok' ||
+          nextPhase === 'ejection' ||
+          nextPhase === 'ended'
+        ) {
+          set({ phase: nextPhase, isMapOpen: false, activeModal: null });
+        } else {
           set({
-            errorMessage: message || 'Connection error in Ward 10 room.',
+            phase: nextPhase,
+            myVoteTarget: null,
+            myHasVoted: false,
+            ejectionResult: null,
           });
         }
-      };
+      }),
+      callbacks.listen('phaseEndsAt', (endsAt: number) =>
+        set({ phaseEndsAt: endsAt }),
+      ),
+      callbacks.listen('civicStability', (v: number) =>
+        set({ civicStability: v }),
+      ),
+      callbacks.listen('returnPanic', (v: number) => set({ returnPanic: v })),
+      callbacks.listen('inflation', (v: number) => set({ inflation: v })),
+      callbacks.listen('descoPower', (v: number) => set({ descoPower: v })),
+      callbacks.listen('activeSabotage', (sab: ActiveSabotage) =>
+        set({ activeSabotage: sab }),
+      ),
+      callbacks.listen('sabotageEndsAt', (ts: number) =>
+        set({ sabotageEndsAt: ts }),
+      ),
+      callbacks.listen('meetingCallerId', (id: string) =>
+        set({ meetingCallerId: id }),
+      ),
+      callbacks.listen('votingOpenAt', (ts: number) =>
+        set({ votingOpenAt: ts }),
+      ),
+      callbacks.listen('boithokReadyAt', (ts: number) =>
+        set({ boithokReadyAt: ts }),
+      ),
+    );
 
-      room.onLeave(onLeaveHandler);
-      room.onError(onErrorHandler);
+    cleanups.push(
+      callbacks.onAdd(
+        'players',
+        (player: PlayerState, sessionId: string) => {
+          syncRoster();
+          cleanups.push(
+            callbacks.listen(player, 'isHost', (isHost: boolean) => {
+              syncRoster();
+              if (sessionId === room.sessionId) set({ isHost });
+            }),
+            callbacks.listen(player, 'isDetained', (isDetained: boolean) => {
+              syncRoster();
+              if (sessionId === room.sessionId) set({ isDetained });
+            }),
+            callbacks.listen(player, 'hasVoted', (hasVoted: boolean) => {
+              syncRoster();
+              if (sessionId === room.sessionId) set({ myHasVoted: hasVoted });
+            }),
+            callbacks.listen(player, 'isDisconnected', () => {
+              syncRoster();
+            }),
+            callbacks.listen(player, 'walletTk', (tk: number) => {
+              syncRoster();
+              if (sessionId === room.sessionId) set({ walletTk: tk });
+            }),
+            callbacks.listen(player, 'color', (color: string) => {
+              syncRoster();
+              if (sessionId === room.sessionId) set({ myColor: color });
+            }),
+          );
 
-      activeCleanups = cleanups;
+          if (sessionId === room.sessionId) {
+            cleanups.push(
+              callbacks.listen(player, 'currentZone', (zone: ZoneId) => {
+                set({ currentZone: zone });
+              }),
+              callbacks.listen(player, 'emergencyCallsLeft', (left: number) => {
+                set({ emergencyCallsLeft: left });
+              }),
+            );
+          }
+        },
+        true,
+      ),
+      callbacks.onRemove('players', () => {
+        syncRoster();
+      }),
+    );
+
+    const offRole = room.onMessage(
+      SERVER_MESSAGES.ROLE_ASSIGNED,
+      (payload: RoleAssignedPayload) => {
+        set({
+          myRole: payload.role,
+          teammates: payload.teammates,
+          sleeperCount: payload.sleeperCount,
+          muscleCount: payload.muscleCount,
+          matchResult: null,
+          hideRoleBadge: false,
+        });
+      },
+    );
+
+    const offEnded = room.onMessage(
+      SERVER_MESSAGES.MATCH_ENDED,
+      (payload: MatchEndedPayload) => {
+        set({
+          matchResult: payload,
+          isMapOpen: false,
+          activeModal: null,
+        });
+      },
+    );
+
+    const offError = room.onMessage(
+      SERVER_MESSAGES.MATCH_ERROR,
+      (payload: MatchErrorPayload) => {
+        get().showToast(payload.message, 'danger');
+      },
+    );
+
+    const offTaskSync = room.onMessage(
+      SERVER_MESSAGES.TASK_SYNC,
+      (payload: TaskSyncPayload) => {
+        set({
+          assignedTasks: payload.assignedTasks,
+          completedTasks: payload.completedTasks,
+        });
+      },
+    );
+
+    const offCooldownSync = room.onMessage(
+      SERVER_MESSAGES.COOLDOWN_SYNC,
+      (payload: CooldownSyncPayload) => {
+        set({
+          sabotageReadyAt: payload.sabotageReadyAt,
+          ventReadyAt: payload.ventReadyAt,
+          chadaReadyAt: payload.chadaReadyAt,
+        });
+      },
+    );
+
+    const offToast = room.onMessage(
+      SERVER_MESSAGES.ACTION_TOAST,
+      (payload: ActionToastPayload) => {
+        get().showToast(payload.message, payload.tone);
+      },
+    );
+
+    const offBoithokStarted = room.onMessage(
+      SERVER_MESSAGES.BOITHOK_STARTED,
+      (payload: BoithokStartedPayload) => {
+        playMeetingBell();
+        set({
+          meetingCallerId: payload.callerId,
+          votingOpenAt: payload.votingOpenAt,
+          phaseEndsAt: payload.endsAt,
+          boithokChat: [],
+          myVoteTarget: null,
+          ejectionResult: null,
+          activeModal: null,
+          isMapOpen: false,
+        });
+      },
+    );
+
+    const offBoithokChat = room.onMessage(
+      SERVER_MESSAGES.BOITHOK_CHAT,
+      (payload: BoithokChatMessage) => {
+        set((state) => ({
+          boithokChat: [...state.boithokChat.slice(-60), payload],
+        }));
+      },
+    );
+
+    const offEjection = room.onMessage(
+      SERVER_MESSAGES.EJECTION_RESULT,
+      (payload: EjectionResultPayload) => {
+        playEjectionSiren();
+        set({ ejectionResult: payload });
+      },
+    );
+
+    cleanups.push(
+      offRole,
+      offEnded,
+      offError,
+      offTaskSync,
+      offCooldownSync,
+      offToast,
+      offBoithokStarted,
+      offBoithokChat,
+      offEjection,
+    );
+
+    room.onDrop(() => {
+      if (get().room === room) {
+        set({ isReconnecting: true });
+      }
+    });
+
+    room.onReconnect(() => {
+      if (get().room === room) {
+        set({ isReconnecting: false });
+        // Colyseus 0.18 rotates room.reconnectionToken in the finally block
+        // immediately after onReconnect callbacks return.
+        queueMicrotask(() => {
+          if (get().room === room && room.reconnectionToken) {
+            saveReconnectSession(
+              room.reconnectionToken,
+              get().roomCode,
+              get().playerName,
+            );
+          }
+        });
+        get().showToast('Reconnected to Ward 10!', 'success');
+      }
+    });
+
+    const onLeaveHandler = (code: number) => {
+      if (get().room !== room) {
+        return;
+      }
+      runCleanups();
+      if (code === CloseCode.CONSENTED || !loadReconnectSession()) {
+        clearToastTimer();
+        set({
+          status: 'idle',
+          isReconnecting: false,
+          room: null,
+          mySessionId: null,
+          playerCount: 0,
+          roster: [],
+          ...DEFAULT_MATCH_STATE,
+          ...DEFAULT_MECHANICS_STATE,
+          ...DEFAULT_BOITHOK_STATE,
+          ...DEFAULT_HUD_STATE,
+        });
+        return;
+      }
+
+      if (code === CloseCode.FAILED_TO_RECONNECT) {
+        clearReconnectSession();
+        set({
+          status: 'idle',
+          isReconnecting: false,
+          room: null,
+          mySessionId: null,
+          playerCount: 0,
+          roster: [],
+          ...DEFAULT_MATCH_STATE,
+          ...DEFAULT_MECHANICS_STATE,
+          ...DEFAULT_BOITHOK_STATE,
+          ...DEFAULT_HUD_STATE,
+        });
+        get().showToast(
+          'Connection lost — session expired. Please rejoin Ward 10.',
+          'warning',
+        );
+        return;
+      }
 
       set({
-        status: 'connected',
-        room,
-        roomCode: room.state?.roomCode || roomCode,
-        mySessionId: room.sessionId,
-        playerCount: room.state?.players?.size ?? 1,
-        roster: snapshotRoster(room),
+        status: 'idle',
+        isReconnecting: false,
+        room: null,
+        mySessionId: null,
+        playerCount: 0,
+        roster: [],
+      });
+      void get().tryAutoReconnect();
+    };
+
+    const onErrorHandler = (_code: number, message?: string) => {
+      if (get().room === room) {
+        set({
+          errorMessage: message || 'Connection error in Ward 10 room.',
+        });
+      }
+    };
+
+    room.onLeave(onLeaveHandler);
+    room.onError(onErrorHandler);
+
+    activeCleanups = cleanups;
+
+    const myPlayer = room.state?.players?.get(room.sessionId);
+    const seedState = preserveMatchState
+      ? {
+          phase: room.state?.phase ?? 'lobby',
+          phaseEndsAt: room.state?.phaseEndsAt ?? 0,
+          civicStability: room.state?.civicStability ?? 0,
+          returnPanic: room.state?.returnPanic ?? 15,
+          inflation: room.state?.inflation ?? 1.25,
+          descoPower: room.state?.descoPower ?? 100,
+          activeSabotage: (room.state?.activeSabotage ?? '') as ActiveSabotage,
+          sabotageEndsAt: room.state?.sabotageEndsAt ?? 0,
+          meetingCallerId: room.state?.meetingCallerId ?? '',
+          votingOpenAt: room.state?.votingOpenAt ?? 0,
+          boithokReadyAt: room.state?.boithokReadyAt ?? 0,
+          isHost: myPlayer?.isHost ?? false,
+          myColor: myPlayer?.color ?? '#3b82f6',
+          isDetained: myPlayer?.isDetained ?? false,
+          emergencyCallsLeft: myPlayer?.emergencyCallsLeft ?? 1,
+          currentZone: (myPlayer?.currentZone ?? 'shahbagh') as ZoneId,
+          walletTk: myPlayer?.walletTk ?? 500,
+          myHasVoted: myPlayer?.hasVoted ?? false,
+        }
+      : {
+          ...DEFAULT_MATCH_STATE,
+          ...DEFAULT_MECHANICS_STATE,
+          ...DEFAULT_BOITHOK_STATE,
+          ...DEFAULT_HUD_STATE,
+        };
+
+    set({
+      status: 'connected',
+      isReconnecting: false,
+      room,
+      roomCode: resolvedRoomCode,
+      playerName,
+      mySessionId: room.sessionId,
+      playerCount: room.state?.players?.size ?? 1,
+      roster: snapshotRoster(room),
+      errorMessage: null,
+      ...seedState,
+    });
+  };
+
+  return {
+    status: 'idle',
+    isReconnecting: false,
+    roomCode: '',
+    playerName: '',
+    mySessionId: null,
+    playerCount: 0,
+    roster: [],
+    errorMessage: null,
+    room: null,
+    isSoundMuted: false,
+    ...DEFAULT_MATCH_STATE,
+    ...DEFAULT_MECHANICS_STATE,
+    ...DEFAULT_BOITHOK_STATE,
+    ...DEFAULT_HUD_STATE,
+
+    connectToRoom: async (name: string, rawRoomCode: string) => {
+      const { status } = get();
+      if (status === 'connecting' || status === 'connected') {
+        return;
+      }
+
+      const roomCode = normalizeRoomCode(rawRoomCode);
+      if (roomCode.length === 0) {
+        set({
+          status: 'error',
+          errorMessage: 'Please enter a valid 1–6 character room code.',
+        });
+        return;
+      }
+
+      const trimmedName = name.trim();
+      reconnectEpoch += 1;
+      clearReconnectSession();
+      set({
+        status: 'connecting',
+        isReconnecting: false,
+        roomCode,
+        playerName: trimmedName,
+        errorMessage: null,
+      });
+
+      try {
+        const room = await joinRoomWithWakeupRetry(roomCode, trimmedName);
+        attachRoom(room, roomCode, trimmedName, false);
+      } catch (err) {
+        runCleanups();
+        clearToastTimer();
+        set({
+          status: 'error',
+          isReconnecting: false,
+          room: null,
+          mySessionId: null,
+          playerCount: 0,
+          roster: [],
+          errorMessage: formatConnectionError(err),
+          ...DEFAULT_MATCH_STATE,
+          ...DEFAULT_MECHANICS_STATE,
+          ...DEFAULT_BOITHOK_STATE,
+          ...DEFAULT_HUD_STATE,
+        });
+      }
+    },
+
+    tryAutoReconnect: async () => {
+      const { status, isReconnecting } = get();
+      if (status === 'connected' || status === 'connecting' || isReconnecting) {
+        return;
+      }
+      const saved = loadReconnectSession();
+      if (!saved) {
+        return;
+      }
+
+      reconnectEpoch += 1;
+      const myEpoch = reconnectEpoch;
+      set({
+        isReconnecting: true,
+        roomCode: saved.roomCode,
+        playerName: saved.name,
+        errorMessage: null,
+      });
+
+      let lastErr: unknown;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          const client = new Client(getWsServerUrl());
+          const room = await client.reconnect<WardRoomState>(saved.token);
+          if (myEpoch !== reconnectEpoch) {
+            void room.leave(true).catch(() => {});
+            return;
+          }
+          attachRoom(room, saved.roomCode, saved.name, true);
+          get().showToast('Reconnected to Ward 10!', 'success');
+          return;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 2 && isTransientNetworkError(err) && myEpoch === reconnectEpoch) {
+            await sleep(1200);
+            continue;
+          }
+          break;
+        }
+      }
+
+      if (myEpoch !== reconnectEpoch) {
+        return;
+      }
+      clearReconnectSession();
+      runCleanups();
+      set({
+        status: 'idle',
+        isReconnecting: false,
+        room: null,
+        mySessionId: null,
+        playerCount: 0,
+        roster: [],
+        ...DEFAULT_MATCH_STATE,
+        ...DEFAULT_MECHANICS_STATE,
+        ...DEFAULT_BOITHOK_STATE,
+        ...DEFAULT_HUD_STATE,
+      });
+      if (lastErr) {
+        get().showToast(
+          'Previous Ward 10 session expired — enter room code to rejoin.',
+          'warning',
+        );
+      }
+    },
+
+    cancelReconnect: async () => {
+      reconnectEpoch += 1;
+      clearReconnectSession();
+      const room = get().room;
+      runCleanups();
+      clearToastTimer();
+      set({
+        status: 'idle',
+        isReconnecting: false,
+        room: null,
+        mySessionId: null,
+        playerCount: 0,
+        roster: [],
         errorMessage: null,
         ...DEFAULT_MATCH_STATE,
         ...DEFAULT_MECHANICS_STATE,
         ...DEFAULT_BOITHOK_STATE,
         ...DEFAULT_HUD_STATE,
       });
-    } catch (err) {
-      runCleanups();
-      clearToastTimer();
-      set({
-        status: 'error',
-        room: null,
-        mySessionId: null,
-        playerCount: 0,
-        roster: [],
-        errorMessage: formatConnectionError(err),
-        ...DEFAULT_MATCH_STATE,
-        ...DEFAULT_MECHANICS_STATE,
-        ...DEFAULT_BOITHOK_STATE,
-        ...DEFAULT_HUD_STATE,
-      });
-    }
-  },
-
-  leaveRoom: async () => {
-    const room = get().room;
-    runCleanups();
-    clearToastTimer();
-    set({
-      status: 'idle',
-      room: null,
-      mySessionId: null,
-      playerCount: 0,
-      roster: [],
-      errorMessage: null,
-      ...DEFAULT_MATCH_STATE,
-      ...DEFAULT_MECHANICS_STATE,
-      ...DEFAULT_BOITHOK_STATE,
-      ...DEFAULT_HUD_STATE,
-    });
-    if (room) {
-      try {
-        await room.leave(true);
-      } catch {
-        // Ignore leave errors if socket already closed.
+      if (room) {
+        try {
+          await room.leave(true);
+        } catch {
+          // Ignore leave errors if socket already closed.
+        }
       }
-    }
-  },
+    },
+
+    leaveRoom: async () => {
+      await get().cancelReconnect();
+    },
 
   clearError: () => {
     set((state) => ({
@@ -770,4 +1014,5 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       toastTimer = null;
     }, 3000);
   },
-}));
+};
+});

@@ -2,6 +2,7 @@ import { Callbacks } from '@colyseus/sdk';
 import {
   CLIENT_MESSAGES,
   INTERACTABLES,
+  JOYSTICK_CONFIG,
   MAP_BOUNDS,
   WALL_RECTS,
   ZONE_RECTS,
@@ -14,12 +15,14 @@ import type {
   WardRoomState,
 } from '../../../server/src/rooms/WardRoom.js';
 import { useGameStore } from '../store/useGameStore';
+import { getVirtualMoveInput, resetVirtualMoveInput } from './inputBridge';
 
 interface AvatarVisual {
   container: Phaser.GameObjects.Container;
   bodyGroup: Phaser.GameObjects.Container;
   ghostHalo: Phaser.GameObjects.Graphics;
   nameText: Phaser.GameObjects.Text;
+  reconnectText: Phaser.GameObjects.Text;
   player: PlayerState;
   offHost: () => void;
 }
@@ -433,6 +436,7 @@ export class CourtyardScene extends Phaser.Scene {
     }) as MovementKeys;
 
     const resetStop = () => {
+      resetVirtualMoveInput();
       this.sendMoveInput(0, 0);
       this.input.keyboard?.resetKeys();
     };
@@ -553,6 +557,20 @@ export class CourtyardScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     container.add(nameText);
+
+    const reconnectText = this.add
+      .text(0, -68, 'RECONNECTING...', {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fbbf24',
+        backgroundColor: '#090d16',
+        padding: { x: 4, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setVisible(Boolean(player.isDisconnected));
+    container.add(reconnectText);
+
     container.setDepth(player.y);
 
     const room = useGameStore.getState().room;
@@ -569,6 +587,7 @@ export class CourtyardScene extends Phaser.Scene {
       bodyGroup,
       ghostHalo,
       nameText,
+      reconnectText,
       player,
       offHost,
     });
@@ -597,7 +616,15 @@ export class CourtyardScene extends Phaser.Scene {
   }
 
   private sendMoveInput(dx: number, dy: number): void {
-    if (dx === this.lastSentDx && dy === this.lastSentDy) {
+    const isZero = dx === 0 && dy === 0;
+    if (isZero) {
+      if (this.lastSentDx === 0 && this.lastSentDy === 0) {
+        return;
+      }
+    } else if (
+      Math.abs(dx - this.lastSentDx) < JOYSTICK_CONFIG.SEND_EPSILON &&
+      Math.abs(dy - this.lastSentDy) < JOYSTICK_CONFIG.SEND_EPSILON
+    ) {
       return;
     }
     const room = useGameStore.getState().room;
@@ -799,19 +826,23 @@ export class CourtyardScene extends Phaser.Scene {
     const canMove =
       !isMapOpen && activeModal === null && (phase === 'lobby' || phase === 'street');
 
-    if (this.keys && canMove) {
+    if (canMove) {
       let ix = 0;
       let iy = 0;
-      if (this.keys.left.isDown || this.keys.a.isDown) ix -= 1;
-      if (this.keys.right.isDown || this.keys.d.isDown) ix += 1;
-      if (this.keys.up.isDown || this.keys.w.isDown) iy -= 1;
-      if (this.keys.down.isDown || this.keys.s.isDown) iy += 1;
-
-      this.moveVector.set(ix, iy);
-      if (this.moveVector.lengthSq() > 0) {
-        this.moveVector.normalize();
+      if (this.keys) {
+        if (this.keys.left.isDown || this.keys.a.isDown) ix -= 1;
+        if (this.keys.right.isDown || this.keys.d.isDown) ix += 1;
+        if (this.keys.up.isDown || this.keys.w.isDown) iy -= 1;
+        if (this.keys.down.isDown || this.keys.s.isDown) iy += 1;
       }
-      this.sendMoveInput(this.moveVector.x, this.moveVector.y);
+
+      if (ix !== 0 || iy !== 0) {
+        this.moveVector.set(ix, iy).normalize();
+        this.sendMoveInput(this.moveVector.x, this.moveVector.y);
+      } else {
+        const joy = getVirtualMoveInput();
+        this.sendMoveInput(joy.dx, joy.dy);
+      }
     } else {
       this.sendMoveInput(0, 0);
     }
@@ -841,14 +872,17 @@ export class CourtyardScene extends Phaser.Scene {
       avatar.container.setDepth(avatar.container.y);
       avatar.bodyGroup.setScale(avatar.player.facingLeft ? -1 : 1, 1);
 
+      const disconnected = Boolean(avatar.player.isDisconnected);
+      avatar.reconnectText.setVisible(disconnected);
+
       if (avatar.player.isDetained) {
         avatar.container.setVisible(localIsDetained);
-        avatar.container.setAlpha(0.45);
+        avatar.container.setAlpha(disconnected ? 0.35 : 0.45);
         avatar.ghostHalo.setVisible(true);
         avatar.ghostHalo.setY(haloBob);
       } else {
         avatar.container.setVisible(true);
-        avatar.container.setAlpha(1);
+        avatar.container.setAlpha(disconnected ? 0.6 : 1);
         avatar.ghostHalo.setVisible(false);
       }
     });
@@ -872,6 +906,7 @@ export class CourtyardScene extends Phaser.Scene {
     }
     this.isShuttingDown = true;
 
+    resetVirtualMoveInput();
     this.sendMoveInput(0, 0);
     useGameStore.getState().setNearbyInteractable(null);
 

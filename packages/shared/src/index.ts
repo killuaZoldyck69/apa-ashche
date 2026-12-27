@@ -61,6 +61,12 @@ export {
 } from './mechanics.js';
 
 export {
+  JOYSTICK_CONFIG,
+  RECONNECT_CONFIG,
+  computeJoystickVector,
+} from './mobile.js';
+
+export {
   BOITHOK_CONFIG,
   QUICK_CHAT_LINES,
   tallyBoithokVotes,

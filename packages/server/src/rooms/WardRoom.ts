@@ -1,5 +1,5 @@
 import { schema, t, type SchemaType } from '@colyseus/schema';
-import { Room, type Client } from 'colyseus';
+import { CloseCode, Room, type Client } from 'colyseus';
 import {
   ACTION_COOLDOWNS_MS,
   ALL_PHASE1_TASKS,
@@ -8,6 +8,7 @@ import {
   CHADA_REWARDS,
   CLIENT_MESSAGES,
   PLAYER_CONFIG,
+  RECONNECT_CONFIG,
   ROLE_REVEAL_DURATION_MS,
   ROOM_CONSTANTS,
   SERVER_MESSAGES,
@@ -74,6 +75,7 @@ export const PlayerState = schema(
     isDetained: t.boolean().default(false),
     hasVoted: t.boolean().default(false),
     emergencyCallsLeft: t.number().default(BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER),
+    isDisconnected: t.boolean().default(false),
   },
   'PlayerState',
 );
@@ -124,6 +126,9 @@ export class WardRoom extends Room<{
   private ejectionTimer: ReturnType<typeof this.clock.setTimeout> | null = null;
   private earlyLockInScheduled = false;
   private chatCounter = 0;
+  private isDisposing = false;
+  private lastEjectionResult: EjectionResultPayload | null = null;
+  private lastMatchEnded: MatchEndedPayload | null = null;
 
   override async onCreate(options?: Partial<JoinRoomOptions>) {
     const normalized =
@@ -137,7 +142,8 @@ export class WardRoom extends Room<{
     await this.setMetadata({ roomCode });
 
     this.onMessage(CLIENT_MESSAGES.MOVE_INPUT, (client, payload: unknown) => {
-      if (!this.state.players.has(client.sessionId)) {
+      const player = this.state.players.get(client.sessionId);
+      if (!player || player.isDisconnected) {
         return;
       }
       if (this.state.phase !== 'lobby' && this.state.phase !== 'street') {
@@ -211,6 +217,7 @@ export class WardRoom extends Room<{
     player.isDetained = false;
     player.hasVoted = false;
     player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
+    player.isDisconnected = false;
 
     this.state.players.set(client.sessionId, player);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
@@ -366,6 +373,8 @@ export class WardRoom extends Room<{
     this.playerCooldowns.clear();
     this.boithokVotes.clear();
     this.lastChatAt.clear();
+    this.lastEjectionResult = null;
+    this.lastMatchEnded = null;
 
     const sessionIds: string[] = [];
     this.state.players.forEach((player, sessionId) => {
@@ -379,6 +388,7 @@ export class WardRoom extends Room<{
       player.isDetained = false;
       player.hasVoted = false;
       player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
+      player.isDisconnected = false;
       this.playerTasks.set(sessionId, [...ALL_PHASE1_TASKS]);
       this.completedTasks.set(sessionId, new Set<TaskId>());
       this.playerCooldowns.set(sessionId, {
@@ -457,7 +467,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player) {
+    if (!player || player.isDisconnected) {
       return;
     }
     const role = this.playerRoles.get(client.sessionId);
@@ -517,7 +527,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDetained) {
+    if (!player || player.isDetained || player.isDisconnected) {
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'sleeper') {
@@ -570,7 +580,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDetained) {
+    if (!player || player.isDetained || player.isDisconnected) {
       return;
     }
 
@@ -606,7 +616,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDetained) {
+    if (!player || player.isDetained || player.isDisconnected) {
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'sleeper') {
@@ -663,7 +673,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDetained) {
+    if (!player || player.isDetained || player.isDisconnected) {
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'muscle') {
@@ -764,7 +774,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player) {
+    if (!player || player.isDisconnected) {
       return;
     }
     if (player.isDetained) {
@@ -844,7 +854,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDetained) {
+    if (!player || player.isDetained || player.isDisconnected) {
       return;
     }
 
@@ -890,7 +900,7 @@ export class WardRoom extends Room<{
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDetained || player.hasVoted) {
+    if (!player || player.isDetained || player.isDisconnected || player.hasVoted) {
       return;
     }
 
@@ -1003,6 +1013,7 @@ export class WardRoom extends Room<{
       panicAfter: this.state.returnPanic,
       tally: result.tally,
     };
+    this.lastEjectionResult = payload;
     this.broadcast(SERVER_MESSAGES.EJECTION_RESULT, payload);
 
     if (this.ejectionTimer) {
@@ -1019,6 +1030,7 @@ export class WardRoom extends Room<{
       }
 
       // Return to street phase
+      this.lastEjectionResult = null;
       this.boithokVotes.clear();
       this.state.meetingCallerId = '';
       this.state.votingOpenAt = 0;
@@ -1063,6 +1075,8 @@ export class WardRoom extends Room<{
     this.playerCooldowns.clear();
     this.boithokVotes.clear();
     this.lastChatAt.clear();
+    this.lastEjectionResult = null;
+    this.lastMatchEnded = null;
     this.resetMeters();
 
     this.state.players.forEach((player) => {
@@ -1075,6 +1089,7 @@ export class WardRoom extends Room<{
       player.isDetained = false;
       player.hasVoted = false;
       player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
+      player.isDisconnected = false;
     });
 
     this.state.phase = 'lobby';
@@ -1145,6 +1160,7 @@ export class WardRoom extends Room<{
       },
     };
 
+    this.lastMatchEnded = payload;
     this.broadcast(SERVER_MESSAGES.MATCH_ENDED, payload);
     console.log(
       `[WardRoom] Match ended in ${this.state.roomCode}: winner=${winnerFaction} reason=${winReason}`,
@@ -1176,6 +1192,9 @@ export class WardRoom extends Room<{
     }
 
     this.state.players.forEach((player, sessionId) => {
+      if (player.isDisconnected) {
+        return;
+      }
       const input = this.inputMap.get(sessionId);
       if (!input || (input.dx === 0 && input.dy === 0)) {
         return;
@@ -1195,28 +1214,103 @@ export class WardRoom extends Room<{
     });
   }
 
-  override onLeave(client: Client, code?: number) {
-    const leaving = this.state.players.get(client.sessionId);
-    const wasHost = leaving?.isHost === true;
-    const leavingRole = this.playerRoles.get(client.sessionId);
+  private resyncPrivateState(client: Client): void {
+    const phase = this.state.phase;
+    if (
+      phase === 'role_reveal' ||
+      phase === 'street' ||
+      phase === 'boithok' ||
+      phase === 'ejection'
+    ) {
+      const role = this.playerRoles.get(client.sessionId);
+      if (role) {
+        let sleeperCount = 0;
+        let muscleCount = 0;
+        const sleeperEntries: Array<{ sessionId: string; name: string }> = [];
 
-    const rosterEntry = this.matchRoster.get(client.sessionId);
-    if (rosterEntry && leaving) {
+        this.playerRoles.forEach((r, sid) => {
+          if (r === 'sleeper') {
+            sleeperCount += 1;
+            const pName =
+              this.state.players.get(sid)?.name ??
+              this.matchRoster.get(sid)?.name ??
+              'Ward Member';
+            sleeperEntries.push({ sessionId: sid, name: pName });
+          } else if (r === 'muscle') {
+            muscleCount += 1;
+          }
+        });
+
+        const payload: RoleAssignedPayload = {
+          role,
+          teammates:
+            role === 'sleeper'
+              ? sleeperEntries.filter((e) => e.sessionId !== client.sessionId)
+              : [],
+          sleeperCount,
+          muscleCount,
+        };
+        client.send(SERVER_MESSAGES.ROLE_ASSIGNED, payload);
+      }
+
+      this.sendTaskSync(client);
+      this.sendCooldownSync(client);
+    }
+
+    if (phase === 'boithok') {
+      const callerName =
+        this.state.players.get(this.state.meetingCallerId)?.name ??
+        this.matchRoster.get(this.state.meetingCallerId)?.name ??
+        'Ward Member';
+      const payload: BoithokStartedPayload = {
+        callerId: this.state.meetingCallerId,
+        callerName,
+        votingOpenAt: this.state.votingOpenAt,
+        endsAt: this.state.phaseEndsAt,
+      };
+      client.send(SERVER_MESSAGES.BOITHOK_STARTED, payload);
+    } else if (phase === 'ejection' && this.lastEjectionResult) {
+      client.send(SERVER_MESSAGES.EJECTION_RESULT, this.lastEjectionResult);
+    } else if (phase === 'ended' && this.lastMatchEnded) {
+      client.send(SERVER_MESSAGES.MATCH_ENDED, this.lastMatchEnded);
+    }
+  }
+
+  private removePlayerPermanently(sessionId: string, code?: number): void {
+    const leaving = this.state.players.get(sessionId);
+    if (!leaving) {
+      return;
+    }
+
+    const wasHost = leaving.isHost === true;
+    const leavingRole = this.playerRoles.get(sessionId);
+
+    const rosterEntry = this.matchRoster.get(sessionId);
+    if (rosterEntry) {
       rosterEntry.walletTk = leaving.walletTk;
       rosterEntry.isDetained = true;
     }
 
-    this.state.players.delete(client.sessionId);
-    this.inputMap.delete(client.sessionId);
-    this.playerRoles.delete(client.sessionId);
-    this.playerTasks.delete(client.sessionId);
-    this.completedTasks.delete(client.sessionId);
-    this.playerCooldowns.delete(client.sessionId);
-    this.boithokVotes.delete(client.sessionId);
-    this.lastChatAt.delete(client.sessionId);
+    this.state.players.delete(sessionId);
+    this.inputMap.delete(sessionId);
+    this.playerRoles.delete(sessionId);
+    this.playerTasks.delete(sessionId);
+    this.completedTasks.delete(sessionId);
+    this.playerCooldowns.delete(sessionId);
+    this.boithokVotes.delete(sessionId);
+    this.lastChatAt.delete(sessionId);
 
     if (wasHost && this.state.players.size > 0) {
-      const nextHost = this.state.players.values().next().value;
+      let nextHost: PlayerState | undefined;
+      for (const candidate of this.state.players.values()) {
+        if (!candidate.isDisconnected) {
+          nextHost = candidate;
+          break;
+        }
+      }
+      if (!nextHost) {
+        nextHost = this.state.players.values().next().value;
+      }
       if (nextHost) {
         nextHost.isHost = true;
       }
@@ -1238,11 +1332,46 @@ export class WardRoom extends Room<{
     }
 
     console.log(
-      `[WardRoom] Left ${this.state.roomCode}: ${client.sessionId} (code=${code ?? 'unknown'})`,
+      `[WardRoom] Left ${this.state.roomCode}: ${sessionId} (code=${code ?? 'unknown'})`,
     );
   }
 
+  override async onLeave(client: Client, code?: number) {
+    const consented = code === CloseCode.CONSENTED;
+    const leaving = this.state.players.get(client.sessionId);
+
+    if (!consented && !this.isDisposing && leaving) {
+      leaving.isDisconnected = true;
+      this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
+      console.log(
+        `[WardRoom] Disconnected ${this.state.roomCode}: ${client.sessionId} (code=${code ?? 'unknown'}), awaiting reconnect for ${RECONNECT_CONFIG.GRACE_SECONDS}s`,
+      );
+
+      try {
+        const reconnectedClient = await this.allowReconnection(
+          client,
+          RECONNECT_CONFIG.GRACE_SECONDS,
+        );
+        const player = this.state.players.get(reconnectedClient.sessionId);
+        if (player) {
+          player.isDisconnected = false;
+          this.inputMap.set(reconnectedClient.sessionId, { dx: 0, dy: 0 });
+          this.resyncPrivateState(reconnectedClient);
+          console.log(
+            `[WardRoom] Reconnected ${this.state.roomCode}: ${reconnectedClient.sessionId}`,
+          );
+        }
+      } catch {
+        this.removePlayerPermanently(client.sessionId, code);
+      }
+      return;
+    }
+
+    this.removePlayerPermanently(client.sessionId, code);
+  }
+
   override onDispose() {
+    this.isDisposing = true;
     this.clearAllTimers();
     this.inputMap.clear();
     this.playerRoles.clear();
@@ -1252,6 +1381,8 @@ export class WardRoom extends Room<{
     this.playerCooldowns.clear();
     this.boithokVotes.clear();
     this.lastChatAt.clear();
+    this.lastEjectionResult = null;
+    this.lastMatchEnded = null;
     console.log(`[WardRoom] Disposed ${this.roomId} (roomCode=${this.state.roomCode})`);
   }
 }

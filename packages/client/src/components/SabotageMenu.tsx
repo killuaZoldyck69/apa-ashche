@@ -19,7 +19,7 @@ export function SabotageMenu() {
         role="dialog"
         aria-modal="true"
         aria-label="Sleeper Sabotage Menu"
-        className="w-full max-w-md rounded-3xl border-[4px] border-outline bg-red-50 p-5 text-outline shadow-[0_8px_0_0_#090d16]"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-red-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
