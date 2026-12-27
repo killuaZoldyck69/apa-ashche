@@ -6,6 +6,8 @@ import {
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Megaphone,
   Send,
   Volume2,
@@ -32,6 +34,7 @@ export function GolTableBoithokModal() {
   const votingOpenAt = useGameStore((s) => s.votingOpenAt);
   const phaseEndsAt = useGameStore((s) => s.phaseEndsAt);
   const boithokChat = useGameStore((s) => s.boithokChat);
+  const stampedEvidence = useGameStore((s) => s.stampedEvidence);
   const myVoteTarget = useGameStore((s) => s.myVoteTarget);
   const myHasVoted = useGameStore((s) => s.myHasVoted);
   const isSoundMuted = useGameStore((s) => s.isSoundMuted);
@@ -42,6 +45,7 @@ export function GolTableBoithokModal() {
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
   const [chatText, setChatText] = useState('');
   const [mobileTab, setMobileTab] = useState<'vote' | 'chat'>('vote');
+  const [evidenceExpanded, setEvidenceExpanded] = useState(true);
   const [lastSeenChatCount, setLastSeenChatCount] = useState(0);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -212,6 +216,59 @@ export function GolTableBoithokModal() {
                 </span>
               </span>
             </div>
+
+            {/* DB Inspector Verified Evidence Log */}
+            {stampedEvidence.length > 0 && (
+              <div className="mb-2.5 overflow-hidden rounded-xl border-[3px] border-blue-600 bg-blue-50 text-outline shadow-[0_2px_0_0_#090d16]">
+                <button
+                  type="button"
+                  onClick={() => setEvidenceExpanded((v) => !v)}
+                  className="flex min-h-[36px] w-full cursor-pointer items-center justify-between px-3 py-1.5 text-[11px] font-extrabold tracking-wide uppercase text-blue-900"
+                >
+                  <span>
+                    📌 DB Inspector Verified Evidence ({stampedEvidence.length})
+                  </span>
+                  {evidenceExpanded ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </button>
+                {evidenceExpanded && (
+                  <div className="space-y-1.5 border-t-2 border-blue-200 px-3 pt-1.5 pb-2">
+                    {stampedEvidence.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-outline bg-white px-2.5 py-1.5 text-[11px]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="mr-1.5 rounded border border-outline bg-blue-500 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                            {item.code}
+                          </span>
+                          <span className="font-bold text-outline">
+                            {item.summary}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {item.suspectPool.map((s, idx) => (
+                            <span
+                              key={`${item.id}-${s.name}-${idx}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-outline bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-outline"
+                            >
+                              <span
+                                className="h-2.5 w-2.5 rounded-full border border-outline"
+                                style={{ backgroundColor: s.color }}
+                              />
+                              {s.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 2x5 Player Card Grid */}
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">

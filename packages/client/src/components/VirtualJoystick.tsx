@@ -9,6 +9,7 @@ export function VirtualJoystick() {
   const phase = useGameStore((s) => s.phase);
   const activeModal = useGameStore((s) => s.activeModal);
   const isMapOpen = useGameStore((s) => s.isMapOpen);
+  const isCctvOpen = useGameStore((s) => s.isCctvOpen);
 
   const knobRef = useRef<HTMLDivElement | null>(null);
   const padRef = useRef<HTMLDivElement | null>(null);
@@ -18,7 +19,8 @@ export function VirtualJoystick() {
     isTouch &&
     (phase === 'lobby' || phase === 'street') &&
     activeModal === null &&
-    !isMapOpen;
+    !isMapOpen &&
+    !isCctvOpen;
 
   const resetStick = useCallback(() => {
     activePointerIdRef.current = null;

@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MUSCLE_WEALTH_TARGET_TK,
+  assignMatchRoles,
   assignPhase1Roles,
   evaluateWinCondition,
+  isCoalitionRole,
   type RoleId,
 } from '@apa-ashche/shared';
 
 function countRoles(roles: Map<string, RoleId>) {
-  const counts = { citizen: 0, sleeper: 0, muscle: 0 };
+  const counts = { citizen: 0, db_inspector: 0, sleeper: 0, muscle: 0 };
   roles.forEach((role) => {
     counts[role] += 1;
   });
@@ -19,32 +21,51 @@ function makeIds(n: number): string[] {
   return Array.from({ length: n }, (_, i) => `p${i + 1}`);
 }
 
-test('assignPhase1Roles returns expected counts for 2, 3, 4, 6, and 10 players', () => {
+test('assignPhase1Roles/assignMatchRoles returns expected counts for 2, 3, 4, 6, 7, and 10 players', () => {
+  assert.equal(assignPhase1Roles, assignMatchRoles);
   assert.deepEqual(countRoles(assignPhase1Roles(makeIds(2), () => 0.42)), {
     sleeper: 1,
+    db_inspector: 1,
     muscle: 0,
-    citizen: 1,
+    citizen: 0,
   });
   assert.deepEqual(countRoles(assignPhase1Roles(makeIds(3), () => 0.42)), {
     sleeper: 1,
+    db_inspector: 1,
     muscle: 1,
-    citizen: 1,
+    citizen: 0,
   });
   assert.deepEqual(countRoles(assignPhase1Roles(makeIds(4), () => 0.42)), {
     sleeper: 1,
+    db_inspector: 1,
     muscle: 1,
-    citizen: 2,
+    citizen: 1,
   });
   assert.deepEqual(countRoles(assignPhase1Roles(makeIds(6), () => 0.42)), {
     sleeper: 1,
+    db_inspector: 1,
     muscle: 1,
-    citizen: 4,
+    citizen: 3,
+  });
+  assert.deepEqual(countRoles(assignPhase1Roles(makeIds(7), () => 0.42)), {
+    sleeper: 2,
+    db_inspector: 1,
+    muscle: 1,
+    citizen: 3,
   });
   assert.deepEqual(countRoles(assignPhase1Roles(makeIds(10), () => 0.42)), {
     sleeper: 2,
+    db_inspector: 1,
     muscle: 1,
-    citizen: 7,
+    citizen: 6,
   });
+});
+
+test('isCoalitionRole includes citizen and db_inspector only', () => {
+  assert.equal(isCoalitionRole('citizen'), true);
+  assert.equal(isCoalitionRole('db_inspector'), true);
+  assert.equal(isCoalitionRole('sleeper'), false);
+  assert.equal(isCoalitionRole('muscle'), false);
 });
 
 test('assignPhase1Roles shuffles deterministically with a seeded RNG', () => {

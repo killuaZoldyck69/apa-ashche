@@ -36,3 +36,28 @@
 .font-bangla {
   font-family: "Hind Siliguri", var(--font-display);
 }
+
+.cctv-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 #0f172a;
+}
+
+.cctv-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.cctv-scroll::-webkit-scrollbar-track {
+  background: #0f172a;
+  border-radius: 9999px;
+}
+
+.cctv-scroll::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 9999px;
+  border: 2px solid #0f172a;
+}
+
+.cctv-scroll::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}

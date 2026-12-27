@@ -5,6 +5,7 @@ import {
   ALL_PHASE1_TASKS,
   BEAN_COLORS,
   BOITHOK_CONFIG,
+  CCTV_CONFIG,
   CHADA_REWARDS,
   CLIENT_MESSAGES,
   PLAYER_CONFIG,
@@ -17,24 +18,34 @@ import {
   VENT_CYCLE,
   WALL_RECTS,
   assignPhase1Roles,
+  buildSuspectVoiceprintPool,
   calculateCivicStability,
   evaluateWinCondition,
   generateRoomCode,
   getInteractableById,
   getNextVentId,
   getZoneAtPosition,
+  getZoneMeta,
+  isCoalitionRole,
+  isFrequencyMatched,
   isWithinInteractRange,
   normalizeRoomCode,
   resolveCircleWallCollisions,
+  stepDescoPower,
   tallyBoithokVotes,
   type ActionToastPayload,
   type ActiveSabotage,
+  type AudioTapeStatus,
+  type AudioTapeSummary,
+  type AudioTapesSyncPayload,
   type BoithokChatMessage,
   type BoithokStartedPayload,
   type CastVotePayload,
+  type CctvStatePayload,
   type CompleteTaskPayload,
   type CooldownSyncPayload,
   type EjectionResultPayload,
+  type EvidenceLogSyncPayload,
   type FactionId,
   type GamePhase,
   type JoinRoomOptions,
@@ -46,10 +57,15 @@ import {
   type RoleId,
   type SabotageKind,
   type SendBoithokChatPayload,
+  type StampEvidencePayload,
+  type StampedEvidenceItem,
+  type SuspectVoiceprint,
+  type TapeEventKind,
   type TaskId,
   type TaskSyncPayload,
   type TriggerSabotagePayload,
   type UseVentPayload,
+  type VerifyAudioTapePayload,
   type WinReason,
   type ZoneId,
 } from '@apa-ashche/shared';
@@ -76,6 +92,7 @@ export const PlayerState = schema(
     hasVoted: t.boolean().default(false),
     emergencyCallsLeft: t.number().default(BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER),
     isDisconnected: t.boolean().default(false),
+    isWatchingCctv: t.boolean().default(false),
   },
   'PlayerState',
 );
@@ -93,6 +110,7 @@ export const WardRoomState = schema(
     returnPanic: t.number().default(15),
     inflation: t.number().default(1.25),
     descoPower: t.number().default(100),
+    cctvViewerCount: t.number().default(0),
     activeSabotage: t.string<ActiveSabotage>().default(''),
     sabotageEndsAt: t.number().default(0),
     meetingCallerId: t.string().default(''),
@@ -104,6 +122,39 @@ export const WardRoomState = schema(
 );
 
 export type WardRoomState = SchemaType<typeof WardRoomState>;
+
+interface InternalTapeRecord {
+  id: string;
+  code: string;
+  capturedAt: number;
+  zoneId: ZoneId;
+  eventKind: TapeEventKind;
+  eventHint: string;
+  isAuthentic: boolean;
+  culpritSessionId: string;
+  culpritName: string;
+  culpritColor: string;
+  targetFreqHz: number;
+  status: AudioTapeStatus;
+  stamped: boolean;
+  verifiedSummary?: string;
+  suspectPool?: SuspectVoiceprint[];
+}
+
+const RUMOR_ZONES: readonly ZoneId[] = [
+  'ward_office',
+  'secretariat',
+  'karwan_bazar',
+  'bus_stand',
+  'shahbagh',
+];
+
+const RUMOR_HINTS: readonly string[] = [
+  'Whispered vent signal intercepted',
+  'Suspicious toll demand recorded',
+  'Coded sabotage chatter detected',
+  'Unidentified radio burst logged',
+];
 
 export class WardRoom extends Room<{
   state: WardRoomState;
@@ -129,6 +180,11 @@ export class WardRoom extends Room<{
   private isDisposing = false;
   private lastEjectionResult: EjectionResultPayload | null = null;
   private lastMatchEnded: MatchEndedPayload | null = null;
+  private interceptedTapes: InternalTapeRecord[] = [];
+  private stampedEvidence: StampedEvidenceItem[] = [];
+  private tapeCounter = 0;
+  private descoPowerExact = 100;
+  private nextRumorAt = 0;
 
   override async onCreate(options?: Partial<JoinRoomOptions>) {
     const normalized =
@@ -143,7 +199,7 @@ export class WardRoom extends Room<{
 
     this.onMessage(CLIENT_MESSAGES.MOVE_INPUT, (client, payload: unknown) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || player.isDisconnected) {
+      if (!player || player.isDisconnected || player.isWatchingCctv) {
         return;
       }
       if (this.state.phase !== 'lobby' && this.state.phase !== 'street') {
@@ -192,6 +248,22 @@ export class WardRoom extends Room<{
       this.handleSendBoithokChat(client, payload);
     });
 
+    this.onMessage(CLIENT_MESSAGES.OPEN_CCTV, (client) => {
+      this.handleOpenCctv(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.CLOSE_CCTV, (client) => {
+      this.handleCloseCctv(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.VERIFY_AUDIO_TAPE, (client, payload: unknown) => {
+      this.handleVerifyAudioTape(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.STAMP_EVIDENCE, (client, payload: unknown) => {
+      this.handleStampEvidence(client, payload);
+    });
+
     this.setSimulationInterval(
       (deltaTime) => this.stepSimulation(deltaTime),
       1000 / PLAYER_CONFIG.TICK_RATE,
@@ -218,6 +290,7 @@ export class WardRoom extends Room<{
     player.hasVoted = false;
     player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
     player.isDisconnected = false;
+    player.isWatchingCctv = false;
 
     this.state.players.set(client.sessionId, player);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
@@ -265,7 +338,9 @@ export class WardRoom extends Room<{
     this.state.civicStability = 0;
     this.state.returnPanic = 15;
     this.state.inflation = 1.25;
+    this.descoPowerExact = 100;
     this.state.descoPower = 100;
+    this.state.cctvViewerCount = 0;
     this.state.activeSabotage = '';
     this.state.sabotageEndsAt = 0;
     this.state.meetingCallerId = '';
@@ -323,7 +398,8 @@ export class WardRoom extends Room<{
     let completedCitizenTasks = 0;
 
     this.state.players.forEach((_player, sid) => {
-      if (this.playerRoles.get(sid) !== 'citizen') {
+      const role = this.playerRoles.get(sid);
+      if (!role || !isCoalitionRole(role)) {
         return;
       }
       const assigned = this.playerTasks.get(sid) ?? [];
@@ -337,6 +413,338 @@ export class WardRoom extends Room<{
     this.state.civicStability = calculateCivicStability(
       completedCitizenTasks,
       totalCitizenTasks,
+    );
+  }
+
+  private recountCctvViewers(): void {
+    let viewers = 0;
+    this.state.players.forEach((p) => {
+      if (p.isWatchingCctv && !p.isDetained && !p.isDisconnected) {
+        viewers += 1;
+      }
+    });
+    this.state.cctvViewerCount = viewers;
+  }
+
+  private closeCctvForAll(reason?: string): void {
+    const affected: string[] = [];
+    this.state.players.forEach((p, sid) => {
+      if (p.isWatchingCctv) {
+        p.isWatchingCctv = false;
+        affected.push(sid);
+      }
+    });
+    this.state.cctvViewerCount = 0;
+    const payload: CctvStatePayload = reason ? { isOpen: false, reason } : { isOpen: false };
+    for (const sid of affected) {
+      const c = this.clients.find((cl) => cl.sessionId === sid);
+      c?.send(SERVER_MESSAGES.CCTV_STATE, payload);
+    }
+  }
+
+  private sanitizeTape(tape: InternalTapeRecord): AudioTapeSummary {
+    const summary: AudioTapeSummary = {
+      id: tape.id,
+      code: tape.code,
+      capturedAt: tape.capturedAt,
+      zoneId: tape.zoneId,
+      eventHint: tape.eventHint,
+      status: tape.status,
+      targetFreqHz: tape.targetFreqHz,
+      stamped: tape.stamped,
+    };
+    if (tape.status !== 'unverified') {
+      summary.verifiedSummary = tape.verifiedSummary;
+      if (tape.status === 'authentic' && tape.suspectPool) {
+        summary.suspectPool = tape.suspectPool.map((s) => ({ ...s }));
+      }
+    }
+    return summary;
+  }
+
+  private sendAudioTapesToInspectors(): void {
+    const payload: AudioTapesSyncPayload = {
+      tapes: this.interceptedTapes.map((t) => this.sanitizeTape(t)),
+    };
+    for (const c of this.clients) {
+      if (this.playerRoles.get(c.sessionId) === 'db_inspector') {
+        c.send(SERVER_MESSAGES.AUDIO_TAPES_SYNC, payload);
+      }
+    }
+  }
+
+  private sendAudioTapesToClient(client: Client): void {
+    if (this.playerRoles.get(client.sessionId) !== 'db_inspector') {
+      return;
+    }
+    const payload: AudioTapesSyncPayload = {
+      tapes: this.interceptedTapes.map((t) => this.sanitizeTape(t)),
+    };
+    client.send(SERVER_MESSAGES.AUDIO_TAPES_SYNC, payload);
+  }
+
+  private broadcastEvidenceLog(): void {
+    const payload: EvidenceLogSyncPayload = {
+      items: this.stampedEvidence.map((item) => ({
+        ...item,
+        suspectPool: item.suspectPool.map((s) => ({ ...s })),
+      })),
+    };
+    this.broadcast(SERVER_MESSAGES.EVIDENCE_LOG_SYNC, payload);
+  }
+
+  private sendEvidenceLogToClient(client: Client): void {
+    const payload: EvidenceLogSyncPayload = {
+      items: this.stampedEvidence.map((item) => ({
+        ...item,
+        suspectPool: item.suspectPool.map((s) => ({ ...s })),
+      })),
+    };
+    client.send(SERVER_MESSAGES.EVIDENCE_LOG_SYNC, payload);
+  }
+
+  private appendTape(record: Omit<InternalTapeRecord, 'id' | 'code' | 'status' | 'stamped'>): void {
+    if (this.interceptedTapes.length >= CCTV_CONFIG.MAX_INTERCEPTED_TAPES) {
+      const oldestUnverified = this.interceptedTapes.findIndex(
+        (t) => t.status === 'unverified',
+      );
+      if (oldestUnverified !== -1) {
+        this.interceptedTapes.splice(oldestUnverified, 1);
+      } else {
+        const oldestUnstamped = this.interceptedTapes.findIndex((t) => !t.stamped);
+        this.interceptedTapes.splice(oldestUnstamped !== -1 ? oldestUnstamped : 0, 1);
+      }
+    }
+
+    this.tapeCounter += 1;
+    const codeNum = String(this.tapeCounter).padStart(2, '0');
+    this.interceptedTapes.push({
+      ...record,
+      id: `tape-${this.tapeCounter}`,
+      code: `TAPE #${codeNum}`,
+      status: 'unverified',
+      stamped: false,
+    });
+    this.sendAudioTapesToInspectors();
+  }
+
+  private recordAuthenticTape(
+    culprit: PlayerState,
+    eventKind: TapeEventKind,
+    zoneId: ZoneId,
+    eventHint: string,
+  ): void {
+    const targetFreqHz = Math.round(220 + Math.random() * 560);
+    this.appendTape({
+      capturedAt: Date.now(),
+      zoneId,
+      eventKind,
+      eventHint,
+      isAuthentic: true,
+      culpritSessionId: culprit.sessionId,
+      culpritName: culprit.name,
+      culpritColor: culprit.color,
+      targetFreqHz,
+    });
+  }
+
+  private recordDeepfakeRumorTape(): void {
+    const zoneId = RUMOR_ZONES[Math.floor(Math.random() * RUMOR_ZONES.length)];
+    const eventHint = RUMOR_HINTS[Math.floor(Math.random() * RUMOR_HINTS.length)];
+    const targetFreqHz = Math.round(220 + Math.random() * 560);
+    this.appendTape({
+      capturedAt: Date.now(),
+      zoneId,
+      eventKind: 'deepfake_rumor',
+      eventHint,
+      isAuthentic: false,
+      culpritSessionId: '',
+      culpritName: '',
+      culpritColor: '#94a3b8',
+      targetFreqHz,
+    });
+  }
+
+  private handleOpenCctv(client: Client): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained || player.isDisconnected) {
+      return;
+    }
+    const station = getInteractableById('thana_cctv');
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.sendToast(client, 'Move closer to the Local Thana CCTV desk.', 'warning');
+      return;
+    }
+    if (this.state.activeSabotage === 'desco_blackout') {
+      this.sendToast(client, 'DESCO Blackout active — Thana CCTV offline!', 'danger');
+      return;
+    }
+    if (this.descoPowerExact < CCTV_CONFIG.MIN_POWER_TO_OPEN) {
+      this.sendToast(
+        client,
+        `DESCO Power too low (<${CCTV_CONFIG.MIN_POWER_TO_OPEN}%) to open CCTV.`,
+        'warning',
+      );
+      return;
+    }
+
+    player.isWatchingCctv = true;
+    this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
+    this.recountCctvViewers();
+    const openPayload: CctvStatePayload = { isOpen: true };
+    client.send(SERVER_MESSAGES.CCTV_STATE, openPayload);
+    this.sendAudioTapesToClient(client);
+  }
+
+  private handleCloseCctv(client: Client): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) {
+      return;
+    }
+    if (player.isWatchingCctv) {
+      player.isWatchingCctv = false;
+      this.recountCctvViewers();
+    }
+    const closePayload: CctvStatePayload = { isOpen: false };
+    client.send(SERVER_MESSAGES.CCTV_STATE, closePayload);
+  }
+
+  private handleVerifyAudioTape(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (
+      !player ||
+      player.isDetained ||
+      player.isDisconnected ||
+      !player.isWatchingCctv
+    ) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'db_inspector') {
+      this.sendToast(client, 'DB Inspector clearance required.', 'warning');
+      return;
+    }
+
+    const candidate = payload as Partial<VerifyAudioTapePayload> | null;
+    if (
+      typeof candidate?.tapeId !== 'string' ||
+      typeof candidate?.matchedFreqHz !== 'number' ||
+      !Number.isFinite(candidate.matchedFreqHz)
+    ) {
+      return;
+    }
+
+    const tape = this.interceptedTapes.find((t) => t.id === candidate.tapeId);
+    if (!tape || tape.status !== 'unverified') {
+      return;
+    }
+
+    if (!isFrequencyMatched(tape.targetFreqHz, candidate.matchedFreqHz)) {
+      this.sendToast(
+        client,
+        'Waveform misaligned! Match the cyan frequency before analyzing.',
+        'warning',
+      );
+      return;
+    }
+
+    if (tape.isAuthentic) {
+      const alivePlayers: Array<{ sessionId: string; name: string; color: string }> = [];
+      this.state.players.forEach((p, sid) => {
+        if (!p.isDetained) {
+          alivePlayers.push({ sessionId: sid, name: p.name, color: p.color });
+        }
+      });
+      tape.suspectPool = buildSuspectVoiceprintPool(
+        {
+          sessionId: tape.culpritSessionId,
+          name: tape.culpritName,
+          color: tape.culpritColor,
+        },
+        alivePlayers,
+      );
+      tape.status = 'authentic';
+      const zoneLabel = getZoneMeta(tape.zoneId).label.split(' & ')[0];
+      const eventLabel =
+        tape.eventKind === 'desco_blackout'
+          ? 'DESCO Blackout trigger'
+          : tape.eventKind === 'bus_arson'
+            ? 'Bus Stand Arson trigger'
+            : tape.eventKind === 'vent_activity'
+              ? 'Storm Vent activity'
+              : 'Chada extortion';
+      tape.verifiedSummary = `CONFIRMED LEAK: ${eventLabel} in ${zoneLabel}`;
+      this.sendToast(client, `${tape.code} verified AUTHENTIC!`, 'success');
+    } else {
+      tape.status = 'deepfake';
+      tape.verifiedSummary = 'AI DEEPFAKE RUMOR — Discard! Do not cite in Boithok.';
+      this.sendToast(client, `${tape.code} flagged as AI DEEPFAKE.`, 'warning');
+    }
+
+    this.sendAudioTapesToInspectors();
+  }
+
+  private handleStampEvidence(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (
+      !player ||
+      player.isDetained ||
+      player.isDisconnected ||
+      !player.isWatchingCctv
+    ) {
+      return;
+    }
+    if (this.playerRoles.get(client.sessionId) !== 'db_inspector') {
+      this.sendToast(client, 'DB Inspector clearance required.', 'warning');
+      return;
+    }
+
+    const tapeId = (payload as Partial<StampEvidencePayload> | null)?.tapeId;
+    if (typeof tapeId !== 'string') {
+      return;
+    }
+    const tape = this.interceptedTapes.find((t) => t.id === tapeId);
+    if (!tape || tape.status !== 'authentic' || tape.stamped) {
+      return;
+    }
+    if (this.stampedEvidence.length >= CCTV_CONFIG.MAX_STAMPED_EVIDENCE) {
+      this.sendToast(
+        client,
+        `Evidence log full (max ${CCTV_CONFIG.MAX_STAMPED_EVIDENCE}).`,
+        'warning',
+      );
+      return;
+    }
+
+    tape.stamped = true;
+    const item: StampedEvidenceItem = {
+      id: tape.id,
+      code: tape.code,
+      stampedBy: player.name,
+      zoneId: tape.zoneId,
+      summary: tape.verifiedSummary ?? tape.eventHint,
+      suspectPool: (tape.suspectPool ?? []).map((s) => ({ ...s })),
+      capturedAt: tape.capturedAt,
+    };
+    this.stampedEvidence.push(item);
+
+    this.broadcastEvidenceLog();
+    this.sendAudioTapesToInspectors();
+    this.sendToast(
+      client,
+      'Evidence stamped to Gol-Table Boithok Log!',
+      'success',
     );
   }
 
@@ -375,6 +783,10 @@ export class WardRoom extends Room<{
     this.lastChatAt.clear();
     this.lastEjectionResult = null;
     this.lastMatchEnded = null;
+    this.interceptedTapes = [];
+    this.stampedEvidence = [];
+    this.tapeCounter = 0;
+    this.nextRumorAt = 0;
 
     const sessionIds: string[] = [];
     this.state.players.forEach((player, sessionId) => {
@@ -389,6 +801,7 @@ export class WardRoom extends Room<{
       player.hasVoted = false;
       player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
       player.isDisconnected = false;
+      player.isWatchingCctv = false;
       this.playerTasks.set(sessionId, [...ALL_PHASE1_TASKS]);
       this.completedTasks.set(sessionId, new Set<TaskId>());
       this.playerCooldowns.set(sessionId, {
@@ -446,6 +859,10 @@ export class WardRoom extends Room<{
       c.send(SERVER_MESSAGES.ROLE_ASSIGNED, payload);
       this.sendTaskSync(c);
       this.sendCooldownSync(c);
+      this.sendEvidenceLogToClient(c);
+      if (role === 'db_inspector') {
+        this.sendAudioTapesToClient(c);
+      }
     }
 
     this.phaseTimer = this.clock.setTimeout(() => {
@@ -453,6 +870,7 @@ export class WardRoom extends Room<{
       if (this.state.phase === 'role_reveal') {
         this.state.phase = 'street';
         this.state.phaseEndsAt = 0;
+        this.nextRumorAt = Date.now() + CCTV_CONFIG.RUMOR_INTERVAL_MS;
         this.clearAllInputs();
       }
     }, ROLE_REVEAL_DURATION_MS);
@@ -471,8 +889,8 @@ export class WardRoom extends Room<{
       return;
     }
     const role = this.playerRoles.get(client.sessionId);
-    // OSD Ghosts can finish tasks ONLY if they are Citizens.
-    if (player.isDetained && role !== 'citizen') {
+    // OSD Ghosts can finish tasks ONLY if they are Coalition (Citizen or DB Inspector).
+    if (player.isDetained && (!role || !isCoalitionRole(role))) {
       return;
     }
 
@@ -500,12 +918,16 @@ export class WardRoom extends Room<{
     done.add(taskId);
     this.sendTaskSync(client);
 
-    if (role === 'citizen') {
+    if (role && isCoalitionRole(role)) {
       player.walletTk += def.rewardTk;
       this.state.inflation = Math.max(
         1.0,
         Number((this.state.inflation + def.inflationDelta).toFixed(2)),
       );
+      if (taskId === 'desco_recharge') {
+        this.descoPowerExact = 100;
+        this.state.descoPower = 100;
+      }
       this.recalculateCivicStability();
       this.sendToast(
         client,
@@ -558,8 +980,16 @@ export class WardRoom extends Room<{
     if (kind === 'desco_blackout') {
       this.state.activeSabotage = 'desco_blackout';
       this.state.sabotageEndsAt = 0;
+      this.descoPowerExact = 0;
       this.state.descoPower = 0;
       this.state.returnPanic = Math.min(100, this.state.returnPanic + 8);
+      this.closeCctvForAll('DESCO Blackout active');
+      this.recordAuthenticTape(
+        player,
+        'desco_blackout',
+        player.currentZone,
+        'Power grid breaker tripped — voice intercepted',
+      );
       this.broadcastToast(
         '⚡ DESCO Blackout! Recharge the meter at Karwan Bazar!',
         'danger',
@@ -568,6 +998,12 @@ export class WardRoom extends Room<{
     } else {
       this.state.activeSabotage = 'bus_arson';
       this.state.sabotageEndsAt = now + ACTION_COOLDOWNS_MS.BUS_ARSON_DURATION;
+      this.recordAuthenticTape(
+        player,
+        'bus_arson',
+        'bus_stand',
+        'Cocktail ignition order intercepted',
+      );
       this.broadcastToast(
         '🔥 Bus Stand Cocktail Arson! Defuse at Bus Stand in 35s!',
         'danger',
@@ -604,6 +1040,7 @@ export class WardRoom extends Room<{
     this.state.activeSabotage = '';
     this.state.sabotageEndsAt = 0;
     if (kind === 'desco_blackout') {
+      this.descoPowerExact = 100;
       this.state.descoPower = 100;
       this.broadcastToast('⚡ DESCO Power Restored!', 'success');
     } else {
@@ -660,10 +1097,17 @@ export class WardRoom extends Room<{
       return;
     }
 
+    const fromZone = getZoneAtPosition(player.x, player.y);
     player.x = nextVent.x;
     player.y = nextVent.y;
     player.currentZone = getZoneAtPosition(player.x, player.y);
     cooldowns.ventReadyAt = now + ACTION_COOLDOWNS_MS.VENT;
+    this.recordAuthenticTape(
+      player,
+      'vent_activity',
+      fromZone,
+      'Storm Vent grate clatter intercepted',
+    );
     this.sendCooldownSync(client);
     this.sendToast(client, `Vented to ${nextVent.label}`, 'info');
   }
@@ -697,6 +1141,12 @@ export class WardRoom extends Room<{
       this.state.inflation = Number((this.state.inflation + 0.08).toFixed(2));
       this.state.returnPanic = Math.min(100, this.state.returnPanic + 5);
       cooldowns.chadaReadyAt = now + ACTION_COOLDOWNS_MS.CHADA;
+      this.recordAuthenticTape(
+        player,
+        'chada_extortion',
+        player.currentZone,
+        'Chada toll demand intercepted at Bus Stand',
+      );
       this.sendCooldownSync(client);
       this.sendToast(
         client,
@@ -742,6 +1192,12 @@ export class WardRoom extends Room<{
       target.walletTk = Math.max(0, target.walletTk - stolen);
       player.walletTk += stolen;
       cooldowns.chadaReadyAt = now + ACTION_COOLDOWNS_MS.CHADA;
+      this.recordAuthenticTape(
+        player,
+        'chada_extortion',
+        player.currentZone,
+        'Street extortion voiceprint intercepted',
+      );
       this.sendCooldownSync(client);
       this.sendToast(
         client,
@@ -813,6 +1269,7 @@ export class WardRoom extends Room<{
     }
 
     player.emergencyCallsLeft -= 1;
+    this.closeCctvForAll('Gol-Table Boithok called');
     this.boithokVotes.clear();
     this.earlyLockInScheduled = false;
     this.clearAllInputs();
@@ -835,6 +1292,7 @@ export class WardRoom extends Room<{
       endsAt,
     };
     this.broadcast(SERVER_MESSAGES.BOITHOK_STARTED, payload);
+    this.broadcastEvidenceLog();
 
     if (this.boithokTimer) {
       this.boithokTimer.clear();
@@ -981,7 +1439,7 @@ export class WardRoom extends Room<{
         const role = this.playerRoles.get(result.targetSessionId);
         wasSleeper = role === 'sleeper';
 
-        if (role === 'citizen') {
+        if (role && isCoalitionRole(role)) {
           this.state.returnPanic = Math.min(
             100,
             this.state.returnPanic + BOITHOK_CONFIG.QUALITY_ARREST_PANIC_PENALTY,
@@ -1036,6 +1494,7 @@ export class WardRoom extends Room<{
       this.state.votingOpenAt = 0;
       this.state.boithokReadyAt = Date.now() + BOITHOK_CONFIG.CALL_COOLDOWN_MS;
       this.state.phaseEndsAt = 0;
+      this.nextRumorAt = Date.now() + CCTV_CONFIG.RUMOR_INTERVAL_MS;
       this.clearAllInputs();
 
       this.state.players.forEach((p) => {
@@ -1090,7 +1549,13 @@ export class WardRoom extends Room<{
       player.hasVoted = false;
       player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
       player.isDisconnected = false;
+      player.isWatchingCctv = false;
     });
+
+    this.interceptedTapes = [];
+    this.stampedEvidence = [];
+    this.tapeCounter = 0;
+    this.nextRumorAt = 0;
 
     this.state.phase = 'lobby';
     await this.unlock();
@@ -1131,6 +1596,7 @@ export class WardRoom extends Room<{
   private endMatch(winnerFaction: FactionId, winReason: WinReason): void {
     this.clearAllTimers();
     this.clearAllInputs();
+    this.closeCctvForAll('Match ended');
 
     this.state.players.forEach((player, sessionId) => {
       const existing = this.matchRoster.get(sessionId);
@@ -1172,6 +1638,45 @@ export class WardRoom extends Room<{
       return;
     }
 
+    if (this.state.phase === 'street') {
+      const dtSec = Math.min(0.25, Math.max(0, deltaTime / 1000));
+      const blackoutActive = this.state.activeSabotage === 'desco_blackout';
+      this.descoPowerExact = stepDescoPower(
+        this.descoPowerExact,
+        this.state.cctvViewerCount,
+        blackoutActive,
+        dtSec,
+      );
+      this.state.descoPower = Math.round(this.descoPowerExact);
+
+      if (
+        !blackoutActive &&
+        this.descoPowerExact <= 0 &&
+        this.state.cctvViewerCount > 0
+      ) {
+        this.state.players.forEach((p, sid) => {
+          if (p.isWatchingCctv) {
+            const c = this.clients.find((cl) => cl.sessionId === sid);
+            if (c) {
+              this.sendToast(
+                c,
+                'DESCO Grid depleted! Thana CCTV offline.',
+                'danger',
+              );
+            }
+          }
+        });
+        this.closeCctvForAll('DESCO Grid depleted');
+      }
+
+      if (this.nextRumorAt > 0 && Date.now() >= this.nextRumorAt) {
+        this.nextRumorAt = Date.now() + CCTV_CONFIG.RUMOR_INTERVAL_MS;
+        if (this.interceptedTapes.length < CCTV_CONFIG.MAX_INTERCEPTED_TAPES) {
+          this.recordDeepfakeRumorTape();
+        }
+      }
+    }
+
     if (
       this.state.phase === 'street' &&
       this.state.activeSabotage === 'bus_arson' &&
@@ -1192,7 +1697,7 @@ export class WardRoom extends Room<{
     }
 
     this.state.players.forEach((player, sessionId) => {
-      if (player.isDisconnected) {
+      if (player.isDisconnected || player.isWatchingCctv) {
         return;
       }
       const input = this.inputMap.get(sessionId);
@@ -1255,6 +1760,10 @@ export class WardRoom extends Room<{
 
       this.sendTaskSync(client);
       this.sendCooldownSync(client);
+      this.sendEvidenceLogToClient(client);
+      this.sendAudioTapesToClient(client);
+      const closeCctv: CctvStatePayload = { isOpen: false };
+      client.send(SERVER_MESSAGES.CCTV_STATE, closeCctv);
     }
 
     if (phase === 'boithok') {
@@ -1299,6 +1808,7 @@ export class WardRoom extends Room<{
     this.playerCooldowns.delete(sessionId);
     this.boithokVotes.delete(sessionId);
     this.lastChatAt.delete(sessionId);
+    this.recountCctvViewers();
 
     if (wasHost && this.state.players.size > 0) {
       let nextHost: PlayerState | undefined;
@@ -1322,7 +1832,7 @@ export class WardRoom extends Room<{
       this.state.phase === 'boithok' ||
       this.state.phase === 'ejection'
     ) {
-      if (leavingRole === 'citizen') {
+      if (leavingRole && isCoalitionRole(leavingRole)) {
         this.recalculateCivicStability();
       }
       this.checkAndHandleWin();
@@ -1342,6 +1852,8 @@ export class WardRoom extends Room<{
 
     if (!consented && !this.isDisposing && leaving) {
       leaving.isDisconnected = true;
+      leaving.isWatchingCctv = false;
+      this.recountCctvViewers();
       this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
       console.log(
         `[WardRoom] Disconnected ${this.state.roomCode}: ${client.sessionId} (code=${code ?? 'unknown'}), awaiting reconnect for ${RECONNECT_CONFIG.GRACE_SECONDS}s`,
@@ -1383,6 +1895,10 @@ export class WardRoom extends Room<{
     this.lastChatAt.clear();
     this.lastEjectionResult = null;
     this.lastMatchEnded = null;
+    this.interceptedTapes = [];
+    this.stampedEvidence = [];
+    this.tapeCounter = 0;
+    this.nextRumorAt = 0;
     console.log(`[WardRoom] Disposed ${this.roomId} (roomCode=${this.state.roomCode})`);
   }
 }

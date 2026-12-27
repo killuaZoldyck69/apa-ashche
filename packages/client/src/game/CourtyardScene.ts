@@ -6,6 +6,7 @@ import {
   MAP_BOUNDS,
   WALL_RECTS,
   ZONE_RECTS,
+  isCoalitionRole,
   type InteractableDef,
   type MoveInputPayload,
 } from '@apa-ashche/shared';
@@ -45,6 +46,7 @@ export class CourtyardScene extends Phaser.Scene {
   private moveVector = new Phaser.Math.Vector2(0, 0);
   private highlightGraphics: Phaser.GameObjects.Graphics | null = null;
   private arsonGraphics: Phaser.GameObjects.Graphics | null = null;
+  private cctvLedGraphics: Phaser.GameObjects.Graphics | null = null;
   private blackoutMaskCitizen: Phaser.GameObjects.Image | null = null;
   private blackoutMaskSleeper: Phaser.GameObjects.Image | null = null;
   private blackoutFill: Phaser.GameObjects.Graphics | null = null;
@@ -72,6 +74,9 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.arsonGraphics = this.add.graphics();
     this.arsonGraphics.setDepth(1800);
+
+    this.cctvLedGraphics = this.add.graphics();
+    this.cctvLedGraphics.setDepth(50);
 
     this.setupBlackoutOverlay();
 
@@ -404,6 +409,23 @@ export class CourtyardScene extends Phaser.Scene {
       }
       this.addLabel(vent.x, vent.y + 46, 'STORM VENT', '#334155');
     }
+
+    // 8. Wall-mounted CCTV Cameras (ward_office, secretariat, bus_stand)
+    const wallCameras = [
+      { x: 742, y: 58 },
+      { x: 1542, y: 58 },
+      { x: 2330, y: 796 },
+    ];
+    for (const cam of wallCameras) {
+      g.fillStyle(0x1e293b, 1);
+      g.lineStyle(3, 0x090d16, 1);
+      g.fillRoundedRect(cam.x - 16, cam.y - 11, 32, 22, 5);
+      g.strokeRoundedRect(cam.x - 16, cam.y - 11, 32, 22, 5);
+      g.fillStyle(0x0f172a, 1);
+      g.fillCircle(cam.x - 5, cam.y, 6);
+      g.lineStyle(2, 0x94a3b8, 1);
+      g.strokeCircle(cam.x - 5, cam.y, 6);
+    }
   }
 
   private addLabel(x: number, y: number, text: string, color: string): void {
@@ -665,8 +687,11 @@ export class CourtyardScene extends Phaser.Scene {
     let closestDistSq = Infinity;
 
     for (const item of INTERACTABLES) {
-      // OSD Ghosts only highlight unfinished task stations (if Citizen)
-      if (store.isDetained && (store.myRole !== 'citizen' || item.kind !== 'task')) {
+      // OSD Ghosts only highlight unfinished task stations (if Coalition)
+      if (
+        store.isDetained &&
+        (!store.myRole || !isCoalitionRole(store.myRole) || item.kind !== 'task')
+      ) {
         continue;
       }
       const dx = px - item.x;
@@ -821,10 +846,41 @@ export class CourtyardScene extends Phaser.Scene {
       return;
     }
 
-    const { isMapOpen, activeModal, phase, isDetained: localIsDetained } =
-      useGameStore.getState();
+    const {
+      isMapOpen,
+      isCctvOpen,
+      cctvViewerCount,
+      activeModal,
+      phase,
+      isDetained: localIsDetained,
+    } = useGameStore.getState();
     const canMove =
-      !isMapOpen && activeModal === null && (phase === 'lobby' || phase === 'street');
+      !isMapOpen &&
+      !isCctvOpen &&
+      activeModal === null &&
+      (phase === 'lobby' || phase === 'street');
+
+    if (this.cctvLedGraphics) {
+      this.cctvLedGraphics.clear();
+      const watching = cctvViewerCount > 0;
+      const blinkOn = watching && Math.floor(time / 350) % 2 === 0;
+      const ledCoords = [
+        { x: 752, y: 58 },
+        { x: 1552, y: 58 },
+        { x: 2340, y: 796 },
+      ];
+      for (const pt of ledCoords) {
+        if (blinkOn) {
+          this.cctvLedGraphics.fillStyle(0xef4444, 0.35);
+          this.cctvLedGraphics.fillCircle(pt.x, pt.y, 11);
+          this.cctvLedGraphics.fillStyle(0xef4444, 1);
+          this.cctvLedGraphics.fillCircle(pt.x, pt.y, 4.5);
+        } else {
+          this.cctvLedGraphics.fillStyle(watching ? 0x7f1d1d : 0x334155, 1);
+          this.cctvLedGraphics.fillCircle(pt.x, pt.y, 3.5);
+        }
+      }
+    }
 
     if (canMove) {
       let ix = 0;

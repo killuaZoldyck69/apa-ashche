@@ -1,4 +1,5 @@
 import { ROLE_METADATA, ROLE_REVEAL_DURATION_MS } from '@apa-ashche/shared';
+import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { BeanAvatarSvg } from './BeanAvatarSvg';
@@ -65,15 +66,22 @@ export function RoleRevealOverlay() {
         </div>
 
         {/* Giant Role Title */}
-        <h1
-          className="font-display text-4xl font-bold tracking-tight uppercase sm:text-5xl"
-          style={{
-            color: meta.color,
-            textShadow: '0 4px 0 #090d16',
-          }}
-        >
-          {meta.title}
-        </h1>
+        <div className="flex items-center justify-center gap-2.5">
+          {myRole === 'db_inspector' && (
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl border-[3px] border-outline bg-blue-500 text-white shadow-[0_4px_0_0_#090d16]">
+              <ShieldCheck className="h-6 w-6" />
+            </span>
+          )}
+          <h1
+            className="font-display text-4xl font-bold tracking-tight uppercase sm:text-5xl"
+            style={{
+              color: meta.color,
+              textShadow: '0 4px 0 #090d16',
+            }}
+          >
+            {meta.title}
+          </h1>
+        </div>
         <p className="font-bangla mt-1 text-2xl font-bold text-amber-100">
           {meta.banglaTitle}
         </p>

@@ -25,6 +25,14 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
     objective:
       'Complete Ward 10 civic tasks or detain all Underground Sleepers before Return Panic hits 100%.',
   },
+  db_inspector: {
+    title: 'DB Inspector',
+    banglaTitle: 'ডিবি ইন্সপেক্টর',
+    faction: 'coalition',
+    color: '#3b82f6',
+    objective:
+      'Monitor Thana CCTV, verify leaked audio tapes to expose real culprits vs AI deepfakes, and stamp verified evidence into the Boithok log.',
+  },
   sleeper: {
     title: 'Banned Sleeper',
     banglaTitle: 'গুপ্ত স্লিপার',
@@ -42,6 +50,10 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
       'Skim Chada tolls across Ward 10 to hit your secret Taka wealth target before the match ends.',
   },
 };
+
+export function isCoalitionRole(role: RoleId): boolean {
+  return role === 'citizen' || role === 'db_inspector';
+}
 
 export const MUSCLE_WEALTH_TARGET_TK = 5000;
 export const ROLE_REVEAL_DURATION_MS = 5000;
@@ -97,12 +109,13 @@ export interface WinResult {
 
 /**
  * Deterministically shuffles session IDs using Fisher-Yates + provided RNG
- * and assigns Phase 1 MVP roles:
- * - 2 players: 1 sleeper, 1 citizen
- * - 3-6 players: 1 sleeper, 1 muscle, remaining citizen
- * - 7-10 players: 2 sleeper, 1 muscle, remaining citizen
+ * and assigns match roles:
+ * - 2 players: 1 sleeper, 1 db_inspector
+ * - 3 players: 1 sleeper, 1 db_inspector, 1 muscle
+ * - 4-6 players: 1 sleeper, 1 db_inspector, 1 muscle, remaining citizen
+ * - 7-10 players: 2 sleeper, 1 db_inspector, 1 muscle, remaining citizen
  */
-export function assignPhase1Roles(
+export function assignMatchRoles(
   sessionIds: readonly string[],
   rng: () => number = Math.random,
 ): Map<string, RoleId> {
@@ -117,13 +130,16 @@ export function assignPhase1Roles(
 
   const count = pool.length;
   const sleeperCount = count >= 7 ? 2 : count >= 2 ? 1 : 0;
+  const inspectorCount = count >= 2 ? 1 : 0;
   const muscleCount = count >= 3 ? 1 : 0;
 
   const assignments = new Map<string, RoleId>();
   for (let i = 0; i < count; i += 1) {
     if (i < sleeperCount) {
       assignments.set(pool[i], 'sleeper');
-    } else if (i < sleeperCount + muscleCount) {
+    } else if (i < sleeperCount + inspectorCount) {
+      assignments.set(pool[i], 'db_inspector');
+    } else if (i < sleeperCount + inspectorCount + muscleCount) {
       assignments.set(pool[i], 'muscle');
     } else {
       assignments.set(pool[i], 'citizen');
@@ -132,6 +148,8 @@ export function assignPhase1Roles(
 
   return assignments;
 }
+
+export const assignPhase1Roles = assignMatchRoles;
 
 /**
  * Evaluates authoritative win conditions during active match phases.

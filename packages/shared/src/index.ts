@@ -1,4 +1,4 @@
-export type RoleId = 'citizen' | 'sleeper' | 'muscle';
+export type RoleId = 'citizen' | 'db_inspector' | 'sleeper' | 'muscle';
 
 export {
   INTERACTABLES,
@@ -20,8 +20,10 @@ export {
   MUSCLE_WEALTH_TARGET_TK,
   ROLE_METADATA,
   ROLE_REVEAL_DURATION_MS,
+  assignMatchRoles,
   assignPhase1Roles,
   evaluateWinCondition,
+  isCoalitionRole,
   type FactionId,
   type MatchEndedPayload,
   type MatchEndedPlayer,
@@ -59,6 +61,25 @@ export {
   type TriggerSabotagePayload,
   type UseVentPayload,
 } from './mechanics.js';
+
+export {
+  CCTV_CAMERAS,
+  CCTV_CONFIG,
+  buildSuspectVoiceprintPool,
+  isFrequencyMatched,
+  stepDescoPower,
+  type AudioTapeStatus,
+  type AudioTapeSummary,
+  type AudioTapesSyncPayload,
+  type CctvCameraDef,
+  type CctvStatePayload,
+  type EvidenceLogSyncPayload,
+  type StampEvidencePayload,
+  type StampedEvidenceItem,
+  type SuspectVoiceprint,
+  type TapeEventKind,
+  type VerifyAudioTapePayload,
+} from './cctv.js';
 
 export {
   JOYSTICK_CONFIG,
@@ -126,6 +147,10 @@ export const CLIENT_MESSAGES = {
   CALL_BOITHOK: 'call_boithok',
   CAST_VOTE: 'cast_vote',
   SEND_BOITHOK_CHAT: 'send_boithok_chat',
+  OPEN_CCTV: 'open_cctv',
+  CLOSE_CCTV: 'close_cctv',
+  VERIFY_AUDIO_TAPE: 'verify_audio_tape',
+  STAMP_EVIDENCE: 'stamp_evidence',
 } as const;
 
 export const SERVER_MESSAGES = {
@@ -138,6 +163,9 @@ export const SERVER_MESSAGES = {
   BOITHOK_STARTED: 'boithok_started',
   BOITHOK_CHAT: 'boithok_chat',
   EJECTION_RESULT: 'ejection_result',
+  CCTV_STATE: 'cctv_state',
+  AUDIO_TAPES_SYNC: 'audio_tapes_sync',
+  EVIDENCE_LOG_SYNC: 'evidence_log_sync',
 } as const;
 
 export interface MoveInputPayload {

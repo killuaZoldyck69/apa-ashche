@@ -7,10 +7,14 @@ import {
   type ActionToastPayload,
   type ActionToastTone,
   type ActiveSabotage,
+  type AudioTapeSummary,
+  type AudioTapesSyncPayload,
   type BoithokChatMessage,
   type BoithokStartedPayload,
+  type CctvStatePayload,
   type CooldownSyncPayload,
   type EjectionResultPayload,
+  type EvidenceLogSyncPayload,
   type GamePhase,
   type InteractableDef,
   type JoinRoomOptions,
@@ -19,6 +23,7 @@ import {
   type RoleAssignedPayload,
   type RoleId,
   type SabotageKind,
+  type StampedEvidenceItem,
   type TaskId,
   type TaskSyncPayload,
   type ZoneId,
@@ -113,6 +118,10 @@ interface GameStoreState {
   // Client UI bridge state
   nearbyInteractable: InteractableDef | null;
   isMapOpen: boolean;
+  isCctvOpen: boolean;
+  cctvViewerCount: number;
+  audioTapes: AudioTapeSummary[];
+  stampedEvidence: StampedEvidenceItem[];
   toastMessage: string | null;
   toastTone: ActionToastTone;
 
@@ -137,6 +146,10 @@ interface GameStoreState {
   setNearbyInteractable: (item: InteractableDef | null) => void;
   toggleMap: () => void;
   setMapOpen: (open: boolean) => void;
+  openCctv: () => void;
+  closeCctv: () => void;
+  verifyAudioTape: (tapeId: string, matchedFreqHz: number) => void;
+  stampEvidence: (tapeId: string) => void;
   showToast: (message: string, tone?: ActionToastTone) => void;
 }
 
@@ -318,6 +331,10 @@ const DEFAULT_HUD_STATE = {
   walletTk: 500,
   nearbyInteractable: null as InteractableDef | null,
   isMapOpen: false,
+  isCctvOpen: false,
+  cctvViewerCount: 0,
+  audioTapes: [] as AudioTapeSummary[],
+  stampedEvidence: [] as StampedEvidenceItem[],
   toastMessage: null as string | null,
   toastTone: 'info' as ActionToastTone,
 };
@@ -361,6 +378,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             matchResult: null,
             hideRoleBadge: false,
             isMapOpen: false,
+            isCctvOpen: false,
+            cctvViewerCount: 0,
+            audioTapes: [],
+            stampedEvidence: [],
             ...DEFAULT_MECHANICS_STATE,
             ...DEFAULT_BOITHOK_STATE,
           });
@@ -370,7 +391,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           nextPhase === 'ejection' ||
           nextPhase === 'ended'
         ) {
-          set({ phase: nextPhase, isMapOpen: false, activeModal: null });
+          set({
+            phase: nextPhase,
+            isMapOpen: false,
+            isCctvOpen: false,
+            activeModal: null,
+          });
         } else {
           set({
             phase: nextPhase,
@@ -389,6 +415,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       callbacks.listen('returnPanic', (v: number) => set({ returnPanic: v })),
       callbacks.listen('inflation', (v: number) => set({ inflation: v })),
       callbacks.listen('descoPower', (v: number) => set({ descoPower: v })),
+      callbacks.listen('cctvViewerCount', (v: number) =>
+        set({ cctvViewerCount: v }),
+      ),
       callbacks.listen('activeSabotage', (sab: ActiveSabotage) =>
         set({ activeSabotage: sab }),
       ),
@@ -549,6 +578,30 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const offCctvState = room.onMessage(
+      SERVER_MESSAGES.CCTV_STATE,
+      (payload: CctvStatePayload) => {
+        set({
+          isCctvOpen: payload.isOpen,
+          ...(payload.isOpen ? { isMapOpen: false, activeModal: null } : {}),
+        });
+      },
+    );
+
+    const offAudioTapes = room.onMessage(
+      SERVER_MESSAGES.AUDIO_TAPES_SYNC,
+      (payload: AudioTapesSyncPayload) => {
+        set({ audioTapes: payload.tapes });
+      },
+    );
+
+    const offEvidenceLog = room.onMessage(
+      SERVER_MESSAGES.EVIDENCE_LOG_SYNC,
+      (payload: EvidenceLogSyncPayload) => {
+        set({ stampedEvidence: payload.items });
+      },
+    );
+
     cleanups.push(
       offRole,
       offEnded,
@@ -559,6 +612,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offBoithokStarted,
       offBoithokChat,
       offEjection,
+      offCctvState,
+      offAudioTapes,
+      offEvidenceLog,
     );
 
     room.onDrop(() => {
@@ -661,6 +717,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           returnPanic: room.state?.returnPanic ?? 15,
           inflation: room.state?.inflation ?? 1.25,
           descoPower: room.state?.descoPower ?? 100,
+          cctvViewerCount: room.state?.cctvViewerCount ?? 0,
+          isCctvOpen: false,
           activeSabotage: (room.state?.activeSabotage ?? '') as ActiveSabotage,
           sabotageEndsAt: room.state?.sabotageEndsAt ?? 0,
           meetingCallerId: room.state?.meetingCallerId ?? '',
@@ -897,7 +955,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   },
 
   setActiveModal: (modal) => {
-    set({ activeModal: modal, isMapOpen: modal ? false : get().isMapOpen });
+    set({
+      activeModal: modal,
+      isMapOpen: modal ? false : get().isMapOpen,
+      isCctvOpen: modal ? false : get().isCctvOpen,
+    });
   },
 
   completeTask: (taskId) => {
@@ -995,8 +1057,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   },
 
   toggleMap: () => {
-    const { phase, activeModal } = get();
-    if (activeModal !== null || (phase !== 'lobby' && phase !== 'street')) {
+    const { phase, activeModal, isCctvOpen } = get();
+    if (
+      activeModal !== null ||
+      isCctvOpen ||
+      (phase !== 'lobby' && phase !== 'street')
+    ) {
       return;
     }
     set((state) => ({ isMapOpen: !state.isMapOpen }));
@@ -1004,6 +1070,47 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
   setMapOpen: (open) => {
     set({ isMapOpen: open });
+  },
+
+  openCctv: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.OPEN_CCTV);
+    } catch {
+      get().showToast('Failed to access Thana CCTV console.', 'danger');
+    }
+  },
+
+  closeCctv: () => {
+    set({ isCctvOpen: false });
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.CLOSE_CCTV);
+    } catch {
+      // Room may already be closing.
+    }
+  },
+
+  verifyAudioTape: (tapeId, matchedFreqHz) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.VERIFY_AUDIO_TAPE, { tapeId, matchedFreqHz });
+    } catch {
+      get().showToast('Failed to analyze audio tape.', 'danger');
+    }
+  },
+
+  stampEvidence: (tapeId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.STAMP_EVIDENCE, { tapeId });
+    } catch {
+      get().showToast('Failed to stamp evidence.', 'danger');
+    }
   },
 
   showToast: (message, tone = 'info') => {

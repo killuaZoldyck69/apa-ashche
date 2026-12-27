@@ -4,6 +4,7 @@ import {
   TASK_DEFINITIONS,
   getTaskByInteractableId,
   getZoneMeta,
+  isCoalitionRole,
 } from '@apa-ashche/shared';
 import {
   Check,
@@ -73,6 +74,7 @@ export function WardHud() {
   const leaveRoom = useGameStore((s) => s.leaveRoom);
   const toggleMap = useGameStore((s) => s.toggleMap);
   const setMapOpen = useGameStore((s) => s.setMapOpen);
+  const openCctv = useGameStore((s) => s.openCctv);
   const showToast = useGameStore((s) => s.showToast);
 
   const { isTouch, isCompact } = useViewportFlags();
@@ -127,7 +129,7 @@ export function WardHud() {
 
     const task = getTaskByInteractableId(item.id);
     if (task) {
-      if (state.isDetained && state.myRole !== 'citizen') {
+      if (state.isDetained && (!state.myRole || !isCoalitionRole(state.myRole))) {
         return;
       }
       if (state.completedTasks.includes(task.id)) {
@@ -135,6 +137,11 @@ export function WardHud() {
         return;
       }
       setActiveModal(task.id);
+      return;
+    }
+
+    if (!state.isDetained && item.kind === 'cctv') {
+      openCctv();
       return;
     }
 
@@ -149,7 +156,7 @@ export function WardHud() {
     }
 
     showToast(`Near: ${item.label}`, 'info');
-  }, [callBoithok, setActiveModal, showToast, skimChada, useVent]);
+  }, [callBoithok, openCctv, setActiveModal, showToast, skimChada, useVent]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -164,7 +171,7 @@ export function WardHud() {
       const key = event.key.toLowerCase();
       const state = useGameStore.getState();
 
-      if (key === 'm' && state.activeModal === null) {
+      if (key === 'm' && state.activeModal === null && !state.isCctvOpen) {
         event.preventDefault();
         toggleMap();
         return;
@@ -174,7 +181,7 @@ export function WardHud() {
         setMapOpen(false);
         return;
       }
-      if (state.activeModal !== null || state.isMapOpen) {
+      if (state.activeModal !== null || state.isMapOpen || state.isCctvOpen) {
         return;
       }
 
@@ -426,7 +433,9 @@ export function WardHud() {
             >
               <span>
                 Ward Tasks
-                {phase === 'street' && myRole !== 'citizen' ? ' (Fake)' : ''}
+                {phase === 'street' && myRole && !isCoalitionRole(myRole)
+                  ? ' (Fake)'
+                  : ''}
               </span>
               {tasksExpanded ? (
                 <ChevronUp className="h-4 w-4" />
@@ -606,7 +615,11 @@ export function WardHud() {
                 </span>
               ) : (
                 <span
-                  className="rounded-lg border-2 border-outline px-2 py-0.5 text-[10px] font-extrabold uppercase text-outline sm:px-2.5 sm:text-xs"
+                  className={`rounded-lg border-2 border-outline px-2 py-0.5 text-[10px] font-extrabold uppercase sm:px-2.5 sm:text-xs ${
+                    myRole === 'db_inspector' || myRole === 'sleeper'
+                      ? 'text-white'
+                      : 'text-outline'
+                  }`}
                   style={{ backgroundColor: roleMeta.color }}
                 >
                   {roleMeta.title}
@@ -659,7 +672,7 @@ export function WardHud() {
             isCompact || isTouch ? 'gap-2' : 'gap-2.5'
           }`}
         >
-          {phase === 'street' && myRole === 'citizen' ? (
+          {phase === 'street' && myRole && isCoalitionRole(myRole) ? (
             <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
               {reportButton}
               <button
