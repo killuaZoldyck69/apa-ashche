@@ -16,9 +16,9 @@ export interface PatrolWaypoint {
 }
 
 /**
- * 16-point closed loop traversing all 6 Dhaka Ward 10 zones via exact
- * doorway midpoints and skirting the northern arcs of both Prajanma Chattar
- * (Shahbagh) and the Gol-Table Plaza (Secretariat).
+ * 18-point closed loop traversing all 6 Dhaka Ward 10 zones via exact
+ * doorway midpoints, skirting Prajanma Chattar (Shahbagh), the Gol-Table
+ * Plaza (Secretariat), and the L-shaped asphalt road through Local Thana.
  * shahbagh -> bus_stand -> karwan_bazar -> secretariat -> ward_office -> local_thana -> shahbagh
  */
 export const PATROL_WAYPOINTS: readonly PatrolWaypoint[] = [
@@ -35,7 +35,9 @@ export const PATROL_WAYPOINTS: readonly PatrolWaypoint[] = [
   { x: 800, y: 380 },   // doorway: secretariat <-> ward_office
   { x: 406, y: 380 },   // ward_office
   { x: 406, y: 750 },   // doorway: ward_office <-> local_thana
-  { x: 406, y: 1120 },  // local_thana
+  { x: 406, y: 804 },   // local_thana north road entry
+  { x: 428, y: 1070 },  // local_thana L-curve midpoint
+  { x: 742, y: 1120 },  // local_thana east approach
   { x: 800, y: 1120 },  // doorway: local_thana <-> shahbagh
   { x: 1104, y: 1048 }, // shahbagh NW roundabout arc
 ] as const;

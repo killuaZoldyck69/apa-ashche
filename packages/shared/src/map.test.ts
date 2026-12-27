@@ -14,7 +14,7 @@ import {
 
 const PLAYER_RADIUS = 22;
 
-test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
+test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat + Local Thana landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
   const ids = new Set(OBSTACLE_RECTS.map((o) => o.id));
   assert.deepEqual(ids, new Set([
     'shahbagh_bsmmu',
@@ -32,6 +32,13 @@ test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat landmark boxe
     'sec_gol_table',
     'sec_flag_lawn',
     'sec_vip_bay',
+    'thana_main_building',
+    'thana_checkpost_bay',
+    'thana_cctv_console',
+    'thana_lockup_cell',
+    'thana_cutaway_lower_wall',
+    'thana_police_pickup',
+    'thana_flag_pedestal',
   ]));
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
   for (const obs of OBSTACLE_RECTS) {
@@ -223,4 +230,34 @@ test('Secretariat doorways stay open, South Plaza steps are walkable, and boitho
       `boithok_bell out of range from (${pt.x},${pt.y}): dist=${Math.hypot(pt.x - bell.x, pt.y - bell.y).toFixed(1)}`,
     );
   }
+});
+
+test('Local Thana doorways, CCTV room entrance, and Storm Vent are clear and reachable', () => {
+  const corridors = [
+    { name: 'North (Ward Office <-> Local Thana)', a: { x: 406, y: 750 }, b: { x: 428, y: 1070 } },
+    { name: 'East (Shahbagh <-> Local Thana)', a: { x: 800, y: 1120 }, b: { x: 428, y: 1070 } },
+    { name: 'CCTV cutaway room entrance', a: { x: 340, y: 1226 }, b: { x: 146, y: 1226 } },
+  ];
+
+  for (const c of corridors) {
+    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = c.a.x + (c.b.x - c.a.x) * t;
+      const py = c.a.y + (c.b.y - c.a.y) * t;
+      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
+      );
+    }
+  }
+
+  const cctv = INTERACTABLES.find((i) => i.id === 'thana_cctv')!;
+  assert.ok(Math.hypot(146 - cctv.x, 1226 - cctv.y) <= cctv.radius);
+
+  const vent = INTERACTABLES.find((i) => i.id === 'vent_thana')!;
+  const ventStand = resolveCircleWallCollisions(vent.x, vent.y, PLAYER_RADIUS, COLLISION_RECTS);
+  assert.ok(Math.hypot(ventStand.x - vent.x, ventStand.y - vent.y) < 1e-6);
 });

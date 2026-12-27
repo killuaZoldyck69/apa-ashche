@@ -38,7 +38,12 @@ import {
   createParliamentFlagController,
   type ParliamentFlagController,
 } from './zones/createParliamentFlag';
+import {
+  createThanaPrisonerController,
+  type ThanaPrisonerController,
+} from './zones/createThanaPrisoner';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
+import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
 import {
@@ -109,9 +114,12 @@ export class CourtyardScene extends Phaser.Scene {
   private shahbaghOverheadImage: Phaser.GameObjects.Image | null = null;
   private karwanOverheadImage: Phaser.GameObjects.Image | null = null;
   private secretariatOverheadImage: Phaser.GameObjects.Image | null = null;
+  private thanaOverheadImage: Phaser.GameObjects.Image | null = null;
+  private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
   private karwanTrainController: KarwanTrainController | null = null;
   private parliamentFlagController: ParliamentFlagController | null = null;
+  private thanaPrisonerController: ThanaPrisonerController | null = null;
   private debugCleanup: (() => void) | null = null;
   private isShuttingDown = false;
 
@@ -135,6 +143,18 @@ export class CourtyardScene extends Phaser.Scene {
         this.load.image(entry.overheadKey, entry.overheadUrl);
       }
     }
+    if (!this.textures.exists('hazot_friend_idle')) {
+      this.load.image(
+        'hazot_friend_idle',
+        '/assets/props/hazot_friend_idle.webp',
+      );
+    }
+    if (!this.textures.exists('hazot_friend_shake')) {
+      this.load.image(
+        'hazot_friend_shake',
+        '/assets/props/hazot_friend_shake.webp',
+      );
+    }
     this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
     });
@@ -148,6 +168,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.shahbaghOverheadImage = null;
     this.karwanOverheadImage = null;
     this.secretariatOverheadImage = null;
+    this.thanaOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
 
     this.drawZonesAndFloors();
@@ -156,6 +177,8 @@ export class CourtyardScene extends Phaser.Scene {
     drawShahbaghSignboards(this);
     drawKarwanBazarSignboards(this);
     drawSecretariatSignboards(this);
+    drawLocalThanaSignboards(this);
+    this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
     this.metroController = createShahbaghMetroController(
       this,
@@ -168,6 +191,11 @@ export class CourtyardScene extends Phaser.Scene {
     this.parliamentFlagController = createParliamentFlagController(
       this,
       getZoneMeta('secretariat'),
+    );
+    this.thanaPrisonerController = createThanaPrisonerController(
+      this,
+      getZoneMeta('local_thana'),
+      this.failedZoneAssets,
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -522,7 +550,9 @@ export class CourtyardScene extends Phaser.Scene {
           .setDisplaySize(zone.w, zone.h)
           .setDepth(30)
           .setAlpha(
-            zone.id === 'shahbagh' || zone.id === 'secretariat'
+            zone.id === 'shahbagh' ||
+              zone.id === 'secretariat' ||
+              zone.id === 'local_thana'
               ? 0.92
               : zone.id === 'karwan_bazar'
                 ? 0.9
@@ -534,6 +564,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.karwanOverheadImage = img;
         } else if (zone.id === 'secretariat') {
           this.secretariatOverheadImage = img;
+        } else if (zone.id === 'local_thana') {
+          this.thanaOverheadImage = img;
         }
         continue;
       }
@@ -1990,6 +2022,11 @@ export class CourtyardScene extends Phaser.Scene {
       (roomState?.returnPanic ?? 0) >= 50 ||
       roomState?.rallyZoneId === 'secretariat';
     this.parliamentFlagController?.update(Date.now(), isFlagWindBoosted);
+    this.thanaPrisonerController?.update(
+      Date.now(),
+      localAv?.container.x ?? -9999,
+      localAv?.container.y ?? -9999,
+    );
 
     // Smart walk-under fade for Karwan Bazar wholesale canopies
     if (this.karwanOverheadImage) {
@@ -2040,6 +2077,60 @@ export class CourtyardScene extends Phaser.Scene {
         ),
       );
     }
+
+    // Subtle walk-under fade near Local Thana top-right canopy
+    const tz = getZoneMeta('local_thana');
+    if (this.thanaOverheadImage) {
+      let targetAlpha = 0.92;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inThana =
+          px >= tz.x && px <= tz.x + tz.w && py >= tz.y && py <= tz.y + tz.h;
+        if (inThana && px > tz.x + tz.w * 0.65 && py < tz.y + tz.h * 0.35) {
+          targetAlpha = 0.45;
+        }
+      }
+      this.thanaOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.thanaOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
+    // Subtle live Local Thana ambient pulses (CCTV glow + DMP pickup lightbar)
+    if (this.thanaAmbientGraphics) {
+      this.thanaAmbientGraphics.clear();
+      if (cctvViewerCount > 0) {
+        const glowAlpha = 0.25 + 0.1 * Math.sin(time * 0.008);
+        const mx = tz.x + tz.w * 0.15;
+        const my = tz.y + tz.h * 0.54;
+        this.thanaAmbientGraphics.fillStyle(0x22d3ee, glowAlpha);
+        this.thanaAmbientGraphics.fillEllipse(mx, my, 128, 52);
+        this.thanaAmbientGraphics.fillStyle(0x67e8f9, glowAlpha * 0.8);
+        this.thanaAmbientGraphics.fillEllipse(mx, my, 78, 28);
+      }
+      if (
+        Boolean(roomState?.patrolActive) ||
+        (roomState?.returnPanic ?? 0) >= 50
+      ) {
+        const lx = tz.x + tz.w * 0.87;
+        const ly = tz.y + tz.h * 0.75;
+        const flashRed = Math.floor(time / 240) % 2 === 0;
+        this.thanaAmbientGraphics.fillStyle(
+          flashRed ? 0xef4444 : 0x3b82f6,
+          0.5,
+        );
+        this.thanaAmbientGraphics.fillCircle(lx + (flashRed ? -7 : 7), ly, 16);
+        this.thanaAmbientGraphics.fillStyle(
+          flashRed ? 0xfca5a5 : 0x93c5fd,
+          0.85,
+        );
+        this.thanaAmbientGraphics.fillCircle(lx + (flashRed ? -7 : 7), ly, 6);
+      }
+    }
   }
 
   private handleTeardown(): void {
@@ -2056,9 +2147,14 @@ export class CourtyardScene extends Phaser.Scene {
     this.karwanTrainController = null;
     this.parliamentFlagController?.destroy();
     this.parliamentFlagController = null;
+    this.thanaPrisonerController?.destroy();
+    this.thanaPrisonerController = null;
     this.shahbaghOverheadImage = null;
     this.karwanOverheadImage = null;
     this.secretariatOverheadImage = null;
+    this.thanaOverheadImage = null;
+    this.thanaAmbientGraphics?.destroy();
+    this.thanaAmbientGraphics = null;
 
     resetVirtualMoveInput();
     this.sendMoveInput(0, 0);
