@@ -61,13 +61,15 @@ export function stepPlayerPosition(
   input: MoveInputPayload,
   deltaMs: number,
   walls: readonly WallRect[] = WALL_RECTS,
+  speed: number = PLAYER_CONFIG.SPEED,
 ): { x: number; y: number } {
   const safeDeltaMs = Number.isFinite(deltaMs) ? Math.min(250, Math.max(0, deltaMs)) : 0;
   const dtSec = safeDeltaMs / 1000;
   const safeInput = normalizeMoveInput(input);
+  const safeSpeed = Number.isFinite(speed) && speed >= 0 ? speed : PLAYER_CONFIG.SPEED;
 
-  const rawX = x + safeInput.dx * PLAYER_CONFIG.SPEED * dtSec;
-  const rawY = y + safeInput.dy * PLAYER_CONFIG.SPEED * dtSec;
+  const rawX = x + safeInput.dx * safeSpeed * dtSec;
+  const rawY = y + safeInput.dy * safeSpeed * dtSec;
   const resolved = resolveCircleWallCollisions(rawX, rawY, PLAYER_CONFIG.RADIUS, walls);
   return clampToMapBounds(resolved.x, resolved.y);
 }

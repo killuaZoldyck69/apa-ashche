@@ -1,5 +1,5 @@
 import { JOYSTICK_CONFIG, computeJoystickVector } from '@apa-ashche/shared';
-import { type PointerEvent, useCallback, useEffect, useRef } from 'react';
+import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { resetVirtualMoveInput, setVirtualMoveInput } from '../game/inputBridge';
 import { useGameStore } from '../store/useGameStore';
 import { useViewportFlags } from '../utils/touchDetect';
@@ -10,6 +10,17 @@ export function VirtualJoystick() {
   const activeModal = useGameStore((s) => s.activeModal);
   const isMapOpen = useGameStore((s) => s.isMapOpen);
   const isCctvOpen = useGameStore((s) => s.isCctvOpen);
+  const curfewFrozenUntil = useGameStore((s) => s.curfewFrozenUntil);
+  const [nowTs, setNowTs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (curfewFrozenUntil <= Date.now()) {
+      return;
+    }
+    setNowTs(Date.now());
+    const id = window.setInterval(() => setNowTs(Date.now()), 200);
+    return () => window.clearInterval(id);
+  }, [curfewFrozenUntil]);
 
   const knobRef = useRef<HTMLDivElement | null>(null);
   const padRef = useRef<HTMLDivElement | null>(null);
@@ -20,7 +31,8 @@ export function VirtualJoystick() {
     (phase === 'lobby' || phase === 'street') &&
     activeModal === null &&
     !isMapOpen &&
-    !isCctvOpen;
+    !isCctvOpen &&
+    curfewFrozenUntil <= nowTs;
 
   const resetStick = useCallback(() => {
     activePointerIdRef.current = null;

@@ -10,12 +10,15 @@ import {
   type ActiveSabotage,
   type AudioTapeSummary,
   type AudioTapesSyncPayload,
+  type BazaarEventKind,
+  type BazaarEventSyncPayload,
   type BkashOfferClosedPayload,
   type BkashOfferReceivedPayload,
   type BoithokChatMessage,
   type BoithokStartedPayload,
   type CctvStatePayload,
   type CooldownSyncPayload,
+  type CurfewStoppedPayload,
   type EjectionResultPayload,
   type EvidenceLogSyncPayload,
   type GamePhase,
@@ -55,7 +58,8 @@ export type ActiveModal =
   | 'defuse_arson'
   | 'sabotage_menu'
   | 'wardrobe'
-  | 'bkash_bribe';
+  | 'bkash_bribe'
+  | 'bazaar_stabilize';
 
 export interface RosterPlayer {
   sessionId: string;
@@ -106,6 +110,12 @@ interface GameStoreState {
   sabotageEndsAt: number;
   rallyZoneId: ZoneId | '';
   rallyEndsAt: number;
+  patrolActive: boolean;
+  patrolX: number;
+  patrolY: number;
+  activeBazaarEvent: BazaarEventKind | '';
+  bazaarEventEndsAt: number;
+  curfewFrozenUntil: number;
   assignedTasks: TaskId[];
   completedTasks: TaskId[];
   sabotageReadyAt: number;
@@ -177,6 +187,7 @@ interface GameStoreState {
   respondBkashBribe: (offerId: string, accept: boolean) => void;
   useFactCheck: () => void;
   useCivicRally: () => void;
+  stabilizeBazaar: () => void;
   showToast: (message: string, tone?: ActionToastTone) => void;
 }
 
@@ -335,6 +346,12 @@ const DEFAULT_MECHANICS_STATE = {
   sabotageEndsAt: 0,
   rallyZoneId: '' as ZoneId | '',
   rallyEndsAt: 0,
+  patrolActive: false,
+  patrolX: 1200,
+  patrolY: 1120,
+  activeBazaarEvent: '' as BazaarEventKind | '',
+  bazaarEventEndsAt: 0,
+  curfewFrozenUntil: 0,
   assignedTasks: [] as TaskId[],
   completedTasks: [] as TaskId[],
   sabotageReadyAt: 0,
@@ -462,6 +479,17 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       callbacks.listen('rallyEndsAt', (ts: number) =>
         set({ rallyEndsAt: ts }),
       ),
+      callbacks.listen('patrolActive', (active: boolean) =>
+        set({ patrolActive: active }),
+      ),
+      callbacks.listen('patrolX', (x: number) => set({ patrolX: x })),
+      callbacks.listen('patrolY', (y: number) => set({ patrolY: y })),
+      callbacks.listen('activeBazaarEvent', (kind: BazaarEventKind | '') =>
+        set({ activeBazaarEvent: kind }),
+      ),
+      callbacks.listen('bazaarEventEndsAt', (ts: number) =>
+        set({ bazaarEventEndsAt: ts }),
+      ),
       callbacks.listen('activeSabotage', (sab: ActiveSabotage) =>
         set({ activeSabotage: sab }),
       ),
@@ -512,6 +540,14 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               syncRoster();
               if (sessionId === room.sessionId) {
                 set({ myHat: (hat || 'none') as HatId });
+              }
+            }),
+            callbacks.listen(player, 'curfewFrozenUntil', (ts: number) => {
+              if (sessionId === room.sessionId) {
+                set({
+                  curfewFrozenUntil: ts,
+                  ...(ts > Date.now() ? { activeModal: null, isCctvOpen: false } : {}),
+                });
               }
             }),
           );
@@ -690,6 +726,30 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const offCurfewStopped = room.onMessage(
+      SERVER_MESSAGES.CURFEW_STOPPED,
+      (payload: CurfewStoppedPayload) => {
+        if (payload.sessionId === room.sessionId) {
+          set({
+            curfewFrozenUntil: payload.releasedAt,
+            activeModal: null,
+            isCctvOpen: false,
+            isMapOpen: false,
+          });
+        }
+      },
+    );
+
+    const offBazaarSync = room.onMessage(
+      SERVER_MESSAGES.BAZAAR_EVENT_SYNC,
+      (payload: BazaarEventSyncPayload) => {
+        set({
+          activeBazaarEvent: (payload.kind ?? '') as BazaarEventKind | '',
+          bazaarEventEndsAt: payload.endsAt,
+        });
+      },
+    );
+
     cleanups.push(
       offRole,
       offEnded,
@@ -707,6 +767,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offBribeReceived,
       offBribeClosed,
       offAbilitySync,
+      offCurfewStopped,
+      offBazaarSync,
     );
 
     room.onDrop(() => {
@@ -812,6 +874,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           cctvViewerCount: room.state?.cctvViewerCount ?? 0,
           rallyZoneId: (room.state?.rallyZoneId ?? '') as ZoneId | '',
           rallyEndsAt: room.state?.rallyEndsAt ?? 0,
+          patrolActive: Boolean(room.state?.patrolActive),
+          patrolX: room.state?.patrolX ?? 1200,
+          patrolY: room.state?.patrolY ?? 1120,
+          activeBazaarEvent: (room.state?.activeBazaarEvent ?? '') as BazaarEventKind | '',
+          bazaarEventEndsAt: room.state?.bazaarEventEndsAt ?? 0,
+          curfewFrozenUntil: myPlayer?.curfewFrozenUntil ?? 0,
           isCctvOpen: false,
           activeSabotage: (room.state?.activeSabotage ?? '') as ActiveSabotage,
           sabotageEndsAt: room.state?.sabotageEndsAt ?? 0,
@@ -1256,6 +1324,16 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       room.send(CLIENT_MESSAGES.USE_CIVIC_RALLY);
     } catch {
       get().showToast('Failed to launch Civic Rally.', 'danger');
+    }
+  },
+
+  stabilizeBazaar: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.STABILIZE_BAZAAR);
+    } catch {
+      get().showToast('Failed to stabilize bazaar event.', 'danger');
     }
   },
 

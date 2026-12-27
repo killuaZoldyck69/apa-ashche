@@ -17,6 +17,9 @@ export function WardMapModal() {
   const [playerPos, setPlayerPos] = useState<{ x: number; y: number } | null>(
     null,
   );
+  const [patrolPos, setPatrolPos] = useState<{ x: number; y: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!isMapOpen || !room || !mySessionId) {
@@ -32,6 +35,15 @@ export function WardMapModal() {
             ? prev
             : { x: me.x, y: me.y },
         );
+      }
+      if (room.state?.patrolActive) {
+        const px = room.state.patrolX;
+        const py = room.state.patrolY;
+        setPatrolPos((prev) =>
+          prev && prev.x === px && prev.y === py ? prev : { x: px, y: py },
+        );
+      } else {
+        setPatrolPos((prev) => (prev === null ? prev : null));
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -245,6 +257,35 @@ export function WardMapModal() {
               );
             })}
 
+            {/* Live Army Patrol Jeep Marker */}
+            {patrolPos && (
+              <g transform={`translate(${patrolPos.x}, ${patrolPos.y})`}>
+                <rect
+                  x="-54"
+                  y="-24"
+                  width="108"
+                  height="48"
+                  rx="12"
+                  fill="#3f6212"
+                  stroke="#090d16"
+                  strokeWidth="8"
+                />
+                <circle cx="-16" cy="-26" r="9" fill="#ef4444" stroke="#090d16" strokeWidth="4" />
+                <circle cx="16" cy="-26" r="9" fill="#3b82f6" stroke="#090d16" strokeWidth="4" />
+                <text
+                  x="0"
+                  y="10"
+                  textAnchor="middle"
+                  fill="#fef08a"
+                  fontFamily="Space Mono, monospace"
+                  fontSize="22"
+                  fontWeight="700"
+                >
+                  PATROL
+                </text>
+              </g>
+            )}
+
             {/* Live Player Position Dot */}
             {playerPos && (
               <g>
@@ -311,6 +352,10 @@ export function WardMapModal() {
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3.5 w-3.5 rounded-full border-2 border-outline bg-slate-600" />
               Storm Vent
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3.5 w-5 rounded border-2 border-outline bg-[#3f6212]" />
+              Patrol Jeep
             </span>
           </div>
           <span className="font-mono text-[11px] uppercase text-slate-600">

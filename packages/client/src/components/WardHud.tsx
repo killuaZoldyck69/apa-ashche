@@ -1,4 +1,6 @@
 import {
+  BAZAAR_CONFIG,
+  BAZAAR_EVENTS,
   COALITION_ABILITY_CONFIG,
   ROLE_METADATA,
   ROOM_CONSTANTS,
@@ -55,6 +57,9 @@ export function WardHud() {
   const sabotageEndsAt = useGameStore((s) => s.sabotageEndsAt);
   const rallyZoneId = useGameStore((s) => s.rallyZoneId);
   const rallyEndsAt = useGameStore((s) => s.rallyEndsAt);
+  const activeBazaarEvent = useGameStore((s) => s.activeBazaarEvent);
+  const bazaarEventEndsAt = useGameStore((s) => s.bazaarEventEndsAt);
+  const curfewFrozenUntil = useGameStore((s) => s.curfewFrozenUntil);
   const assignedTasks = useGameStore((s) => s.assignedTasks);
   const completedTasks = useGameStore((s) => s.completedTasks);
   const sabotageReadyAt = useGameStore((s) => s.sabotageReadyAt);
@@ -137,6 +142,15 @@ export function WardHud() {
       item.id === 'bus_chada_booth'
     ) {
       setActiveModal('defuse_arson');
+      return;
+    }
+
+    if (
+      !state.isDetained &&
+      state.activeBazaarEvent !== '' &&
+      item.id === BAZAAR_EVENTS[state.activeBazaarEvent].interactableId
+    ) {
+      setActiveModal('bazaar_stabilize');
       return;
     }
 
@@ -340,11 +354,30 @@ export function WardHud() {
       (activeSabotage === 'bus_arson' &&
         nearbyInteractable?.id === 'bus_chada_booth'));
 
+  const isFrozen = curfewFrozenUntil > nowTs;
+  const curfewLeft = isFrozen
+    ? Math.max(0, Math.ceil((curfewFrozenUntil - nowTs) / 1000))
+    : 0;
+  const bazaarMeta =
+    activeBazaarEvent !== '' ? BAZAAR_EVENTS[activeBazaarEvent] : null;
+  const bazaarLeft =
+    bazaarMeta && bazaarEventEndsAt > 0
+      ? Math.max(0, Math.ceil((bazaarEventEndsAt - nowTs) / 1000))
+      : 0;
+  const isBazaarSpot =
+    phase === 'street' &&
+    !isDetained &&
+    !isDefuseSpot &&
+    bazaarMeta !== null &&
+    nearbyInteractable?.id === bazaarMeta.interactableId;
+
   const useButtonLabel = isDefuseSpot
     ? 'FIX'
-    : phase === 'street' && myRole && isUndergroundRole(myRole)
-      ? 'FAKE'
-      : 'USE';
+    : isBazaarSpot
+      ? 'RESOLVE'
+      : phase === 'street' && myRole && isUndergroundRole(myRole)
+        ? 'FAKE'
+        : 'USE';
 
   const checklistTasks =
     phase === 'street' && assignedTasks.length > 0
@@ -552,11 +585,24 @@ export function WardHud() {
             </div>
             <span className="hidden h-4 w-[2px] bg-outline/25 sm:inline-block" />
             <span
-              className={`font-mono font-bold text-amber-800 ${
+              className={`font-mono font-bold ${
                 isCompact ? 'text-[10px]' : 'text-xs'
+              } ${
+                inflation >= BAZAAR_CONFIG.HIGH_INFLATION_PANIC_THRESHOLD
+                  ? 'animate-pulse rounded bg-panic px-1.5 py-0.5 text-white'
+                  : inflation >= 1.5
+                    ? 'text-amber-600'
+                    : 'text-amber-800'
               }`}
+              title={
+                inflation >= BAZAAR_CONFIG.HIGH_INFLATION_PANIC_THRESHOLD
+                  ? 'High inflation is raising Return Panic!'
+                  : undefined
+              }
             >
-              {isCompact ? `${inflation.toFixed(2)}x` : `INFLATION: ${inflation.toFixed(2)}x`}
+              {isCompact
+                ? `${inflation.toFixed(2)}x${inflation >= BAZAAR_CONFIG.HIGH_INFLATION_PANIC_THRESHOLD ? '🔥' : ''}`
+                : `INFLATION: ${inflation.toFixed(2)}x${inflation >= BAZAAR_CONFIG.HIGH_INFLATION_PANIC_THRESHOLD ? ' 🔥' : ''}`}
             </span>
             <span className="hidden h-4 w-[2px] bg-outline/25 sm:inline-block" />
             <span
@@ -579,6 +625,28 @@ export function WardHud() {
               {activeSabotage === 'desco_blackout'
                 ? '⚡ DESCO BLACKOUT — Karwan Bazar Meter!'
                 : `🔥 BUS ARSON — Defuse in ${arsonLeft}s!`}
+            </div>
+          )}
+
+          {bazaarMeta && (
+            <div
+              role="status"
+              className={`flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border-[3px] border-outline text-center font-display font-bold shadow-[0_3px_0_0_#090d16] ${
+                bazaarMeta.kind === 'tcb_subsidy_drop'
+                  ? 'bg-emerald-300 text-outline'
+                  : 'bg-amber-300 text-outline'
+              } ${isCompact ? 'px-2 py-0.5 text-[10px]' : 'px-3.5 py-1 text-xs'}`}
+            >
+              <span>🛒 {bazaarMeta.label}</span>
+              {!isCompact && (
+                <span className="font-bangla text-[11px]">
+                  ({bazaarMeta.banglaLabel})
+                </span>
+              )}
+              <span className="rounded border border-outline bg-white px-1.5 py-0.5 font-mono text-[9px] uppercase">
+                {getZoneMeta(bazaarMeta.zoneId).label.split(' & ')[0]} &bull;{' '}
+                {bazaarLeft}s
+              </span>
             </div>
           )}
 
@@ -713,8 +781,16 @@ export function WardHud() {
           )}
         </div>
 
-        {/* Bottom-Center: Toast + Lobby Start Bar */}
+        {/* Bottom-Center: Curfew Hold + Toast + Lobby Start Bar */}
         <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+          {isFrozen && phase === 'street' && (
+            <div
+              role="alert"
+              className="pointer-events-none animate-pulse rounded-2xl border-[3px] border-outline bg-panic px-3.5 py-2 text-center font-display text-xs font-bold uppercase text-white shadow-[0_4px_0_0_#090d16] sm:text-sm"
+            >
+              🚔 STOPPED BY ARMY PATROL — Release in {curfewLeft}s
+            </div>
+          )}
           {toastMessage && (
             <div
               role="status"
@@ -730,7 +806,7 @@ export function WardHud() {
         <div
           className={`pointer-events-auto grid shrink-0 grid-cols-2 ${
             isCompact || isTouch ? 'gap-2' : 'gap-2.5'
-          }`}
+          } ${isFrozen ? 'pointer-events-none opacity-45 grayscale' : ''}`}
         >
           {phase === 'street' && myRole && isCoalitionRole(myRole) ? (
             <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">

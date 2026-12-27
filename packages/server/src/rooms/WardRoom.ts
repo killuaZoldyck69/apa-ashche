@@ -2,7 +2,10 @@ import { schema, t, type SchemaType } from '@colyseus/schema';
 import { CloseCode, Room, type Client } from 'colyseus';
 import {
   ACTION_COOLDOWNS_MS,
+  ALL_BAZAAR_EVENTS,
   ALL_PHASE1_TASKS,
+  BAZAAR_CONFIG,
+  BAZAAR_EVENTS,
   BEAN_COLORS,
   BOITHOK_CONFIG,
   CCTV_CONFIG,
@@ -10,6 +13,8 @@ import {
   CLIENT_MESSAGES,
   COALITION_ABILITY_CONFIG,
   HANDLER_CONFIG,
+  PATROL_CONFIG,
+  PATROL_WAYPOINTS,
   PLAYER_CONFIG,
   RECONNECT_CONFIG,
   ROLE_REVEAL_DURATION_MS,
@@ -24,6 +29,8 @@ import {
   calculateCivicStability,
   evaluateWinCondition,
   generateRoomCode,
+  getEffectivePlayerSpeed,
+  getInflationPanicDriftPerSec,
   getInteractableById,
   getNextVentId,
   getZoneAtPosition,
@@ -35,7 +42,9 @@ import {
   isWithinInteractRange,
   normalizeRoomCode,
   resolveCircleWallCollisions,
+  shouldTriggerCurfewHold,
   stepDescoPower,
+  stepPatrolAlongWaypoints,
   tallyBoithokVotes,
   type AbilitySyncPayload,
   type ActionToastPayload,
@@ -43,6 +52,8 @@ import {
   type AudioTapeStatus,
   type AudioTapeSummary,
   type AudioTapesSyncPayload,
+  type BazaarEventKind,
+  type BazaarEventSyncPayload,
   type BkashOfferClosedPayload,
   type BkashOfferReceivedPayload,
   type BoithokChatMessage,
@@ -51,6 +62,7 @@ import {
   type CctvStatePayload,
   type CompleteTaskPayload,
   type CooldownSyncPayload,
+  type CurfewStoppedPayload,
   type EjectionResultPayload,
   type EvidenceLogSyncPayload,
   type FactionId,
@@ -106,6 +118,7 @@ export const PlayerState = schema(
     isDisconnected: t.boolean().default(false),
     isWatchingCctv: t.boolean().default(false),
     hat: t.string<HatId>().default('none'),
+    curfewFrozenUntil: t.number().default(0),
   },
   'PlayerState',
 );
@@ -126,6 +139,12 @@ export const WardRoomState = schema(
     cctvViewerCount: t.number().default(0),
     rallyZoneId: t.string<ZoneId | ''>().default(''),
     rallyEndsAt: t.number().default(0),
+    patrolActive: t.boolean().default(false),
+    patrolX: t.number().default(PATROL_WAYPOINTS[0].x),
+    patrolY: t.number().default(PATROL_WAYPOINTS[0].y),
+    patrolFacingLeft: t.boolean().default(false),
+    activeBazaarEvent: t.string<BazaarEventKind | ''>().default(''),
+    bazaarEventEndsAt: t.number().default(0),
     activeSabotage: t.string<ActiveSabotage>().default(''),
     sabotageEndsAt: t.number().default(0),
     meetingCallerId: t.string().default(''),
@@ -214,6 +233,13 @@ export class WardRoom extends Room<{
   private activeBribeOffers = new Map<string, InternalBribeOffer>();
   private roleAbilityState = new Map<string, AbilitySyncPayload>();
   private bribeCounter = 0;
+  // Strictly private curfew heat and immunity storage (never exposed on schema)
+  private playerHeatUntil = new Map<string, number>();
+  private patrolImmunityUntil = new Map<string, number>();
+  private patrolTargetIdx = 1;
+  private returnPanicExact = 15;
+  private nextBazaarEventAt = 0;
+  private lastBazaarEventKind: BazaarEventKind | null = null;
 
   override async onCreate(options?: Partial<JoinRoomOptions>) {
     const normalized =
@@ -228,7 +254,12 @@ export class WardRoom extends Room<{
 
     this.onMessage(CLIENT_MESSAGES.MOVE_INPUT, (client, payload: unknown) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || player.isDisconnected || player.isWatchingCctv) {
+      if (
+        !player ||
+        player.isDisconnected ||
+        player.isWatchingCctv ||
+        player.curfewFrozenUntil > Date.now()
+      ) {
         return;
       }
       if (this.state.phase !== 'lobby' && this.state.phase !== 'street') {
@@ -313,6 +344,10 @@ export class WardRoom extends Room<{
       this.handleUseCivicRally(client);
     });
 
+    this.onMessage(CLIENT_MESSAGES.STABILIZE_BAZAAR, (client) => {
+      this.handleStabilizeBazaar(client);
+    });
+
     this.setSimulationInterval(
       (deltaTime) => this.stepSimulation(deltaTime),
       1000 / PLAYER_CONFIG.TICK_RATE,
@@ -341,6 +376,7 @@ export class WardRoom extends Room<{
     player.isDisconnected = false;
     player.isWatchingCctv = false;
     player.hat = 'none';
+    player.curfewFrozenUntil = 0;
 
     this.state.players.set(client.sessionId, player);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
@@ -384,9 +420,64 @@ export class WardRoom extends Room<{
     this.earlyLockInScheduled = false;
   }
 
+  private setReturnPanic(value: number): void {
+    const clamped = Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0));
+    this.returnPanicExact = clamped;
+    this.state.returnPanic = Math.round(clamped);
+  }
+
+  private adjustReturnPanic(delta: number): void {
+    this.setReturnPanic(this.returnPanicExact + delta);
+  }
+
+  private markCurfewHeat(sessionId: string): void {
+    this.playerHeatUntil.set(sessionId, Date.now() + PATROL_CONFIG.HEAT_WINDOW_MS);
+  }
+
+  private isCurfewFrozen(client: Client, player: PlayerState): boolean {
+    if (player.curfewFrozenUntil > Date.now()) {
+      this.sendToast(client, '🚔 You are in Curfew Hold!', 'warning');
+      return true;
+    }
+    return false;
+  }
+
+  private broadcastBazaarEventSync(): void {
+    const payload: BazaarEventSyncPayload = {
+      kind: this.state.activeBazaarEvent === '' ? null : this.state.activeBazaarEvent,
+      endsAt: this.state.bazaarEventEndsAt,
+    };
+    this.broadcast(SERVER_MESSAGES.BAZAAR_EVENT_SYNC, payload);
+  }
+
+  private sendBazaarEventSyncToClient(client: Client): void {
+    const payload: BazaarEventSyncPayload = {
+      kind: this.state.activeBazaarEvent === '' ? null : this.state.activeBazaarEvent,
+      endsAt: this.state.bazaarEventEndsAt,
+    };
+    client.send(SERVER_MESSAGES.BAZAAR_EVENT_SYNC, payload);
+  }
+
+  private clearPatrolAndBazaarState(): void {
+    this.state.patrolActive = false;
+    this.state.patrolX = PATROL_WAYPOINTS[0].x;
+    this.state.patrolY = PATROL_WAYPOINTS[0].y;
+    this.state.patrolFacingLeft = false;
+    this.patrolTargetIdx = 1;
+    this.state.activeBazaarEvent = '';
+    this.state.bazaarEventEndsAt = 0;
+    this.nextBazaarEventAt = 0;
+    this.lastBazaarEventKind = null;
+    this.playerHeatUntil.clear();
+    this.patrolImmunityUntil.clear();
+    this.state.players.forEach((p) => {
+      p.curfewFrozenUntil = 0;
+    });
+  }
+
   private resetMeters(): void {
     this.state.civicStability = 0;
-    this.state.returnPanic = 15;
+    this.setReturnPanic(15);
     this.state.inflation = 1.25;
     this.descoPowerExact = 100;
     this.state.descoPower = 100;
@@ -401,6 +492,7 @@ export class WardRoom extends Room<{
     this.state.winnerFaction = '';
     this.state.winReason = '';
     this.state.phaseEndsAt = 0;
+    this.clearPatrolAndBazaarState();
   }
 
   private sendToast(
@@ -623,6 +715,9 @@ export class WardRoom extends Room<{
     }
     const player = this.state.players.get(client.sessionId);
     if (!player || player.isDetained || player.isDisconnected) {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) {
       return;
     }
     const station = getInteractableById('thana_cctv');
@@ -909,6 +1004,9 @@ export class WardRoom extends Room<{
     if (!sender || sender.isDetained || sender.isDisconnected) {
       return;
     }
+    if (this.isCurfewFrozen(client, sender)) {
+      return;
+    }
     if (this.playerRoles.get(client.sessionId) !== 'handler') {
       return;
     }
@@ -956,6 +1054,7 @@ export class WardRoom extends Room<{
         client.sessionId,
         now + HANDLER_CONFIG.BRIBE_COOLDOWN_MS,
       );
+      this.markCurfewHeat(client.sessionId);
       const targetCooldowns = this.getCooldowns(targetSessionId);
       targetCooldowns.sabotageReadyAt = 0;
       const targetClient = this.clients.find((c) => c.sessionId === targetSessionId);
@@ -1033,6 +1132,7 @@ export class WardRoom extends Room<{
       expiresAt,
     };
     targetClient?.send(SERVER_MESSAGES.BKASH_OFFER_RECEIVED, offerPayload);
+    this.markCurfewHeat(client.sessionId);
     this.sendHandlerStateSync(client.sessionId);
     this.sendToast(client, `Anonymous bKash offer sent to ${target.name}.`, 'info');
   }
@@ -1079,10 +1179,7 @@ export class WardRoom extends Room<{
         Math.max(0, currentOffshore - HANDLER_CONFIG.BRIBE_AMOUNT_TK),
       );
       target.walletTk += offer.amountTk;
-      this.state.returnPanic = Math.min(
-        100,
-        this.state.returnPanic + HANDLER_CONFIG.BRIBE_PANIC_DELTA,
-      );
+      this.adjustReturnPanic(HANDLER_CONFIG.BRIBE_PANIC_DELTA);
 
       if (handlerPlayer) {
         this.recordAuthenticTape(
@@ -1150,6 +1247,9 @@ export class WardRoom extends Room<{
     if (this.playerRoles.get(client.sessionId) !== 'journalist') {
       return;
     }
+    if (this.isCurfewFrozen(client, player)) {
+      return;
+    }
     const ability = this.roleAbilityState.get(client.sessionId);
     const now = Date.now();
     if (!ability || ability.usesLeft <= 0) {
@@ -1164,10 +1264,7 @@ export class WardRoom extends Room<{
 
     ability.usesLeft -= 1;
     ability.readyAt = now + COALITION_ABILITY_CONFIG.FACT_CHECK_COOLDOWN_MS;
-    this.state.returnPanic = Math.max(
-      0,
-      this.state.returnPanic + COALITION_ABILITY_CONFIG.FACT_CHECK_PANIC_DELTA,
-    );
+    this.adjustReturnPanic(COALITION_ABILITY_CONFIG.FACT_CHECK_PANIC_DELTA);
     this.sendAbilitySync(client.sessionId);
     this.broadcastToast(
       `📰 PRESS FACT-CHECK: Verified news calmed Ward 10 (${COALITION_ABILITY_CONFIG.FACT_CHECK_PANIC_DELTA}% Return Panic)!`,
@@ -1189,6 +1286,9 @@ export class WardRoom extends Room<{
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'student_lead') {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) {
       return;
     }
     const ability = this.roleAbilityState.get(client.sessionId);
@@ -1223,6 +1323,50 @@ export class WardRoom extends Room<{
       `📣 CIVIC RALLY at ${zoneLabel}! Chada blocked for 12s & Inflation lowered.`,
       'success',
     );
+  }
+
+  private handleStabilizeBazaar(client: Client): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.isDetained || player.isDisconnected) {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) {
+      return;
+    }
+    const kind = this.state.activeBazaarEvent;
+    if (kind === '') {
+      return;
+    }
+    const meta = BAZAAR_EVENTS[kind];
+    const station = getInteractableById(meta.interactableId);
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.sendToast(client, `Move closer to ${station?.label ?? meta.zoneId}.`, 'warning');
+      return;
+    }
+
+    this.state.inflation = Math.min(
+      2.5,
+      Math.max(1.0, Number((this.state.inflation + meta.stabilizeInflationDelta).toFixed(2))),
+    );
+    if (meta.stabilizePanicDelta !== 0) {
+      this.adjustReturnPanic(meta.stabilizePanicDelta);
+    }
+    player.walletTk += meta.rewardTk;
+    this.state.activeBazaarEvent = '';
+    this.state.bazaarEventEndsAt = 0;
+    this.nextBazaarEventAt = Date.now() + BAZAAR_CONFIG.INTERVAL_MS;
+    this.broadcastBazaarEventSync();
+    this.broadcastToast(
+      `✅ ${player.name} resolved ${meta.label}! (+৳${meta.rewardTk})`,
+      'success',
+    );
+    this.checkAndHandleWin();
   }
 
   private async handleStartMatch(client: Client): Promise<void> {
@@ -1370,6 +1514,7 @@ export class WardRoom extends Room<{
         this.state.phase = 'street';
         this.state.phaseEndsAt = 0;
         this.nextRumorAt = Date.now() + CCTV_CONFIG.RUMOR_INTERVAL_MS;
+        this.nextBazaarEventAt = Date.now() + BAZAAR_CONFIG.FIRST_EVENT_DELAY_MS;
         this.clearAllInputs();
       }
     }, ROLE_REVEAL_DURATION_MS);
@@ -1385,6 +1530,9 @@ export class WardRoom extends Room<{
     }
     const player = this.state.players.get(client.sessionId);
     if (!player || player.isDisconnected) {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) {
       return;
     }
     const role = this.playerRoles.get(client.sessionId);
@@ -1454,6 +1602,9 @@ export class WardRoom extends Room<{
     if (this.playerRoles.get(client.sessionId) !== 'sleeper') {
       return;
     }
+    if (this.isCurfewFrozen(client, player)) {
+      return;
+    }
 
     const kind = (payload as Partial<TriggerSabotagePayload> | null)?.kind;
     if (kind !== 'desco_blackout' && kind !== 'bus_arson') {
@@ -1481,7 +1632,8 @@ export class WardRoom extends Room<{
       this.state.sabotageEndsAt = 0;
       this.descoPowerExact = 0;
       this.state.descoPower = 0;
-      this.state.returnPanic = Math.min(100, this.state.returnPanic + 8);
+      this.adjustReturnPanic(8);
+      this.markCurfewHeat(client.sessionId);
       this.closeCctvForAll('DESCO Blackout active');
       this.recordAuthenticTape(
         player,
@@ -1497,6 +1649,7 @@ export class WardRoom extends Room<{
     } else {
       this.state.activeSabotage = 'bus_arson';
       this.state.sabotageEndsAt = now + ACTION_COOLDOWNS_MS.BUS_ARSON_DURATION;
+      this.markCurfewHeat(client.sessionId);
       this.recordAuthenticTape(
         player,
         'bus_arson',
@@ -1558,6 +1711,9 @@ export class WardRoom extends Room<{
     if (this.playerRoles.get(client.sessionId) !== 'sleeper') {
       return;
     }
+    if (this.isCurfewFrozen(client, player)) {
+      return;
+    }
 
     const now = Date.now();
     const cooldowns = this.getCooldowns(client.sessionId);
@@ -1601,6 +1757,7 @@ export class WardRoom extends Room<{
     player.y = nextVent.y;
     player.currentZone = getZoneAtPosition(player.x, player.y);
     cooldowns.ventReadyAt = now + ACTION_COOLDOWNS_MS.VENT;
+    this.markCurfewHeat(client.sessionId);
     this.recordAuthenticTape(
       player,
       'vent_activity',
@@ -1620,6 +1777,9 @@ export class WardRoom extends Room<{
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'muscle') {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) {
       return;
     }
 
@@ -1651,10 +1811,16 @@ export class WardRoom extends Room<{
         );
         return;
       }
-      player.walletTk += CHADA_REWARDS.BOOTH_SKIM;
-      this.state.inflation = Number((this.state.inflation + 0.08).toFixed(2));
-      this.state.returnPanic = Math.min(100, this.state.returnPanic + 5);
+      const fuelBonus =
+        this.state.activeBazaarEvent === 'fuel_hike'
+          ? BAZAAR_CONFIG.FUEL_HIKE_MUSCLE_BONUS_TK
+          : 0;
+      const totalSkim = CHADA_REWARDS.BOOTH_SKIM + fuelBonus;
+      player.walletTk += totalSkim;
+      this.state.inflation = Math.min(2.5, Number((this.state.inflation + 0.08).toFixed(2)));
+      this.adjustReturnPanic(5);
       cooldowns.chadaReadyAt = now + ACTION_COOLDOWNS_MS.CHADA;
+      this.markCurfewHeat(client.sessionId);
       this.recordAuthenticTape(
         player,
         'chada_extortion',
@@ -1664,7 +1830,9 @@ export class WardRoom extends Room<{
       this.sendCooldownSync(client);
       this.sendToast(
         client,
-        `Skimmed ৳${CHADA_REWARDS.BOOTH_SKIM} from Chada Booth!`,
+        fuelBonus > 0
+          ? `Skimmed ৳${totalSkim} (incl. +৳${fuelBonus} Fuel Hike bonus)!`
+          : `Skimmed ৳${CHADA_REWARDS.BOOTH_SKIM} from Chada Booth!`,
         'warning',
       );
       this.checkAndHandleWin();
@@ -1718,6 +1886,7 @@ export class WardRoom extends Room<{
       target.walletTk = Math.max(0, target.walletTk - stolen);
       player.walletTk += stolen;
       cooldowns.chadaReadyAt = now + ACTION_COOLDOWNS_MS.CHADA;
+      this.markCurfewHeat(client.sessionId);
       this.recordAuthenticTape(
         player,
         'chada_extortion',
@@ -1763,6 +1932,9 @@ export class WardRoom extends Room<{
       this.sendToast(client, 'OSD Ghosts cannot call a Boithok.', 'warning');
       return;
     }
+    if (this.isCurfewFrozen(client, player)) {
+      return;
+    }
     if (player.emergencyCallsLeft <= 0) {
       this.sendToast(client, 'No emergency Boithok calls remaining.', 'warning');
       return;
@@ -1799,6 +1971,7 @@ export class WardRoom extends Room<{
     this.clearAllBribeOffers('expired');
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
+    this.clearPatrolAndBazaarState();
     this.boithokVotes.clear();
     this.earlyLockInScheduled = false;
     this.clearAllInputs();
@@ -1971,10 +2144,7 @@ export class WardRoom extends Room<{
         wasSleeper = role ? isUndergroundRole(role) : false;
 
         if (role && isCoalitionRole(role)) {
-          this.state.returnPanic = Math.min(
-            100,
-            this.state.returnPanic + BOITHOK_CONFIG.QUALITY_ARREST_PANIC_PENALTY,
-          );
+          this.adjustReturnPanic(BOITHOK_CONFIG.QUALITY_ARREST_PANIC_PENALTY);
           qualityArrestTriggered = true;
         }
       }
@@ -2028,6 +2198,7 @@ export class WardRoom extends Room<{
       this.state.boithokReadyAt = Date.now() + BOITHOK_CONFIG.CALL_COOLDOWN_MS;
       this.state.phaseEndsAt = 0;
       this.nextRumorAt = Date.now() + CCTV_CONFIG.RUMOR_INTERVAL_MS;
+      this.nextBazaarEventAt = Date.now() + BAZAAR_CONFIG.INTERVAL_MS;
       this.clearAllInputs();
 
       this.state.players.forEach((p) => {
@@ -2137,6 +2308,7 @@ export class WardRoom extends Room<{
     this.clearAllBribeOffers('expired');
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
+    this.clearPatrolAndBazaarState();
 
     this.state.players.forEach((player, sessionId) => {
       const existing = this.matchRoster.get(sessionId);
@@ -2179,7 +2351,16 @@ export class WardRoom extends Room<{
     }
 
     if (this.state.phase === 'street') {
+      const now = Date.now();
       const dtSec = Math.min(0.25, Math.max(0, deltaTime / 1000));
+
+      // Clear expired curfew holds
+      this.state.players.forEach((p) => {
+        if (p.curfewFrozenUntil > 0 && now >= p.curfewFrozenUntil) {
+          p.curfewFrozenUntil = 0;
+        }
+      });
+
       const blackoutActive = this.state.activeSabotage === 'desco_blackout';
       this.descoPowerExact = stepDescoPower(
         this.descoPowerExact,
@@ -2209,8 +2390,8 @@ export class WardRoom extends Room<{
         this.closeCctvForAll('DESCO Grid depleted');
       }
 
-      if (this.nextRumorAt > 0 && Date.now() >= this.nextRumorAt) {
-        this.nextRumorAt = Date.now() + CCTV_CONFIG.RUMOR_INTERVAL_MS;
+      if (this.nextRumorAt > 0 && now >= this.nextRumorAt) {
+        this.nextRumorAt = now + CCTV_CONFIG.RUMOR_INTERVAL_MS;
         if (this.interceptedTapes.length < CCTV_CONFIG.MAX_INTERCEPTED_TAPES) {
           this.recordDeepfakeRumorTape();
         }
@@ -2219,10 +2400,158 @@ export class WardRoom extends Room<{
       if (
         this.state.rallyZoneId !== '' &&
         this.state.rallyEndsAt > 0 &&
-        Date.now() >= this.state.rallyEndsAt
+        now >= this.state.rallyEndsAt
       ) {
         this.state.rallyZoneId = '';
         this.state.rallyEndsAt = 0;
+      }
+
+      // Passive Panic creep when inflation stays >= 1.75x
+      const driftPerSec = getInflationPanicDriftPerSec(this.state.inflation);
+      if (driftPerSec > 0) {
+        this.adjustReturnPanic(driftPerSec * dtSec);
+        this.checkAndHandleWin();
+        if (this.state.phase !== 'street') {
+          return;
+        }
+      }
+
+      // Dynamic Bazaar Inflation Events
+      if (this.state.activeBazaarEvent === '') {
+        if (this.nextBazaarEventAt > 0 && now >= this.nextBazaarEventAt) {
+          const candidates = ALL_BAZAAR_EVENTS.filter(
+            (k) => k !== this.lastBazaarEventKind,
+          );
+          const pick =
+            candidates[Math.floor(Math.random() * candidates.length)] ??
+            ALL_BAZAAR_EVENTS[0];
+          const meta = BAZAAR_EVENTS[pick];
+          this.lastBazaarEventKind = pick;
+          this.state.activeBazaarEvent = pick;
+          this.state.bazaarEventEndsAt = now + BAZAAR_CONFIG.DURATION_MS;
+          if (meta.initialInflationDelta !== 0) {
+            this.state.inflation = Math.min(
+              2.5,
+              Math.max(
+                1.0,
+                Number((this.state.inflation + meta.initialInflationDelta).toFixed(2)),
+              ),
+            );
+          }
+          this.broadcastBazaarEventSync();
+          const zoneLabel = getZoneMeta(meta.zoneId).label.split(' & ')[0];
+          this.broadcastToast(
+            `🛒 ${meta.label} (${zoneLabel}) — ${meta.actionLabel}!`,
+            pick === 'tcb_subsidy_drop' ? 'success' : 'warning',
+          );
+        }
+      } else if (now >= this.state.bazaarEventEndsAt) {
+        const meta = BAZAAR_EVENTS[this.state.activeBazaarEvent];
+        this.state.activeBazaarEvent = '';
+        this.state.bazaarEventEndsAt = 0;
+        this.nextBazaarEventAt = now + BAZAAR_CONFIG.INTERVAL_MS;
+        this.broadcastBazaarEventSync();
+        if (meta.expirePanicDelta > 0) {
+          this.adjustReturnPanic(meta.expirePanicDelta);
+          this.broadcastToast(
+            `⚠️ ${meta.label} went unresolved (+${meta.expirePanicDelta}% Return Panic)!`,
+            'danger',
+          );
+          this.checkAndHandleWin();
+          if (this.state.phase !== 'street') {
+            return;
+          }
+        }
+      }
+
+      // AI Army Patrol Jeep deployment, movement, and curfew sweep
+      const shouldDeploy =
+        this.state.returnPanic >= PATROL_CONFIG.DEPLOY_PANIC_THRESHOLD ||
+        this.state.activeSabotage === 'bus_arson';
+      const shouldWithdraw =
+        this.state.returnPanic < PATROL_CONFIG.WITHDRAW_PANIC_THRESHOLD &&
+        this.state.activeSabotage !== 'bus_arson';
+
+      if (!this.state.patrolActive && shouldDeploy) {
+        this.state.patrolActive = true;
+        this.state.patrolX = PATROL_WAYPOINTS[0].x;
+        this.state.patrolY = PATROL_WAYPOINTS[0].y;
+        this.state.patrolFacingLeft = false;
+        this.patrolTargetIdx = 1;
+        this.broadcastToast(
+          '🚔 CURFEW ALERT: Army Patrol Jeep deployed to Dhaka Ward 10!',
+          'warning',
+        );
+      } else if (this.state.patrolActive && shouldWithdraw) {
+        this.state.patrolActive = false;
+        this.broadcastToast(
+          '🚔 Return Panic eased — Army Patrol standing down.',
+          'info',
+        );
+      }
+
+      if (this.state.patrolActive) {
+        const step = stepPatrolAlongWaypoints(
+          this.state.patrolX,
+          this.state.patrolY,
+          this.patrolTargetIdx,
+          PATROL_WAYPOINTS,
+          PATROL_CONFIG.SPEED,
+          dtSec,
+          this.state.patrolFacingLeft,
+        );
+        this.state.patrolX = step.x;
+        this.state.patrolY = step.y;
+        this.patrolTargetIdx = step.targetIdx;
+        this.state.patrolFacingLeft = step.facingLeft;
+
+        this.state.players.forEach((p, sid) => {
+          if (p.isDisconnected) {
+            return;
+          }
+          const dist = Math.hypot(p.x - this.state.patrolX, p.y - this.state.patrolY);
+          const hasHeat = (this.playerHeatUntil.get(sid) ?? 0) > now;
+          const hasImmunity = (this.patrolImmunityUntil.get(sid) ?? 0) > now;
+          if (
+            shouldTriggerCurfewHold({
+              dist,
+              sweepRadius: PATROL_CONFIG.SWEEP_RADIUS,
+              hasHeat,
+              isDetained: p.isDetained,
+              isFrozen: p.curfewFrozenUntil > now,
+              hasImmunity,
+            })
+          ) {
+            const releasedAt = now + PATROL_CONFIG.HOLD_DURATION_MS;
+            p.curfewFrozenUntil = releasedAt;
+            this.patrolImmunityUntil.set(
+              sid,
+              releasedAt + PATROL_CONFIG.IMMUNITY_AFTER_RELEASE_MS,
+            );
+            this.inputMap.set(sid, { dx: 0, dy: 0 });
+            if (p.isWatchingCctv) {
+              p.isWatchingCctv = false;
+              this.recountCctvViewers();
+              const cl = this.clients.find((c) => c.sessionId === sid);
+              cl?.send(SERVER_MESSAGES.CCTV_STATE, {
+                isOpen: false,
+                reason: 'Stopped by Army Patrol',
+              });
+            }
+            const stoppedPayload: CurfewStoppedPayload = {
+              sessionId: sid,
+              playerName: p.name,
+              zoneId: p.currentZone,
+              releasedAt,
+            };
+            this.broadcast(SERVER_MESSAGES.CURFEW_STOPPED, stoppedPayload);
+            const zoneLabel = getZoneMeta(p.currentZone).label.split(' & ')[0];
+            this.broadcastToast(
+              `🚔 CHECKPOINT HOLD: Army Patrol stopped ${p.name} for suspicious activity in ${zoneLabel}!`,
+              'danger',
+            );
+          }
+        });
       }
     }
 
@@ -2232,7 +2561,7 @@ export class WardRoom extends Room<{
       this.state.sabotageEndsAt > 0 &&
       Date.now() >= this.state.sabotageEndsAt
     ) {
-      this.state.returnPanic = Math.min(100, this.state.returnPanic + 30);
+      this.adjustReturnPanic(30);
       this.state.activeSabotage = '';
       this.state.sabotageEndsAt = 0;
       this.broadcastToast(
@@ -2245,8 +2574,17 @@ export class WardRoom extends Room<{
       }
     }
 
+    const effectiveSpeed = getEffectivePlayerSpeed(
+      PLAYER_CONFIG.SPEED,
+      this.state.activeBazaarEvent,
+    );
+    const simNow = Date.now();
     this.state.players.forEach((player, sessionId) => {
-      if (player.isDisconnected || player.isWatchingCctv) {
+      if (
+        player.isDisconnected ||
+        player.isWatchingCctv ||
+        player.curfewFrozenUntil > simNow
+      ) {
         return;
       }
       const input = this.inputMap.get(sessionId);
@@ -2257,7 +2595,14 @@ export class WardRoom extends Room<{
       // OSD Ghosts pass through interior walls while staying clamped to MAP_BOUNDS
       const walls =
         this.state.phase === 'street' && player.isDetained ? [] : WALL_RECTS;
-      const next = stepPlayerPosition(player.x, player.y, input, deltaTime, walls);
+      const next = stepPlayerPosition(
+        player.x,
+        player.y,
+        input,
+        deltaTime,
+        walls,
+        effectiveSpeed,
+      );
       player.x = next.x;
       player.y = next.y;
       player.currentZone = getZoneAtPosition(next.x, next.y);
@@ -2312,6 +2657,7 @@ export class WardRoom extends Room<{
       this.sendAudioTapesToClient(client);
       this.sendHandlerStateSync(client.sessionId);
       this.sendAbilitySync(client.sessionId);
+      this.sendBazaarEventSyncToClient(client);
       for (const offer of this.activeBribeOffers.values()) {
         if (offer.targetSessionId === client.sessionId && Date.now() < offer.expiresAt) {
           const offerPayload: BkashOfferReceivedPayload = {
@@ -2371,6 +2717,8 @@ export class WardRoom extends Room<{
     this.handlerFunds.delete(sessionId);
     this.handlerBribeReadyAt.delete(sessionId);
     this.roleAbilityState.delete(sessionId);
+    this.playerHeatUntil.delete(sessionId);
+    this.patrolImmunityUntil.delete(sessionId);
 
     // Clean up any pending bribe offers involving the leaving player
     const offersToCancel: InternalBribeOffer[] = [];
@@ -2494,6 +2842,8 @@ export class WardRoom extends Room<{
     this.handlerFunds.clear();
     this.handlerBribeReadyAt.clear();
     this.roleAbilityState.clear();
+    this.playerHeatUntil.clear();
+    this.patrolImmunityUntil.clear();
     console.log(`[WardRoom] Disposed ${this.roomId} (roomCode=${this.state.roomCode})`);
   }
 }

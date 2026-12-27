@@ -29,6 +29,13 @@ interface LiveFeedPlayer {
   facingLeft: boolean;
 }
 
+interface LiveFeedPatrol {
+  active: boolean;
+  x: number;
+  y: number;
+  facingLeft: boolean;
+}
+
 function buildSinePath(freqHz: number, phaseOffset: number): string {
   const width = 260;
   const height = 68;
@@ -49,11 +56,13 @@ function buildSinePath(freqHz: number, phaseOffset: number): string {
 function ZoneCameraFeed({
   cam,
   players,
+  patrol,
   activeSabotage,
   pulseTick,
 }: {
   cam: CctvCameraDef;
   players: LiveFeedPlayer[];
+  patrol: LiveFeedPatrol;
   activeSabotage: string;
   pulseTick: number;
 }) {
@@ -65,6 +74,12 @@ function ZoneCameraFeed({
       p.y >= zone.y &&
       p.y <= zone.y + zone.h,
   );
+  const patrolInZone =
+    patrol.active &&
+    patrol.x >= zone.x &&
+    patrol.x <= zone.x + zone.w &&
+    patrol.y >= zone.y &&
+    patrol.y <= zone.y + zone.h;
   const recOn = pulseTick % 2 === 0;
   const viewPad = 24;
 
@@ -216,6 +231,46 @@ function ZoneCameraFeed({
             />
           ))}
 
+          {/* Mini live Army Patrol Jeep inside camera viewport */}
+          {patrolInZone && (
+            <g transform={`translate(${patrol.x}, ${patrol.y}) scale(${patrol.facingLeft ? -1 : 1}, 1)`}>
+              <rect
+                x="-52"
+                y="-22"
+                width="104"
+                height="44"
+                rx="10"
+                fill="#3f6212"
+                stroke="#090d16"
+                strokeWidth="7"
+              />
+              <rect
+                x="10"
+                y="-14"
+                width="26"
+                height="16"
+                rx="4"
+                fill="#0f172a"
+              />
+              <circle
+                cx="-12"
+                cy="-26"
+                r="8"
+                fill={pulseTick % 2 === 0 ? '#ef4444' : '#7f1d1d'}
+                stroke="#090d16"
+                strokeWidth="4"
+              />
+              <circle
+                cx="12"
+                cy="-26"
+                r="8"
+                fill={pulseTick % 2 === 0 ? '#1e3a8a' : '#3b82f6'}
+                stroke="#090d16"
+                strokeWidth="4"
+              />
+            </g>
+          )}
+
           {/* Live non-detained players in this zone */}
           {zonePlayers.map((p) => (
             <g key={p.sessionId} transform={`translate(${p.x}, ${p.y})`}>
@@ -285,6 +340,12 @@ export function ThanaCctvModal() {
   const stampEvidence = useGameStore((s) => s.stampEvidence);
 
   const [players, setPlayers] = useState<LiveFeedPlayer[]>([]);
+  const [patrol, setPatrol] = useState<LiveFeedPatrol>({
+    active: false,
+    x: 0,
+    y: 0,
+    facingLeft: false,
+  });
   const [pulseTick, setPulseTick] = useState(0);
   const [selectedTapeId, setSelectedTapeId] = useState<string | null>(null);
   const [tunerHz, setTunerHz] = useState(500);
@@ -330,6 +391,12 @@ export function ThanaCctvModal() {
           });
         });
         setPlayers(snapshot);
+        setPatrol({
+          active: Boolean(room.state?.patrolActive),
+          x: room.state?.patrolX ?? 0,
+          y: room.state?.patrolY ?? 0,
+          facingLeft: Boolean(room.state?.patrolFacingLeft),
+        });
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -463,6 +530,7 @@ export function ThanaCctvModal() {
                 key={cam.id}
                 cam={cam}
                 players={players}
+                patrol={patrol}
                 activeSabotage={activeSabotage}
                 pulseTick={pulseTick}
               />

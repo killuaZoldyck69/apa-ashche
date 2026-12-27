@@ -4,6 +4,7 @@ import {
   INTERACTABLES,
   JOYSTICK_CONFIG,
   MAP_BOUNDS,
+  PATROL_CONFIG,
   WALL_RECTS,
   ZONE_RECTS,
   getZoneMeta,
@@ -27,6 +28,8 @@ interface AvatarVisual {
   bodyGraphics: Phaser.GameObjects.Graphics;
   hatGraphics: Phaser.GameObjects.Graphics;
   ghostHalo: Phaser.GameObjects.Graphics;
+  curfewRing: Phaser.GameObjects.Graphics;
+  curfewText: Phaser.GameObjects.Text;
   nameText: Phaser.GameObjects.Text;
   reconnectText: Phaser.GameObjects.Text;
   player: PlayerState;
@@ -56,6 +59,11 @@ export class CourtyardScene extends Phaser.Scene {
   private rallyGraphics: Phaser.GameObjects.Graphics | null = null;
   private rallyLabelText: Phaser.GameObjects.Text | null = null;
   private cctvLedGraphics: Phaser.GameObjects.Graphics | null = null;
+  private patrolContainer: Phaser.GameObjects.Container | null = null;
+  private patrolBodyGroup: Phaser.GameObjects.Container | null = null;
+  private patrolSweepGraphics: Phaser.GameObjects.Graphics | null = null;
+  private patrolSirenRed: Phaser.GameObjects.Graphics | null = null;
+  private patrolSirenBlue: Phaser.GameObjects.Graphics | null = null;
   private blackoutMaskCitizen: Phaser.GameObjects.Image | null = null;
   private blackoutMaskSleeper: Phaser.GameObjects.Image | null = null;
   private blackoutFill: Phaser.GameObjects.Graphics | null = null;
@@ -103,6 +111,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.cctvLedGraphics = this.add.graphics();
     this.cctvLedGraphics.setDepth(50);
 
+    this.setupPatrolJeep();
     this.setupBlackoutOverlay();
 
     this.cameras.main.setBounds(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
@@ -600,6 +609,11 @@ export class CourtyardScene extends Phaser.Scene {
     ghostHalo.setVisible(false);
     container.add(ghostHalo);
 
+    // Pulsing amber/black Curfew Hold ring around feet (shown while curfew frozen)
+    const curfewRing = this.add.graphics();
+    curfewRing.setVisible(false);
+    container.add(curfewRing);
+
     const isMe = sessionId === mySessionId;
     const nameText = this.add
       .text(0, -48, this.formatNameplate(player.name, player.isHost), {
@@ -614,8 +628,21 @@ export class CourtyardScene extends Phaser.Scene {
 
     container.add(nameText);
 
+    const curfewText = this.add
+      .text(0, -70, '🚔 CURFEW HOLD', {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#090d16',
+        backgroundColor: '#f59e0b',
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+    container.add(curfewText);
+
     const reconnectText = this.add
-      .text(0, -68, 'RECONNECTING...', {
+      .text(0, -90, 'RECONNECTING...', {
         fontFamily: 'Space Mono, monospace',
         fontSize: '11px',
         fontStyle: 'bold',
@@ -652,6 +679,8 @@ export class CourtyardScene extends Phaser.Scene {
       bodyGraphics: body,
       hatGraphics,
       ghostHalo,
+      curfewRing,
+      curfewText,
       nameText,
       reconnectText,
       player,
@@ -795,6 +824,97 @@ export class CourtyardScene extends Phaser.Scene {
     canvasTex.refresh();
   }
 
+  private setupPatrolJeep(): void {
+    const container = this.add.container(1200, 1120);
+    container.setDepth(1120);
+    container.setVisible(false);
+
+    const sweep = this.add.graphics();
+    container.add(sweep);
+
+    const bodyGroup = this.add.container(0, 0);
+
+    // Shadow
+    const shadow = this.add.graphics();
+    shadow.fillStyle(0x090d16, 0.35);
+    shadow.fillEllipse(0, 28, 128, 28);
+    bodyGroup.add(shadow);
+
+    // Olive-green armored jeep body
+    const jeep = this.add.graphics();
+    jeep.fillStyle(0x3f6212, 1);
+    jeep.lineStyle(3.5, 0x090d16, 1);
+    jeep.fillRoundedRect(-54, -22, 108, 44, 12);
+    jeep.strokeRoundedRect(-54, -22, 108, 44, 12);
+
+    // Rear spare wheel
+    jeep.fillStyle(0x1e293b, 1);
+    jeep.fillRoundedRect(-62, -10, 10, 20, 4);
+    jeep.strokeRoundedRect(-62, -10, 10, 20, 4);
+
+    // Lower dark trim
+    jeep.fillStyle(0x365314, 1);
+    jeep.fillRect(-50, 6, 100, 12);
+
+    // Windshield & side window
+    jeep.fillStyle(0x0f172a, 1);
+    jeep.fillRoundedRect(12, -15, 28, 18, 5);
+    jeep.strokeRoundedRect(12, -15, 28, 18, 5);
+    jeep.fillStyle(0x334155, 1);
+    jeep.fillRoundedRect(-36, -15, 42, 18, 5);
+    jeep.strokeRoundedRect(-36, -15, 42, 18, 5);
+
+    // Headlight
+    jeep.fillStyle(0xfef08a, 1);
+    jeep.fillRoundedRect(49, 2, 7, 10, 2);
+
+    // Wheels
+    jeep.fillStyle(0x0f172a, 1);
+    jeep.fillCircle(-32, 22, 11);
+    jeep.strokeCircle(-32, 22, 11);
+    jeep.fillCircle(32, 22, 11);
+    jeep.strokeCircle(32, 22, 11);
+    jeep.fillStyle(0x94a3b8, 1);
+    jeep.fillCircle(-32, 22, 4);
+    jeep.fillCircle(32, 22, 4);
+    bodyGroup.add(jeep);
+
+    // Alternating roof siren lights
+    const sirenRed = this.add.graphics();
+    sirenRed.fillStyle(0xef4444, 1);
+    sirenRed.lineStyle(2, 0x090d16, 1);
+    sirenRed.fillRoundedRect(-12, -31, 13, 9, 3);
+    sirenRed.strokeRoundedRect(-12, -31, 13, 9, 3);
+    bodyGroup.add(sirenRed);
+
+    const sirenBlue = this.add.graphics();
+    sirenBlue.fillStyle(0x3b82f6, 1);
+    sirenBlue.lineStyle(2, 0x090d16, 1);
+    sirenBlue.fillRoundedRect(1, -31, 13, 9, 3);
+    sirenBlue.strokeRoundedRect(1, -31, 13, 9, 3);
+    bodyGroup.add(sirenBlue);
+
+    container.add(bodyGroup);
+
+    const badge = this.add
+      .text(0, -45, 'ARMY PATROL', {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        backgroundColor: '#090d16',
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(0.5);
+    container.add(badge);
+
+    this.patrolContainer = container;
+    this.patrolBodyGroup = bodyGroup;
+    this.patrolSweepGraphics = sweep;
+    this.patrolSirenRed = sirenRed;
+    this.patrolSirenBlue = sirenBlue;
+  }
+
   private setupBlackoutOverlay(): void {
     this.createBlackoutTexture('blackout_220', 220);
     this.createBlackoutTexture('blackout_340', 340);
@@ -918,11 +1038,14 @@ export class CourtyardScene extends Phaser.Scene {
       activeModal,
       phase,
       isDetained: localIsDetained,
+      curfewFrozenUntil,
     } = useGameStore.getState();
+    const nowMs = Date.now();
     const canMove =
       !isMapOpen &&
       !isCctvOpen &&
       activeModal === null &&
+      curfewFrozenUntil <= nowMs &&
       (phase === 'lobby' || phase === 'street');
 
     if (this.cctvLedGraphics) {
@@ -994,7 +1117,23 @@ export class CourtyardScene extends Phaser.Scene {
       avatar.bodyGroup.setScale(avatar.player.facingLeft ? -1 : 1, 1);
 
       const disconnected = Boolean(avatar.player.isDisconnected);
+      const isFrozen =
+        typeof avatar.player.curfewFrozenUntil === 'number' &&
+        avatar.player.curfewFrozenUntil > nowMs;
       avatar.reconnectText.setVisible(disconnected);
+      avatar.curfewText.setVisible(isFrozen);
+
+      if (isFrozen) {
+        const ringPulse = 0.5 + 0.5 * Math.sin(time * 0.014);
+        avatar.curfewRing.clear();
+        avatar.curfewRing.lineStyle(5, 0xf59e0b, 0.7 + ringPulse * 0.3);
+        avatar.curfewRing.strokeEllipse(0, 20, 58 + ringPulse * 10, 24 + ringPulse * 4);
+        avatar.curfewRing.lineStyle(2.5, 0x090d16, 0.9);
+        avatar.curfewRing.strokeEllipse(0, 20, 62 + ringPulse * 10, 26 + ringPulse * 4);
+        avatar.curfewRing.setVisible(true);
+      } else {
+        avatar.curfewRing.setVisible(false);
+      }
 
       if (avatar.player.isDetained) {
         avatar.container.setVisible(localIsDetained);
@@ -1007,6 +1146,40 @@ export class CourtyardScene extends Phaser.Scene {
         avatar.ghostHalo.setVisible(false);
       }
     });
+
+    // Update AI Army Patrol Jeep interpolation & pulsing sweep radius
+    const roomState = useGameStore.getState().room?.state;
+    if (this.patrolContainer && this.patrolBodyGroup && this.patrolSweepGraphics) {
+      const patrolActive = Boolean(roomState?.patrolActive) && phase === 'street';
+      this.patrolContainer.setVisible(patrolActive);
+      if (patrolActive && roomState) {
+        const tx = roomState.patrolX;
+        const ty = roomState.patrolY;
+        const dxp = tx - this.patrolContainer.x;
+        const dyp = ty - this.patrolContainer.y;
+        if (dxp * dxp + dyp * dyp > 300 * 300) {
+          this.patrolContainer.setPosition(tx, ty);
+        } else {
+          this.patrolContainer.setPosition(
+            Phaser.Math.Linear(this.patrolContainer.x, tx, alpha),
+            Phaser.Math.Linear(this.patrolContainer.y, ty, alpha),
+          );
+        }
+        this.patrolContainer.setDepth(this.patrolContainer.y + 8);
+        this.patrolBodyGroup.setScale(roomState.patrolFacingLeft ? -1 : 1, 1);
+
+        const pPulse = 0.5 + 0.5 * Math.sin(time * 0.008);
+        this.patrolSweepGraphics.clear();
+        this.patrolSweepGraphics.fillStyle(0xf59e0b, 0.09 + pPulse * 0.05);
+        this.patrolSweepGraphics.fillCircle(0, 4, PATROL_CONFIG.SWEEP_RADIUS);
+        this.patrolSweepGraphics.lineStyle(4, 0xef4444, 0.45 + pPulse * 0.35);
+        this.patrolSweepGraphics.strokeCircle(0, 4, PATROL_CONFIG.SWEEP_RADIUS);
+
+        const flashRed = Math.floor(time / 220) % 2 === 0;
+        this.patrolSirenRed?.setAlpha(flashRed ? 1 : 0.35);
+        this.patrolSirenBlue?.setAlpha(flashRed ? 0.35 : 1);
+      }
+    }
 
     if (canMove) {
       this.updateProximityHighlight(time);

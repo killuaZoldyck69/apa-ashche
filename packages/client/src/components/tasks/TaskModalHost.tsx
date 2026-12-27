@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { BazaarStabilizeModal } from '../BazaarStabilizeModal';
 import { BkashBribeModal } from '../BkashBribeModal';
 import { SabotageMenu } from '../SabotageMenu';
 import { WardrobeModal } from '../WardrobeModal';
@@ -39,6 +40,8 @@ export function TaskModalHost() {
       return <WardrobeModal />;
     case 'bkash_bribe':
       return <BkashBribeModal />;
+    case 'bazaar_stabilize':
+      return <BazaarStabilizeModal />;
     default:
       return null;
   }

@@ -110,6 +110,24 @@ export {
 } from './abilities.js';
 
 export {
+  ALL_BAZAAR_EVENTS,
+  BAZAAR_CONFIG,
+  BAZAAR_EVENTS,
+  PATROL_CONFIG,
+  PATROL_WAYPOINTS,
+  getEffectivePlayerSpeed,
+  getInflationPanicDriftPerSec,
+  shouldTriggerCurfewHold,
+  stepPatrolAlongWaypoints,
+  type BazaarEventKind,
+  type BazaarEventMeta,
+  type BazaarEventSyncPayload,
+  type CurfewStoppedPayload,
+  type PatrolStepResult,
+  type PatrolWaypoint,
+} from './patrolAndEvents.js';
+
+export {
   JOYSTICK_CONFIG,
   RECONNECT_CONFIG,
   computeJoystickVector,
@@ -184,6 +202,7 @@ export const CLIENT_MESSAGES = {
   RESPOND_BKASH_BRIBE: 'respond_bkash_bribe',
   USE_FACT_CHECK: 'use_fact_check',
   USE_CIVIC_RALLY: 'use_civic_rally',
+  STABILIZE_BAZAAR: 'stabilize_bazaar',
 } as const;
 
 export const SERVER_MESSAGES = {
@@ -203,6 +222,8 @@ export const SERVER_MESSAGES = {
   BKASH_OFFER_RECEIVED: 'bkash_offer_received',
   BKASH_OFFER_CLOSED: 'bkash_offer_closed',
   ABILITY_SYNC: 'ability_sync',
+  CURFEW_STOPPED: 'curfew_stopped',
+  BAZAAR_EVENT_SYNC: 'bazaar_event_sync',
 } as const;
 
 export interface MoveInputPayload {
