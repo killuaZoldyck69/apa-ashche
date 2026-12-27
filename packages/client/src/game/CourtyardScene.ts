@@ -27,9 +27,14 @@ import {
 import { drawHatGraphics } from './drawHatGraphics';
 import { getVirtualMoveInput, resetVirtualMoveInput } from './inputBridge';
 import {
+  createKarwanTrainController,
+  type KarwanTrainController,
+} from './zones/createKarwanTrain';
+import {
   createShahbaghMetroController,
   type ShahbaghMetroController,
 } from './zones/createMetroTrain';
+import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
 import {
   ZONE_ART_CONFIG,
@@ -97,7 +102,9 @@ export class CourtyardScene extends Phaser.Scene {
   private lastCompletedTaskCount = 0;
   private failedZoneAssets = new Set<string>();
   private shahbaghOverheadImage: Phaser.GameObjects.Image | null = null;
+  private karwanOverheadImage: Phaser.GameObjects.Image | null = null;
   private metroController: ShahbaghMetroController | null = null;
+  private karwanTrainController: KarwanTrainController | null = null;
   private debugCleanup: (() => void) | null = null;
   private isShuttingDown = false;
 
@@ -132,16 +139,22 @@ export class CourtyardScene extends Phaser.Scene {
     this.lastSentDy = 0;
     this.lastNearbyId = null;
     this.shahbaghOverheadImage = null;
+    this.karwanOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
 
     this.drawZonesAndFloors();
     this.drawLandmarks();
     this.drawWalls();
     drawShahbaghSignboards(this);
+    drawKarwanBazarSignboards(this);
     this.drawOverheadLayers();
     this.metroController = createShahbaghMetroController(
       this,
       getZoneMeta('shahbagh'),
+    );
+    this.karwanTrainController = createKarwanTrainController(
+      this,
+      getZoneMeta('karwan_bazar'),
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -495,9 +508,17 @@ export class CourtyardScene extends Phaser.Scene {
           .setOrigin(0, 0)
           .setDisplaySize(zone.w, zone.h)
           .setDepth(30)
-          .setAlpha(zone.id === 'shahbagh' ? 0.92 : 0.82);
+          .setAlpha(
+            zone.id === 'shahbagh'
+              ? 0.92
+              : zone.id === 'karwan_bazar'
+                ? 0.9
+                : 0.82,
+          );
         if (zone.id === 'shahbagh') {
           this.shahbaghOverheadImage = img;
+        } else if (zone.id === 'karwan_bazar') {
+          this.karwanOverheadImage = img;
         }
         continue;
       }
@@ -918,6 +939,9 @@ export class CourtyardScene extends Phaser.Scene {
     // 7. Three Storm Vents
     const vents = INTERACTABLES.filter((i) => i.kind === 'vent');
     for (const vent of vents) {
+      if (hasBg(vent.zoneId)) {
+        continue;
+      }
       g.fillStyle(0x334155, 1);
       g.lineStyle(4, 0x090d16, 1);
       g.fillCircle(vent.x, vent.y, 34);
@@ -1943,6 +1967,35 @@ export class CourtyardScene extends Phaser.Scene {
       currentOverheadAlpha,
       localAv?.player.currentZone ?? null,
     );
+    this.karwanTrainController?.update(
+      Date.now(),
+      localAv?.player.currentZone ?? null,
+    );
+
+    // Smart walk-under fade for Karwan Bazar wholesale canopies
+    if (this.karwanOverheadImage) {
+      let targetAlpha = 0.9;
+      if (localAv) {
+        const kz = getZoneMeta('karwan_bazar');
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const underCanopies =
+          px >= kz.x + kz.w * 0.28 &&
+          px <= kz.x + kz.w * 0.82 &&
+          py >= kz.y + kz.h * 0.04 &&
+          py <= kz.y + kz.h * 0.58;
+        if (underCanopies) {
+          targetAlpha = 0.38;
+        }
+      }
+      this.karwanOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.karwanOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
   }
 
   private handleTeardown(): void {
@@ -1955,7 +2008,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.debugCleanup = null;
     this.metroController?.destroy();
     this.metroController = null;
+    this.karwanTrainController?.destroy();
+    this.karwanTrainController = null;
     this.shahbaghOverheadImage = null;
+    this.karwanOverheadImage = null;
 
     resetVirtualMoveInput();
     this.sendMoveInput(0, 0);

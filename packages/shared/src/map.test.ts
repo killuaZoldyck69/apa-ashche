@@ -2,17 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   COLLISION_RECTS,
+  INTERACTABLES,
   OBSTACLE_RECTS,
   SHAHBAGH_SPAWN,
   SHAHBAGH_SPAWN_POINTS,
   WALL_RECTS,
   getZoneAtPosition,
+  getZoneMeta,
   resolveCircleWallCollisions,
 } from './map.js';
 
 const PLAYER_RADIUS = 22;
 
-test('OBSTACLE_RECTS defines 5 Shahbagh landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
+test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
   const ids = new Set(OBSTACLE_RECTS.map((o) => o.id));
   assert.deepEqual(ids, new Set([
     'shahbagh_bsmmu',
@@ -20,11 +22,24 @@ test('OBSTACLE_RECTS defines 5 Shahbagh landmark boxes and COLLISION_RECTS combi
     'shahbagh_museum_flowers',
     'shahbagh_suhrawardy',
     'shahbagh_planter_core',
+    'bazar_tcb_bhaban',
+    'bazar_saarc_fountain',
+    'bazar_rail_corridor',
+    'bazar_lpg_cage',
+    'bazar_tea_stall',
+    'bazar_center_stalls',
   ]));
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
   for (const obs of OBSTACLE_RECTS) {
-    assert.equal(obs.zoneId, 'shahbagh');
     assert.ok(obs.w > 0 && obs.h > 0);
+    const z = getZoneMeta(obs.zoneId);
+    assert.ok(
+      obs.x >= z.x &&
+        obs.y >= z.y &&
+        obs.x + obs.w <= z.x + z.w &&
+        obs.y + obs.h <= z.y + z.h,
+      `Obstacle ${obs.id} extends outside zone ${obs.zoneId}`,
+    );
   }
 });
 
@@ -108,5 +123,50 @@ test('All 3 Shahbagh doorways and road arms stay >= 170px wide and unobstructed'
         `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
       );
     }
+  }
+});
+
+test('Karwan Bazar doorways stay unobstructed and all interactables are reachable outside COLLISION_RECTS', () => {
+  const corridors = [
+    { name: 'West (Secretariat <-> Karwan Bazar)', a: { x: 1600, y: 380 }, b: { x: 1994, y: 380 } },
+    { name: 'South (Karwan Bazar <-> Bus Stand)', a: { x: 1994, y: 750 }, b: { x: 1994, y: 380 } },
+  ];
+
+  for (const c of corridors) {
+    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = c.a.x + (c.b.x - c.a.x) * t;
+      const py = c.a.y + (c.b.y - c.a.y) * t;
+      const resolved = resolveCircleWallCollisions(
+        px,
+        py,
+        PLAYER_RADIUS,
+        COLLISION_RECTS,
+      );
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
+      );
+    }
+  }
+
+  const bazarInteractables = INTERACTABLES.filter(
+    (i) => i.zoneId === 'karwan_bazar',
+  );
+  assert.equal(bazarInteractables.length, 3);
+  for (const item of bazarInteractables) {
+    const stand = resolveCircleWallCollisions(
+      item.x,
+      item.y,
+      PLAYER_RADIUS,
+      COLLISION_RECTS,
+    );
+    const distToInteractable = Math.hypot(stand.x - item.x, stand.y - item.y);
+    assert.ok(
+      distToInteractable < item.radius - 20,
+      `Interactable ${item.id} is unreachable (closest stand ${distToInteractable.toFixed(1)}px vs radius ${item.radius}px)`,
+    );
   }
 });

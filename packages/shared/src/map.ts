@@ -209,6 +209,55 @@ export const OBSTACLE_RECTS: readonly ObstacleRect[] = [
     w: 92,
     h: 86,
   },
+  // Karwan Bazar (x: 1612..2376, y: 24..738)
+  {
+    id: 'bazar_tcb_bhaban',
+    zoneId: 'karwan_bazar',
+    x: 1612,
+    y: 24,
+    w: 260,
+    h: 236,
+  },
+  {
+    id: 'bazar_saarc_fountain',
+    zoneId: 'karwan_bazar',
+    x: 1650,
+    y: 510,
+    w: 192,
+    h: 178,
+  },
+  {
+    id: 'bazar_rail_corridor',
+    zoneId: 'karwan_bazar',
+    x: 2238,
+    y: 24,
+    w: 138,
+    h: 714,
+  },
+  {
+    id: 'bazar_lpg_cage',
+    zoneId: 'karwan_bazar',
+    x: 2124,
+    y: 524,
+    w: 106,
+    h: 142,
+  },
+  {
+    id: 'bazar_tea_stall',
+    zoneId: 'karwan_bazar',
+    x: 2132,
+    y: 374,
+    w: 92,
+    h: 86,
+  },
+  {
+    id: 'bazar_center_stalls',
+    zoneId: 'karwan_bazar',
+    x: 2032,
+    y: 160,
+    w: 100,
+    h: 100,
+  },
 ] as const;
 
 export const COLLISION_RECTS: readonly WallRect[] = [
@@ -240,8 +289,8 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     zoneId: 'karwan_bazar',
     label: 'Recharge DESCO Meter',
     kind: 'task',
-    x: 2180,
-    y: 180,
+    x: 2208,
+    y: 502,
     radius: 90,
   },
   {
@@ -249,8 +298,8 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     zoneId: 'karwan_bazar',
     label: 'Inspect LPG Cage',
     kind: 'task',
-    x: 1840,
-    y: 260,
+    x: 2108,
+    y: 596,
     radius: 90,
   },
   {
@@ -276,8 +325,8 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     zoneId: 'karwan_bazar',
     label: 'Storm Vent (Karwan)',
     kind: 'vent',
-    x: 2220,
-    y: 580,
+    x: 2192,
+    y: 702,
     radius: 90,
   },
   {

@@ -269,3 +269,79 @@ export function playMetroWhoosh(): void {
     // Ignore locked audio context errors.
   }
 }
+
+/**
+ * Distant Bangladesh Railway diesel horn (280Hz + 350Hz low-pass chord)
+ * layered over a subtle rhythmic rail-clack rumble (~2.8s).
+ */
+export function playRailwayPass(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+
+    // 1. Subtle rhythmic rail-clack rumble (~2.8s)
+    const durationSec = 2.8;
+    const sampleCount = Math.floor(ctx.sampleRate * durationSec);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const t = i / ctx.sampleRate;
+      const clack = 0.65 + 0.35 * Math.pow(Math.abs(Math.sin(t * Math.PI * 4.5)), 2);
+      data[i] = (Math.random() * 2 - 1) * clack;
+    }
+
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = buffer;
+
+    const rumbleFilter = ctx.createBiquadFilter();
+    rumbleFilter.type = 'lowpass';
+    rumbleFilter.frequency.setValueAtTime(140, now);
+    rumbleFilter.frequency.exponentialRampToValueAtTime(220, now + 1.1);
+    rumbleFilter.frequency.exponentialRampToValueAtTime(120, now + durationSec);
+
+    const rumbleGain = ctx.createGain();
+    const rumblePeak = Math.max(0.001, 0.042 * prefs.volume);
+    rumbleGain.gain.setValueAtTime(0.0005, now);
+    rumbleGain.gain.exponentialRampToValueAtTime(rumblePeak, now + 0.6);
+    rumbleGain.gain.exponentialRampToValueAtTime(0.0005, now + durationSec);
+
+    noiseSrc.connect(rumbleFilter);
+    rumbleFilter.connect(rumbleGain);
+    rumbleGain.connect(ctx.destination);
+    noiseSrc.start(now);
+    noiseSrc.stop(now + durationSec + 0.05);
+
+    // 2. Warm distant two-tone diesel horn (280Hz + 350Hz, 0.6s)
+    const hornStart = now + 0.15;
+    const hornDur = 0.6;
+    const hornFilter = ctx.createBiquadFilter();
+    hornFilter.type = 'lowpass';
+    hornFilter.frequency.setValueAtTime(680, hornStart);
+
+    const hornGain = ctx.createGain();
+    const hornPeak = Math.max(0.001, 0.038 * prefs.volume);
+    hornGain.gain.setValueAtTime(0.0005, hornStart);
+    hornGain.gain.linearRampToValueAtTime(hornPeak, hornStart + 0.09);
+    hornGain.gain.setValueAtTime(hornPeak * 0.85, hornStart + hornDur - 0.16);
+    hornGain.gain.exponentialRampToValueAtTime(0.0005, hornStart + hornDur);
+
+    hornFilter.connect(hornGain);
+    hornGain.connect(ctx.destination);
+
+    const freqs: Array<{ hz: number; type: OscillatorType }> = [
+      { hz: 280, type: 'sawtooth' },
+      { hz: 350, type: 'triangle' },
+    ];
+    for (const f of freqs) {
+      const osc = ctx.createOscillator();
+      osc.type = f.type;
+      osc.frequency.setValueAtTime(f.hz, hornStart);
+      osc.connect(hornFilter);
+      osc.start(hornStart);
+      osc.stop(hornStart + hornDur + 0.04);
+    }
+  } catch {
+    // Ignore locked audio context errors.
+  }
+}
