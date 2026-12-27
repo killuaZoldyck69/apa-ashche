@@ -67,7 +67,9 @@ function ZoneCameraFeed({
   pulseTick: number;
 }) {
   const [bgFailed, setBgFailed] = useState(false);
+  const [bgLoaded, setBgLoaded] = useState(false);
   const zone = getZoneMeta(cam.zoneId);
+  const showBgImage = bgLoaded && !bgFailed;
   const zonePlayers = players.filter(
     (p) =>
       p.x >= zone.x &&
@@ -155,11 +157,12 @@ function ZoneCameraFeed({
               width={zone.w}
               height={zone.h}
               preserveAspectRatio="none"
+              onLoad={() => setBgLoaded(true)}
               onError={() => setBgFailed(true)}
             />
           )}
-          {/* Landmark hints matching map coordinates */}
-          {cam.zoneId === 'ward_office' && (
+          {/* Fallback landmark hints (hidden once real _bg.webp loads) */}
+          {!showBgImage && cam.zoneId === 'ward_office' && (
             <rect
               x="200"
               y="204"
@@ -171,7 +174,7 @@ function ZoneCameraFeed({
               strokeWidth="8"
             />
           )}
-          {cam.zoneId === 'secretariat' && (
+          {!showBgImage && cam.zoneId === 'secretariat' && (
             <>
               <circle
                 cx="1200"
@@ -193,26 +196,30 @@ function ZoneCameraFeed({
           )}
           {cam.zoneId === 'bus_stand' && (
             <>
-              <rect
-                x="1740"
-                y="910"
-                width="300"
-                height="114"
-                rx="18"
-                fill="#16a34a"
-                stroke="#090d16"
-                strokeWidth="8"
-              />
-              <rect
-                x="1796"
-                y="1212"
-                width="128"
-                height="96"
-                rx="12"
-                fill="#f59e0b"
-                stroke="#090d16"
-                strokeWidth="8"
-              />
+              {!showBgImage && (
+                <>
+                  <rect
+                    x="1740"
+                    y="910"
+                    width="300"
+                    height="114"
+                    rx="18"
+                    fill="#16a34a"
+                    stroke="#090d16"
+                    strokeWidth="8"
+                  />
+                  <rect
+                    x="1796"
+                    y="1212"
+                    width="128"
+                    height="96"
+                    rx="12"
+                    fill="#f59e0b"
+                    stroke="#090d16"
+                    strokeWidth="8"
+                  />
+                </>
+              )}
               {activeSabotage === 'bus_arson' && (
                 <g>
                   <circle

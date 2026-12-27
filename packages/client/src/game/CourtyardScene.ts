@@ -34,7 +34,12 @@ import {
   createShahbaghMetroController,
   type ShahbaghMetroController,
 } from './zones/createMetroTrain';
+import {
+  createParliamentFlagController,
+  type ParliamentFlagController,
+} from './zones/createParliamentFlag';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
+import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
 import {
   ZONE_ART_CONFIG,
@@ -103,8 +108,10 @@ export class CourtyardScene extends Phaser.Scene {
   private failedZoneAssets = new Set<string>();
   private shahbaghOverheadImage: Phaser.GameObjects.Image | null = null;
   private karwanOverheadImage: Phaser.GameObjects.Image | null = null;
+  private secretariatOverheadImage: Phaser.GameObjects.Image | null = null;
   private metroController: ShahbaghMetroController | null = null;
   private karwanTrainController: KarwanTrainController | null = null;
+  private parliamentFlagController: ParliamentFlagController | null = null;
   private debugCleanup: (() => void) | null = null;
   private isShuttingDown = false;
 
@@ -140,6 +147,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.lastNearbyId = null;
     this.shahbaghOverheadImage = null;
     this.karwanOverheadImage = null;
+    this.secretariatOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
 
     this.drawZonesAndFloors();
@@ -147,6 +155,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.drawWalls();
     drawShahbaghSignboards(this);
     drawKarwanBazarSignboards(this);
+    drawSecretariatSignboards(this);
     this.drawOverheadLayers();
     this.metroController = createShahbaghMetroController(
       this,
@@ -155,6 +164,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.karwanTrainController = createKarwanTrainController(
       this,
       getZoneMeta('karwan_bazar'),
+    );
+    this.parliamentFlagController = createParliamentFlagController(
+      this,
+      getZoneMeta('secretariat'),
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -509,7 +522,7 @@ export class CourtyardScene extends Phaser.Scene {
           .setDisplaySize(zone.w, zone.h)
           .setDepth(30)
           .setAlpha(
-            zone.id === 'shahbagh'
+            zone.id === 'shahbagh' || zone.id === 'secretariat'
               ? 0.92
               : zone.id === 'karwan_bazar'
                 ? 0.9
@@ -519,6 +532,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.shahbaghOverheadImage = img;
         } else if (zone.id === 'karwan_bazar') {
           this.karwanOverheadImage = img;
+        } else if (zone.id === 'secretariat') {
+          this.secretariatOverheadImage = img;
         }
         continue;
       }
@@ -1971,6 +1986,10 @@ export class CourtyardScene extends Phaser.Scene {
       Date.now(),
       localAv?.player.currentZone ?? null,
     );
+    const isFlagWindBoosted =
+      (roomState?.returnPanic ?? 0) >= 50 ||
+      roomState?.rallyZoneId === 'secretariat';
+    this.parliamentFlagController?.update(Date.now(), isFlagWindBoosted);
 
     // Smart walk-under fade for Karwan Bazar wholesale canopies
     if (this.karwanOverheadImage) {
@@ -1996,6 +2015,31 @@ export class CourtyardScene extends Phaser.Scene {
         ),
       );
     }
+
+    // Subtle walk-under fade near lower-left / lower-right Secretariat canopies
+    if (this.secretariatOverheadImage) {
+      let targetAlpha = 0.92;
+      if (localAv) {
+        const sz = getZoneMeta('secretariat');
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inSec =
+          px >= sz.x && px <= sz.x + sz.w && py >= sz.y && py <= sz.y + sz.h;
+        const nearCornerTree =
+          py > sz.y + sz.h * 0.72 &&
+          (px < sz.x + sz.w * 0.3 || px > sz.x + sz.w * 0.7);
+        if (inSec && nearCornerTree) {
+          targetAlpha = 0.48;
+        }
+      }
+      this.secretariatOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.secretariatOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
   }
 
   private handleTeardown(): void {
@@ -2010,8 +2054,11 @@ export class CourtyardScene extends Phaser.Scene {
     this.metroController = null;
     this.karwanTrainController?.destroy();
     this.karwanTrainController = null;
+    this.parliamentFlagController?.destroy();
+    this.parliamentFlagController = null;
     this.shahbaghOverheadImage = null;
     this.karwanOverheadImage = null;
+    this.secretariatOverheadImage = null;
 
     resetVirtualMoveInput();
     this.sendMoveInput(0, 0);

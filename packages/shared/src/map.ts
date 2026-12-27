@@ -258,6 +258,39 @@ export const OBSTACLE_RECTS: readonly ObstacleRect[] = [
     w: 100,
     h: 100,
   },
+  // Secretariat / Jatiya Sangsad Bhaban (x: 812..1588, y: 24..738)
+  {
+    id: 'sec_parliament_north',
+    zoneId: 'secretariat',
+    x: 812,
+    y: 24,
+    w: 776,
+    h: 200,
+  },
+  {
+    id: 'sec_gol_table',
+    zoneId: 'secretariat',
+    x: 1146,
+    y: 330,
+    w: 108,
+    h: 100,
+  },
+  {
+    id: 'sec_flag_lawn',
+    zoneId: 'secretariat',
+    x: 812,
+    y: 488,
+    w: 240,
+    h: 250,
+  },
+  {
+    id: 'sec_vip_bay',
+    zoneId: 'secretariat',
+    x: 1348,
+    y: 488,
+    w: 240,
+    h: 250,
+  },
 ] as const;
 
 export const COLLISION_RECTS: readonly WallRect[] = [
@@ -281,8 +314,8 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     label: 'Ring Boithok Bell',
     kind: 'bell',
     x: 1200,
-    y: 360,
-    radius: 90,
+    y: 380,
+    radius: 125,
   },
   {
     id: 'desco_meter',

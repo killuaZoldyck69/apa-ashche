@@ -16,9 +16,9 @@ export interface PatrolWaypoint {
 }
 
 /**
- * 14-point closed loop traversing all 6 Dhaka Ward 10 zones via exact
- * doorway midpoints and skirting the northern arc of Prajanma Chattar
- * so the Army Patrol Jeep never clips any wall or Shahbagh obstacle.
+ * 16-point closed loop traversing all 6 Dhaka Ward 10 zones via exact
+ * doorway midpoints and skirting the northern arcs of both Prajanma Chattar
+ * (Shahbagh) and the Gol-Table Plaza (Secretariat).
  * shahbagh -> bus_stand -> karwan_bazar -> secretariat -> ward_office -> local_thana -> shahbagh
  */
 export const PATROL_WAYPOINTS: readonly PatrolWaypoint[] = [
@@ -29,7 +29,9 @@ export const PATROL_WAYPOINTS: readonly PatrolWaypoint[] = [
   { x: 1994, y: 750 },  // doorway: bus_stand <-> karwan_bazar
   { x: 1994, y: 380 },  // karwan_bazar
   { x: 1600, y: 380 },  // doorway: karwan_bazar <-> secretariat
-  { x: 1200, y: 380 },  // secretariat
+  { x: 1324, y: 316 },  // secretariat east arc around Gol-Table
+  { x: 1200, y: 274 },  // secretariat north avenue past South Plaza steps
+  { x: 1076, y: 316 },  // secretariat west arc around Gol-Table
   { x: 800, y: 380 },   // doorway: secretariat <-> ward_office
   { x: 406, y: 380 },   // ward_office
   { x: 406, y: 750 },   // doorway: ward_office <-> local_thana

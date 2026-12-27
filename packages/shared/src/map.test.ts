@@ -14,7 +14,7 @@ import {
 
 const PLAYER_RADIUS = 22;
 
-test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
+test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
   const ids = new Set(OBSTACLE_RECTS.map((o) => o.id));
   assert.deepEqual(ids, new Set([
     'shahbagh_bsmmu',
@@ -28,6 +28,10 @@ test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar landmark boxes and COLLISIO
     'bazar_lpg_cage',
     'bazar_tea_stall',
     'bazar_center_stalls',
+    'sec_parliament_north',
+    'sec_gol_table',
+    'sec_flag_lawn',
+    'sec_vip_bay',
   ]));
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
   for (const obs of OBSTACLE_RECTS) {
@@ -167,6 +171,56 @@ test('Karwan Bazar doorways stay unobstructed and all interactables are reachabl
     assert.ok(
       distToInteractable < item.radius - 20,
       `Interactable ${item.id} is unreachable (closest stand ${distToInteractable.toFixed(1)}px vs radius ${item.radius}px)`,
+    );
+  }
+});
+
+test('Secretariat doorways stay open, South Plaza steps are walkable, and boithok_bell is reachable from every side', () => {
+  const corridors = [
+    { name: 'West (Ward Office <-> Secretariat)', a: { x: 800, y: 380 }, b: { x: 1076, y: 380 } },
+    { name: 'East (Karwan Bazar <-> Secretariat)', a: { x: 1600, y: 380 }, b: { x: 1324, y: 380 } },
+    { name: 'South (Shahbagh <-> Secretariat)', a: { x: 1200, y: 750 }, b: { x: 1200, y: 480 } },
+  ];
+
+  for (const c of corridors) {
+    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = c.a.x + (c.b.x - c.a.x) * t;
+      const py = c.a.y + (c.b.y - c.a.y) * t;
+      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
+      );
+    }
+  }
+
+  // South Plaza steps clear of sec_parliament_north
+  const stepsResolved = resolveCircleWallCollisions(1200, 250, PLAYER_RADIUS, COLLISION_RECTS);
+  assert.equal(stepsResolved.x, 1200);
+  assert.equal(stepsResolved.y, 250);
+
+  // boithok_bell reachable from all 4 sides & 4 corners around sec_gol_table
+  const bell = INTERACTABLES.find((i) => i.id === 'boithok_bell')!;
+  const table = OBSTACLE_RECTS.find((o) => o.id === 'sec_gol_table')!;
+  const ringPts = [
+    { x: 1200, y: table.y - PLAYER_RADIUS - 2 },
+    { x: 1200, y: table.y + table.h + PLAYER_RADIUS + 2 },
+    { x: table.x - PLAYER_RADIUS - 2, y: 380 },
+    { x: table.x + table.w + PLAYER_RADIUS + 2, y: 380 },
+    { x: table.x - PLAYER_RADIUS, y: table.y - PLAYER_RADIUS },
+    { x: table.x + table.w + PLAYER_RADIUS, y: table.y - PLAYER_RADIUS },
+    { x: table.x - PLAYER_RADIUS, y: table.y + table.h + PLAYER_RADIUS },
+    { x: table.x + table.w + PLAYER_RADIUS, y: table.y + table.h + PLAYER_RADIUS },
+  ];
+  for (const pt of ringPts) {
+    const resolved = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(resolved.x - pt.x, resolved.y - pt.y) < 1e-6, `Ring pt blocked (${pt.x},${pt.y})`);
+    assert.ok(
+      Math.hypot(pt.x - bell.x, pt.y - bell.y) <= bell.radius,
+      `boithok_bell out of range from (${pt.x},${pt.y}): dist=${Math.hypot(pt.x - bell.x, pt.y - bell.y).toFixed(1)}`,
     );
   }
 });
