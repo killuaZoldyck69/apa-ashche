@@ -1,16 +1,77 @@
-let audioCtx: AudioContext | null = null;
-let muted = false;
+const AUDIO_STORAGE_KEY = 'apa_ashche_audio_v1';
 
+interface StoredAudioPrefs {
+  muted: boolean;
+  volume: number;
+}
+
+let audioCtx: AudioContext | null = null;
+let lastStepAt = 0;
+
+function loadPrefs(): StoredAudioPrefs {
+  if (typeof window === 'undefined') {
+    return { muted: false, volume: 0.85 };
+  }
+  try {
+    const raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+    if (!raw) return { muted: false, volume: 0.85 };
+    const parsed = JSON.parse(raw) as Partial<StoredAudioPrefs>;
+    const vol =
+      typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+        ? Math.max(0, Math.min(1, parsed.volume))
+        : 0.85;
+    return {
+      muted: Boolean(parsed.muted),
+      volume: vol,
+    };
+  } catch {
+    return { muted: false, volume: 0.85 };
+  }
+}
+
+let prefs: StoredAudioPrefs = loadPrefs();
+
+function savePrefs(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // localStorage may be blocked in restricted contexts.
+  }
+}
+
+export function isMuted(): boolean {
+  return prefs.muted;
+}
+
+export function toggleMute(): boolean {
+  prefs = { ...prefs, muted: !prefs.muted };
+  savePrefs();
+  return prefs.muted;
+}
+
+export function setVolume(next: number): void {
+  if (!Number.isFinite(next)) return;
+  prefs = { ...prefs, volume: Math.max(0, Math.min(1, next)) };
+  savePrefs();
+}
+
+export function getVolume(): number {
+  return prefs.volume;
+}
+
+// Backward-compatible aliases
 export function setSoundMuted(next: boolean): void {
-  muted = next;
+  prefs = { ...prefs, muted: Boolean(next) };
+  savePrefs();
 }
 
 export function getSoundMuted(): boolean {
-  return muted;
+  return prefs.muted;
 }
 
 function getCtx(): AudioContext | null {
-  if (muted || typeof window === 'undefined') {
+  if (prefs.muted || prefs.volume <= 0 || typeof window === 'undefined') {
     return null;
   }
   try {
@@ -37,32 +98,98 @@ function playTone(
   type: OscillatorType = 'triangle',
   gainValue = 0.08,
   delayMs = 0,
+  freqEnd?: number,
 ): void {
   const ctx = getCtx();
   if (!ctx) return;
   try {
     const start = ctx.currentTime + delayMs / 1000;
     const end = start + durationMs / 1000;
+    const scaledGain = Math.max(0.001, gainValue * prefs.volume);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
+    if (typeof freqEnd === 'number' && Number.isFinite(freqEnd)) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), end);
+    }
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(gainValue, start + 0.015);
+    gain.gain.linearRampToValueAtTime(scaledGain, start + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.001, end);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(start);
-    osc.stop(end + 0.02);
+    osc.stop(end + 0.025);
   } catch {
     // Ignore locked audio context errors.
   }
 }
 
+export function playStep(): void {
+  const now = Date.now();
+  if (now - lastStepAt < 260) {
+    return;
+  }
+  lastStepAt = now;
+  playTone(95, 36, 'triangle', 0.035, 0, 52);
+}
+
+export function playTaskSuccess(): void {
+  playTone(523.25, 110, 'triangle', 0.09, 0);
+  playTone(659.25, 115, 'triangle', 0.09, 75);
+  playTone(783.99, 220, 'sine', 0.1, 155);
+}
+
+export function playTaskError(): void {
+  playTone(175, 160, 'sawtooth', 0.06, 0, 128);
+  playTone(135, 140, 'square', 0.04, 80, 105);
+}
+
+export function playKeypadBeep(): void {
+  playTone(697, 65, 'sine', 0.045, 0);
+  playTone(1209, 65, 'sine', 0.038, 0);
+}
+
+export function playBoithokBell(): void {
+  // Brass bell harmonics + wooden gavel thud
+  playTone(125, 95, 'triangle', 0.13, 0, 62);
+  playTone(880, 290, 'sine', 0.11, 20);
+  playTone(1318.5, 330, 'triangle', 0.085, 85);
+  playTone(1760, 260, 'sine', 0.055, 140);
+}
+
 export function playMeetingBell(): void {
-  playTone(880, 260, 'sine', 0.12, 0);
-  playTone(1318, 320, 'triangle', 0.09, 90);
-  playTone(880, 380, 'sine', 0.1, 200);
+  playBoithokBell();
+}
+
+export function playSabotageAlarm(): void {
+  playTone(520, 160, 'sawtooth', 0.055, 0, 390);
+  playTone(520, 160, 'sawtooth', 0.055, 220, 390);
+}
+
+export function playPatrolSiren(): void {
+  playTone(680, 160, 'sine', 0.07, 0, 920);
+  playTone(920, 180, 'sine', 0.07, 160, 680);
+  playTone(680, 160, 'sine', 0.055, 340, 880);
+}
+
+export function playBkashPing(): void {
+  playTone(880, 110, 'sine', 0.085, 0);
+  playTone(1318.5, 190, 'sine', 0.095, 95);
+}
+
+export function playVictoryFanfare(won: boolean): void {
+  if (won) {
+    playTone(523.25, 150, 'triangle', 0.1, 0);
+    playTone(659.25, 150, 'triangle', 0.1, 110);
+    playTone(783.99, 170, 'triangle', 0.1, 220);
+    playTone(1046.5, 420, 'sine', 0.12, 340);
+  } else {
+    playTone(293.66, 170, 'sawtooth', 0.055, 0, 277.18);
+    playTone(277.18, 170, 'sawtooth', 0.055, 175, 261.63);
+    playTone(261.63, 190, 'sawtooth', 0.055, 350, 246.94);
+    playTone(246.94, 380, 'sawtooth', 0.05, 540, 210);
+  }
 }
 
 export function playVoteStamp(): void {
@@ -72,21 +199,23 @@ export function playVoteStamp(): void {
 
 export function playQuickChatTone(key: string): void {
   switch (key) {
-    case '1':
-      playTone(523, 110, 'square', 0.05, 0);
-      playTone(659, 130, 'square', 0.05, 90);
+    case '1': // Alert horn riff
+      playTone(523, 95, 'square', 0.05, 0);
+      playTone(659, 110, 'square', 0.05, 85);
+      playTone(784, 140, 'triangle', 0.06, 170);
       break;
-    case '2':
-      playTone(440, 140, 'triangle', 0.07, 0);
-      playTone(392, 160, 'triangle', 0.06, 100);
+    case '2': // Accuse dramatic stab
+      playTone(440, 120, 'sawtooth', 0.045, 0, 392);
+      playTone(349, 180, 'sawtooth', 0.045, 110, 311);
       break;
-    case '3':
-      playTone(587, 100, 'sine', 0.07, 0);
-      playTone(784, 150, 'sine', 0.07, 80);
+    case '3': // Defend upbeat chime
+      playTone(587, 90, 'sine', 0.07, 0);
+      playTone(784, 110, 'sine', 0.07, 75);
+      playTone(880, 150, 'triangle', 0.07, 150);
       break;
-    case '4':
-      playTone(349, 120, 'sawtooth', 0.04, 0);
-      playTone(466, 160, 'sawtooth', 0.04, 100);
+    case '4': // Question curious bend
+      playTone(349, 110, 'triangle', 0.06, 0, 440);
+      playTone(466, 180, 'sine', 0.06, 110, 587);
       break;
     default:
       playTone(480, 90, 'triangle', 0.05, 0);

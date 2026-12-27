@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { type PointerEvent, useRef, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { playTaskError, playTaskSuccess } from '../../utils/soundboard';
 
 type SwipeStatus = 'ready' | 'too_fast' | 'too_slow' | 'approved';
 
@@ -59,12 +60,15 @@ export function FamilyCardModal() {
 
     const duration = performance.now() - dragStartTime.current;
     if (duration < 300) {
+      playTaskError();
       setStatus('too_fast');
       setCardX(0);
     } else if (duration > 1200) {
+      playTaskError();
       setStatus('too_slow');
       setCardX(0);
     } else {
+      playTaskSuccess();
       completedRef.current = true;
       setStatus('approved');
       completeTask('swipe_family_card');

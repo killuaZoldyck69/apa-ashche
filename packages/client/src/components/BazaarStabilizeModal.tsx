@@ -2,6 +2,7 @@ import { BAZAAR_EVENTS } from '@apa-ashche/shared';
 import { ShoppingBag, Truck, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
+import { playTaskSuccess } from '../utils/soundboard';
 
 const HOLD_DURATION_MS = 2000;
 
@@ -24,6 +25,7 @@ export function BazaarStabilizeModal() {
       const pct = Math.min(100, ((now - startRef.current) / HOLD_DURATION_MS) * 100);
       setProgress(pct);
       if (pct >= 100) {
+        playTaskSuccess();
         setDone(true);
         setHolding(false);
         stabilizeBazaar();

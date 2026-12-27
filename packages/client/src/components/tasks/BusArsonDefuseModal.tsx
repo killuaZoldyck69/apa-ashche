@@ -1,6 +1,7 @@
 import { Flame, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { playTaskSuccess } from '../../utils/soundboard';
 
 const HOLD_DURATION_MS = 2500;
 
@@ -22,6 +23,7 @@ export function BusArsonDefuseModal() {
       const pct = Math.min(100, ((now - startRef.current) / HOLD_DURATION_MS) * 100);
       setProgress(pct);
       if (pct >= 100) {
+        playTaskSuccess();
         setDone(true);
         setHolding(false);
         resolveSabotage('bus_arson');

@@ -134,6 +134,15 @@ export {
 } from './mobile.js';
 
 export {
+  MATCH_PRESETS,
+  MATCH_SETTING_BOUNDS,
+  isValidMatchPreset,
+  sanitizeMatchSettings,
+  type MatchPresetId,
+  type MatchSettings,
+} from './settings.js';
+
+export {
   BOITHOK_CONFIG,
   QUICK_CHAT_LINES,
   tallyBoithokVotes,
@@ -203,6 +212,7 @@ export const CLIENT_MESSAGES = {
   USE_FACT_CHECK: 'use_fact_check',
   USE_CIVIC_RALLY: 'use_civic_rally',
   STABILIZE_BAZAAR: 'stabilize_bazaar',
+  UPDATE_MATCH_SETTINGS: 'update_match_settings',
 } as const;
 
 export const SERVER_MESSAGES = {

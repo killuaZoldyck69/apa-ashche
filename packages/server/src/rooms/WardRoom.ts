@@ -13,6 +13,7 @@ import {
   CLIENT_MESSAGES,
   COALITION_ABILITY_CONFIG,
   HANDLER_CONFIG,
+  MATCH_PRESETS,
   PATROL_CONFIG,
   PATROL_WAYPOINTS,
   PLAYER_CONFIG,
@@ -42,6 +43,7 @@ import {
   isWithinInteractRange,
   normalizeRoomCode,
   resolveCircleWallCollisions,
+  sanitizeMatchSettings,
   shouldTriggerCurfewHold,
   stepDescoPower,
   stepPatrolAlongWaypoints,
@@ -72,6 +74,8 @@ import {
   type JoinRoomOptions,
   type MatchEndedPayload,
   type MatchEndedPlayer,
+  type MatchPresetId,
+  type MatchSettings,
   type MoveInputPayload,
   type ResolveSabotagePayload,
   type RespondBkashBribePayload,
@@ -150,6 +154,13 @@ export const WardRoomState = schema(
     meetingCallerId: t.string().default(''),
     votingOpenAt: t.number().default(0),
     boithokReadyAt: t.number().default(0),
+    preset: t.string<MatchPresetId>().default(MATCH_PRESETS.standard.preset),
+    discussionSec: t.number().default(MATCH_PRESETS.standard.discussionSec),
+    votingSec: t.number().default(MATCH_PRESETS.standard.votingSec),
+    sabotageCooldownSec: t.number().default(MATCH_PRESETS.standard.sabotageCooldownSec),
+    patrolDeployPanic: t.number().default(MATCH_PRESETS.standard.patrolDeployPanic),
+    muscleWinTargetTk: t.number().default(MATCH_PRESETS.standard.muscleWinTargetTk),
+    bazaarEventsEnabled: t.boolean().default(MATCH_PRESETS.standard.bazaarEventsEnabled),
     players: t.map(PlayerState),
   },
   'WardRoomState',
@@ -347,6 +358,13 @@ export class WardRoom extends Room<{
     this.onMessage(CLIENT_MESSAGES.STABILIZE_BAZAAR, (client) => {
       this.handleStabilizeBazaar(client);
     });
+
+    this.onMessage(
+      CLIENT_MESSAGES.UPDATE_MATCH_SETTINGS,
+      (client, payload: unknown) => {
+        this.handleUpdateMatchSettings(client, payload);
+      },
+    );
 
     this.setSimulationInterval(
       (deltaTime) => this.stepSimulation(deltaTime),
@@ -1591,6 +1609,46 @@ export class WardRoom extends Room<{
     }
   }
 
+  private handleUpdateMatchSettings(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'lobby') {
+      this.sendToast(
+        client,
+        'Match rules can only be changed in the lobby.',
+        'warning',
+      );
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !player.isHost) {
+      this.sendToast(client, 'Only the Host can update match rules.', 'warning');
+      return;
+    }
+    const current: MatchSettings = {
+      preset: this.state.preset,
+      discussionSec: this.state.discussionSec,
+      votingSec: this.state.votingSec,
+      sabotageCooldownSec: this.state.sabotageCooldownSec,
+      patrolDeployPanic: this.state.patrolDeployPanic,
+      muscleWinTargetTk: this.state.muscleWinTargetTk,
+      bazaarEventsEnabled: this.state.bazaarEventsEnabled,
+    };
+    const next = sanitizeMatchSettings(
+      (payload as Partial<MatchSettings> | null) ?? {},
+      current,
+    );
+    this.state.preset = next.preset;
+    this.state.discussionSec = next.discussionSec;
+    this.state.votingSec = next.votingSec;
+    this.state.sabotageCooldownSec = next.sabotageCooldownSec;
+    this.state.patrolDeployPanic = next.patrolDeployPanic;
+    this.state.muscleWinTargetTk = next.muscleWinTargetTk;
+    this.state.bazaarEventsEnabled = next.bazaarEventsEnabled;
+    this.broadcastToast(
+      `Host updated match rules (${next.preset.toUpperCase()})`,
+      'info',
+    );
+  }
+
   private handleTriggerSabotage(client: Client, payload: unknown): void {
     if (this.state.phase !== 'street') {
       return;
@@ -1624,7 +1682,7 @@ export class WardRoom extends Room<{
       return;
     }
 
-    cooldowns.sabotageReadyAt = now + ACTION_COOLDOWNS_MS.SABOTAGE;
+    cooldowns.sabotageReadyAt = now + this.state.sabotageCooldownSec * 1000;
     this.sendCooldownSync(client);
 
     if (kind === 'desco_blackout') {
@@ -1979,8 +2037,10 @@ export class WardRoom extends Room<{
       p.hasVoted = false;
     });
 
-    const votingOpenAt = now + BOITHOK_CONFIG.DISCUSSION_MS;
-    const endsAt = votingOpenAt + BOITHOK_CONFIG.VOTING_MS;
+    const discussionMs = this.state.discussionSec * 1000;
+    const votingMs = this.state.votingSec * 1000;
+    const votingOpenAt = now + discussionMs;
+    const endsAt = votingOpenAt + votingMs;
 
     this.state.phase = 'boithok';
     this.state.meetingCallerId = client.sessionId;
@@ -2002,7 +2062,7 @@ export class WardRoom extends Room<{
     this.boithokTimer = this.clock.setTimeout(() => {
       this.boithokTimer = null;
       this.resolveBoithok();
-    }, BOITHOK_CONFIG.DISCUSSION_MS + BOITHOK_CONFIG.VOTING_MS);
+    }, discussionMs + votingMs);
 
     console.log(
       `[WardRoom] Boithok called in ${this.state.roomCode} by ${player.name}`,
@@ -2294,6 +2354,7 @@ export class WardRoom extends Room<{
       civicStability: this.state.civicStability,
       returnPanic: this.state.returnPanic,
       players: activePlayers,
+      muscleWinTargetTk: this.state.muscleWinTargetTk,
     });
 
     if (result) {
@@ -2330,6 +2391,7 @@ export class WardRoom extends Room<{
     const payload: MatchEndedPayload = {
       winnerFaction,
       winReason,
+      preset: this.state.preset,
       players: Array.from(this.matchRoster.values()),
       stats: {
         civicStability: this.state.civicStability,
@@ -2418,7 +2480,11 @@ export class WardRoom extends Room<{
 
       // Dynamic Bazaar Inflation Events
       if (this.state.activeBazaarEvent === '') {
-        if (this.nextBazaarEventAt > 0 && now >= this.nextBazaarEventAt) {
+        if (
+          this.state.bazaarEventsEnabled &&
+          this.nextBazaarEventAt > 0 &&
+          now >= this.nextBazaarEventAt
+        ) {
           const candidates = ALL_BAZAAR_EVENTS.filter(
             (k) => k !== this.lastBazaarEventKind,
           );
@@ -2465,11 +2531,13 @@ export class WardRoom extends Room<{
       }
 
       // AI Army Patrol Jeep deployment, movement, and curfew sweep
+      const deployThreshold = this.state.patrolDeployPanic;
+      const withdrawThreshold = Math.max(20, deployThreshold - 10);
       const shouldDeploy =
-        this.state.returnPanic >= PATROL_CONFIG.DEPLOY_PANIC_THRESHOLD ||
+        this.state.returnPanic >= deployThreshold ||
         this.state.activeSabotage === 'bus_arson';
       const shouldWithdraw =
-        this.state.returnPanic < PATROL_CONFIG.WITHDRAW_PANIC_THRESHOLD &&
+        this.state.returnPanic < withdrawThreshold &&
         this.state.activeSabotage !== 'bus_arson';
 
       if (!this.state.patrolActive && shouldDeploy) {

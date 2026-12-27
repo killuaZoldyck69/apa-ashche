@@ -41,6 +41,7 @@ const WIN_REASON_LABELS: Record<WinReason, string> = {
 export function MatchEndOverlay() {
   const phase = useGameStore((s) => s.phase);
   const matchResult = useGameStore((s) => s.matchResult);
+  const preset = useGameStore((s) => s.matchSettings.preset);
   const isHost = useGameStore((s) => s.isHost);
   const playAgain = useGameStore((s) => s.playAgain);
 
@@ -49,6 +50,7 @@ export function MatchEndOverlay() {
   }
 
   const banner = FACTION_BANNER[matchResult.winnerFaction];
+  const activePreset = (matchResult.preset ?? preset ?? 'standard').toUpperCase();
   const topEarner = matchResult.players.reduce(
     (best, cur) => (cur.walletTk > best.walletTk ? cur : best),
     matchResult.players[0],
@@ -63,6 +65,9 @@ export function MatchEndOverlay() {
     >
       {/* Top Victory Banner */}
       <div className="flex w-full max-w-4xl flex-col items-center text-center">
+        <span className="mb-2 inline-flex items-center rounded-full border-2 border-outline bg-slate-800 px-3 py-0.5 font-mono text-[11px] font-bold tracking-widest text-amber-200 uppercase shadow-[0_2px_0_0_#090d16]">
+          MODE: {activePreset}
+        </span>
         <div
           className="inline-flex items-center gap-3 rounded-3xl border-4 border-outline px-7 py-3 shadow-[0_6px_0_0_#090d16]"
           style={{ backgroundColor: banner.bg, color: banner.text }}
@@ -113,6 +118,24 @@ export function MatchEndOverlay() {
             </div>
           );
         })}
+      </div>
+
+      {/* Match Awards Strip */}
+      <div className="mb-3 flex w-full max-w-4xl flex-wrap items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-slate-800/95 px-4 py-2 text-center font-display text-xs font-bold text-amber-100 shadow-[0_4px_0_0_#090d16] sm:text-sm">
+        <span>
+          💰 Richest Hustler:{' '}
+          <span className="text-amber-300">
+            {topEarner ? topEarner.name : '—'}
+          </span>{' '}
+          (৳{topEarner ? Math.round(topEarner.walletTk) : 0})
+        </span>
+        <span className="hidden text-slate-500 sm:inline">&bull;</span>
+        <span>
+          ⚖️ Final Inflation:{' '}
+          <span className="font-mono text-emerald-300">
+            {matchResult.stats.inflation.toFixed(2)}x
+          </span>
+        </span>
       </div>
 
       {/* Bottom Summary Card + Host Play Again */}

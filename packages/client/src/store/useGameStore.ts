@@ -1,7 +1,9 @@
 import { Callbacks, Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   CLIENT_MESSAGES,
+  MATCH_PRESETS,
   RECONNECT_CONFIG,
+  ROLE_METADATA,
   SERVER_MESSAGES,
   normalizeRoomCode,
   type AbilitySyncPayload,
@@ -28,6 +30,8 @@ import {
   type JoinRoomOptions,
   type MatchEndedPayload,
   type MatchErrorPayload,
+  type MatchPresetId,
+  type MatchSettings,
   type RoleAssignedPayload,
   type RoleId,
   type SabotageKind,
@@ -43,11 +47,16 @@ import type {
   WardRoomState,
 } from '../../../server/src/rooms/WardRoom.js';
 import {
+  isMuted,
+  playBkashPing,
+  playBoithokBell,
   playEjectionSiren,
-  playMeetingBell,
+  playPatrolSiren,
   playQuickChatTone,
+  playSabotageAlarm,
+  playVictoryFanfare,
   playVoteStamp,
-  setSoundMuted,
+  toggleMute,
 } from '../utils/soundboard';
 import { getHttpHealthUrl, getWsServerUrl } from '../utils/serverUrl';
 
@@ -59,7 +68,8 @@ export type ActiveModal =
   | 'sabotage_menu'
   | 'wardrobe'
   | 'bkash_bribe'
-  | 'bazaar_stabilize';
+  | 'bazaar_stabilize'
+  | 'match_settings';
 
 export interface RosterPlayer {
   sessionId: string;
@@ -138,6 +148,7 @@ interface GameStoreState {
   myVoteTarget: string | null;
   myHasVoted: boolean;
   isSoundMuted: boolean;
+  matchSettings: MatchSettings;
 
   // Authoritative telemetry & local player HUD state
   civicStability: number;
@@ -188,6 +199,7 @@ interface GameStoreState {
   useFactCheck: () => void;
   useCivicRally: () => void;
   stabilizeBazaar: () => void;
+  updateMatchSettings: (patch: Partial<MatchSettings>) => void;
   showToast: (message: string, tone?: ActionToastTone) => void;
 }
 
@@ -479,9 +491,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       callbacks.listen('rallyEndsAt', (ts: number) =>
         set({ rallyEndsAt: ts }),
       ),
-      callbacks.listen('patrolActive', (active: boolean) =>
-        set({ patrolActive: active }),
-      ),
+      callbacks.listen('patrolActive', (active: boolean) => {
+        const prev = get().patrolActive;
+        set({ patrolActive: active });
+        if (!prev && active && get().phase === 'street') {
+          playPatrolSiren();
+        }
+      }),
       callbacks.listen('patrolX', (x: number) => set({ patrolX: x })),
       callbacks.listen('patrolY', (y: number) => set({ patrolY: y })),
       callbacks.listen('activeBazaarEvent', (kind: BazaarEventKind | '') =>
@@ -490,11 +506,50 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       callbacks.listen('bazaarEventEndsAt', (ts: number) =>
         set({ bazaarEventEndsAt: ts }),
       ),
-      callbacks.listen('activeSabotage', (sab: ActiveSabotage) =>
-        set({ activeSabotage: sab }),
-      ),
+      callbacks.listen('activeSabotage', (sab: ActiveSabotage) => {
+        const prev = get().activeSabotage;
+        set({ activeSabotage: sab });
+        if (prev === '' && sab !== '' && get().phase === 'street') {
+          playSabotageAlarm();
+        }
+      }),
       callbacks.listen('sabotageEndsAt', (ts: number) =>
         set({ sabotageEndsAt: ts }),
+      ),
+      callbacks.listen('preset', (preset: MatchPresetId) =>
+        set((s) => ({
+          matchSettings: { ...s.matchSettings, preset: preset || 'standard' },
+        })),
+      ),
+      callbacks.listen('discussionSec', (discussionSec: number) =>
+        set((s) => ({
+          matchSettings: { ...s.matchSettings, discussionSec },
+        })),
+      ),
+      callbacks.listen('votingSec', (votingSec: number) =>
+        set((s) => ({
+          matchSettings: { ...s.matchSettings, votingSec },
+        })),
+      ),
+      callbacks.listen('sabotageCooldownSec', (sabotageCooldownSec: number) =>
+        set((s) => ({
+          matchSettings: { ...s.matchSettings, sabotageCooldownSec },
+        })),
+      ),
+      callbacks.listen('patrolDeployPanic', (patrolDeployPanic: number) =>
+        set((s) => ({
+          matchSettings: { ...s.matchSettings, patrolDeployPanic },
+        })),
+      ),
+      callbacks.listen('muscleWinTargetTk', (muscleWinTargetTk: number) =>
+        set((s) => ({
+          matchSettings: { ...s.matchSettings, muscleWinTargetTk },
+        })),
+      ),
+      callbacks.listen('bazaarEventsEnabled', (bazaarEventsEnabled: boolean) =>
+        set((s) => ({
+          matchSettings: { ...s.matchSettings, bazaarEventsEnabled },
+        })),
       ),
       callbacks.listen('meetingCallerId', (id: string) =>
         set({ meetingCallerId: id }),
@@ -587,6 +642,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     const offEnded = room.onMessage(
       SERVER_MESSAGES.MATCH_ENDED,
       (payload: MatchEndedPayload) => {
+        const myRole = get().myRole;
+        const myFaction = myRole ? ROLE_METADATA[myRole].faction : null;
+        playVictoryFanfare(myFaction === payload.winnerFaction);
         set({
           matchResult: payload,
           isMapOpen: false,
@@ -633,7 +691,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     const offBoithokStarted = room.onMessage(
       SERVER_MESSAGES.BOITHOK_STARTED,
       (payload: BoithokStartedPayload) => {
-        playMeetingBell();
+        playBoithokBell();
         set({
           meetingCallerId: payload.callerId,
           votingOpenAt: payload.votingOpenAt,
@@ -702,6 +760,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     const offBribeReceived = room.onMessage(
       SERVER_MESSAGES.BKASH_OFFER_RECEIVED,
       (payload: BkashOfferReceivedPayload) => {
+        playBkashPing();
         set({ incomingBribeOffer: payload });
       },
     );
@@ -729,6 +788,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     const offCurfewStopped = room.onMessage(
       SERVER_MESSAGES.CURFEW_STOPPED,
       (payload: CurfewStoppedPayload) => {
+        playPatrolSiren();
         if (payload.sessionId === room.sessionId) {
           set({
             curfewFrozenUntil: payload.releasedAt,
@@ -863,8 +923,27 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     activeCleanups = cleanups;
 
     const myPlayer = room.state?.players?.get(room.sessionId);
+    const roomSettings: MatchSettings = {
+      preset: (room.state?.preset || MATCH_PRESETS.standard.preset) as MatchPresetId,
+      discussionSec: room.state?.discussionSec ?? MATCH_PRESETS.standard.discussionSec,
+      votingSec: room.state?.votingSec ?? MATCH_PRESETS.standard.votingSec,
+      sabotageCooldownSec:
+        room.state?.sabotageCooldownSec ??
+        MATCH_PRESETS.standard.sabotageCooldownSec,
+      patrolDeployPanic:
+        room.state?.patrolDeployPanic ??
+        MATCH_PRESETS.standard.patrolDeployPanic,
+      muscleWinTargetTk:
+        room.state?.muscleWinTargetTk ??
+        MATCH_PRESETS.standard.muscleWinTargetTk,
+      bazaarEventsEnabled:
+        room.state?.bazaarEventsEnabled ??
+        MATCH_PRESETS.standard.bazaarEventsEnabled,
+    };
+
     const seedState = preserveMatchState
       ? {
+          matchSettings: roomSettings,
           phase: room.state?.phase ?? 'lobby',
           phaseEndsAt: room.state?.phaseEndsAt ?? 0,
           civicStability: room.state?.civicStability ?? 0,
@@ -896,6 +975,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           myHasVoted: myPlayer?.hasVoted ?? false,
         }
       : {
+          matchSettings: roomSettings,
           ...DEFAULT_MATCH_STATE,
           ...DEFAULT_MECHANICS_STATE,
           ...DEFAULT_BOITHOK_STATE,
@@ -926,7 +1006,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     roster: [],
     errorMessage: null,
     room: null,
-    isSoundMuted: false,
+    isSoundMuted: isMuted(),
+    matchSettings: { ...MATCH_PRESETS.standard },
     ...DEFAULT_MATCH_STATE,
     ...DEFAULT_MECHANICS_STATE,
     ...DEFAULT_BOITHOK_STATE,
@@ -1110,11 +1191,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   },
 
   toggleSoundMuted: () => {
-    set((state) => {
-      const next = !state.isSoundMuted;
-      setSoundMuted(next);
-      return { isSoundMuted: next };
-    });
+    const next = toggleMute();
+    set({ isSoundMuted: next });
   },
 
   setActiveModal: (modal) => {
@@ -1334,6 +1412,16 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       room.send(CLIENT_MESSAGES.STABILIZE_BAZAAR);
     } catch {
       get().showToast('Failed to stabilize bazaar event.', 'danger');
+    }
+  },
+
+  updateMatchSettings: (patch) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.UPDATE_MATCH_SETTINGS, patch);
+    } catch {
+      get().showToast('Failed to update match rules.', 'danger');
     }
   },
 

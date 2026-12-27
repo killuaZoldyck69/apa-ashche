@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { BazaarStabilizeModal } from '../BazaarStabilizeModal';
 import { BkashBribeModal } from '../BkashBribeModal';
+import { MatchSettingsModal } from '../MatchSettingsModal';
 import { SabotageMenu } from '../SabotageMenu';
 import { WardrobeModal } from '../WardrobeModal';
 import { BusArsonDefuseModal } from './BusArsonDefuseModal';
@@ -42,6 +43,8 @@ export function TaskModalHost() {
       return <BkashBribeModal />;
     case 'bazaar_stabilize':
       return <BazaarStabilizeModal />;
+    case 'match_settings':
+      return <MatchSettingsModal />;
     default:
       return null;
   }

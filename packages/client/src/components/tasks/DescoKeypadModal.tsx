@@ -1,6 +1,11 @@
 import { Delete, X, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import {
+  playKeypadBeep,
+  playTaskError,
+  playTaskSuccess,
+} from '../../utils/soundboard';
 
 export function DescoKeypadModal() {
   const activeSabotage = useGameStore((s) => s.activeSabotage);
@@ -21,6 +26,7 @@ export function DescoKeypadModal() {
   const submitToken = (value: string) => {
     if (success) return;
     if (value === targetToken) {
+      playTaskSuccess();
       setSuccess(true);
       setError(false);
       if (isBlackout) {
@@ -30,6 +36,7 @@ export function DescoKeypadModal() {
       }
       window.setTimeout(() => setActiveModal(null), 500);
     } else {
+      playTaskError();
       setError(true);
       setInput('');
     }
@@ -37,6 +44,7 @@ export function DescoKeypadModal() {
 
   const pressDigit = (d: string) => {
     if (success || input.length >= 6) return;
+    playKeypadBeep();
     setError(false);
     setInput((prev) => prev + d);
   };
@@ -137,6 +145,7 @@ export function DescoKeypadModal() {
           <button
             type="button"
             onClick={() => {
+              playKeypadBeep();
               setError(false);
               setInput('');
             }}

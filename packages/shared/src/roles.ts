@@ -1,5 +1,6 @@
 import type { HatId } from './cosmetics.js';
 import type { GamePhase, RoleId } from './index.js';
+import type { MatchPresetId } from './settings.js';
 
 export type FactionId = 'coalition' | 'underground' | 'syndicate';
 
@@ -112,6 +113,7 @@ export interface MatchEndedPlayer {
 export interface MatchEndedPayload {
   winnerFaction: FactionId;
   winReason: WinReason;
+  preset?: MatchPresetId;
   players: MatchEndedPlayer[];
   stats: {
     civicStability: number;
@@ -135,6 +137,7 @@ export interface WinCheckInput {
   civicStability: number;
   returnPanic: number;
   players: readonly WinCheckPlayer[];
+  muscleWinTargetTk?: number;
 }
 
 export interface WinResult {
@@ -240,8 +243,14 @@ export function evaluateWinCondition(input: WinCheckInput): WinResult | null {
     return { winnerFaction: 'coalition', winReason: 'sleepers_detained' };
   }
 
+  const wealthTarget =
+    typeof input.muscleWinTargetTk === 'number' &&
+    Number.isFinite(input.muscleWinTargetTk)
+      ? input.muscleWinTargetTk
+      : MUSCLE_WEALTH_TARGET_TK;
+
   const wealthyMuscle = input.players.some(
-    (p) => p.role === 'muscle' && !p.isDetained && p.walletTk >= MUSCLE_WEALTH_TARGET_TK,
+    (p) => p.role === 'muscle' && !p.isDetained && p.walletTk >= wealthTarget,
   );
   if (wealthyMuscle) {
     return { winnerFaction: 'syndicate', winReason: 'muscle_wealth' };

@@ -28,6 +28,8 @@ import {
   ShieldAlert,
   Smartphone,
   Users,
+  Volume2,
+  VolumeX,
   Wind,
   Zap,
 } from 'lucide-react';
@@ -87,10 +89,12 @@ export function WardHud() {
   const walletTk = useGameStore((s) => s.walletTk);
   const nearbyInteractable = useGameStore((s) => s.nearbyInteractable);
   const isMapOpen = useGameStore((s) => s.isMapOpen);
+  const isSoundMuted = useGameStore((s) => s.isSoundMuted);
   const toastMessage = useGameStore((s) => s.toastMessage);
   const toastTone = useGameStore((s) => s.toastTone);
   const leaveRoom = useGameStore((s) => s.leaveRoom);
   const toggleMap = useGameStore((s) => s.toggleMap);
+  const toggleSoundMuted = useGameStore((s) => s.toggleSoundMuted);
   const setMapOpen = useGameStore((s) => s.setMapOpen);
   const openCctv = useGameStore((s) => s.openCctv);
   const showToast = useGameStore((s) => s.showToast);
@@ -695,6 +699,25 @@ export function WardHud() {
               <Check className="h-3.5 w-3.5 text-civic" />
             ) : (
               <Copy className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSoundMuted}
+            aria-label={isSoundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+            aria-pressed={isSoundMuted}
+            title={isSoundMuted ? 'Unmute SFX' : 'Mute SFX'}
+            className={`flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline font-display font-bold shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+              isSoundMuted
+                ? 'bg-slate-300 text-slate-700'
+                : 'bg-amber-50 text-outline'
+            }`}
+          >
+            {isSoundMuted ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
             )}
           </button>
 
