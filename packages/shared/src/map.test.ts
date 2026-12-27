@@ -14,7 +14,7 @@ import {
 
 const PLAYER_RADIUS = 22;
 
-test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat + Local Thana landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
+test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat + Local Thana + Bus Stand landmark boxes and COLLISION_RECTS combines walls + obstacles', () => {
   const ids = new Set(OBSTACLE_RECTS.map((o) => o.id));
   assert.deepEqual(ids, new Set([
     'shahbagh_bsmmu',
@@ -39,6 +39,15 @@ test('OBSTACLE_RECTS defines Shahbagh + Karwan Bazar + Secretariat + Local Thana
     'thana_cutaway_lower_wall',
     'thana_police_pickup',
     'thana_flag_pedestal',
+    'bus_chada_kiosk',
+    'bus_parked_cng_top',
+    'bus_platform_north',
+    'bus_brtc_red',
+    'bus_local_blue',
+    'bus_pump_office',
+    'bus_pump_island_top',
+    'bus_pump_island_bottom',
+    'bus_waiting_plaza_wall',
   ]));
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
   for (const obs of OBSTACLE_RECTS) {
@@ -260,4 +269,35 @@ test('Local Thana doorways, CCTV room entrance, and Storm Vent are clear and rea
   const vent = INTERACTABLES.find((i) => i.id === 'vent_thana')!;
   const ventStand = resolveCircleWallCollisions(vent.x, vent.y, PLAYER_RADIUS, COLLISION_RECTS);
   assert.ok(Math.hypot(ventStand.x - vent.x, ventStand.y - vent.y) < 1e-6);
+});
+
+test('Bus Stand doorways stay open and all interactables are clear and reachable outside COLLISION_RECTS', () => {
+  const corridors = [
+    { name: 'North (Karwan Bazar <-> Bus Stand)', a: { x: 1994, y: 750 }, b: { x: 1964, y: 1090 } },
+    { name: 'West (Shahbagh <-> Bus Stand)', a: { x: 1600, y: 1120 }, b: { x: 1964, y: 1090 } },
+  ];
+
+  for (const c of corridors) {
+    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = c.a.x + (c.b.x - c.a.x) * t;
+      const py = c.a.y + (c.b.y - c.a.y) * t;
+      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
+      );
+    }
+  }
+
+  for (const id of ['bus_chada_booth', 'bus_arson_spot', 'vent_bus']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    const resolved = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(resolved.x - item.x, resolved.y - item.y) < 1e-6,
+      `${id} overlaps COLLISION_RECTS at (${item.x},${item.y}) -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
+    );
+  }
 });

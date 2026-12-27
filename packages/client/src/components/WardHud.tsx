@@ -143,7 +143,7 @@ export function WardHud() {
     if (
       !state.isDetained &&
       state.activeSabotage === 'bus_arson' &&
-      item.id === 'bus_chada_booth'
+      item.id === 'bus_arson_spot'
     ) {
       setActiveModal('defuse_arson');
       return;
@@ -176,7 +176,11 @@ export function WardHud() {
       return;
     }
 
-    if (!state.isDetained && item.kind === 'chada' && state.myRole === 'muscle') {
+    if (
+      !state.isDetained &&
+      item.id === 'bus_chada_booth' &&
+      state.myRole === 'muscle'
+    ) {
       skimChada();
       return;
     }
@@ -356,7 +360,7 @@ export function WardHud() {
     ((activeSabotage === 'desco_blackout' &&
       nearbyInteractable?.id === 'desco_meter') ||
       (activeSabotage === 'bus_arson' &&
-        nearbyInteractable?.id === 'bus_chada_booth'));
+        nearbyInteractable?.id === 'bus_arson_spot'));
 
   const isFrozen = curfewFrozenUntil > nowTs;
   const curfewLeft = isFrozen

@@ -1742,7 +1742,7 @@ export class WardRoom extends Room<{
       return;
     }
 
-    const targetId = kind === 'desco_blackout' ? 'desco_meter' : 'bus_chada_booth';
+    const targetId = kind === 'desco_blackout' ? 'desco_meter' : 'bus_arson_spot';
     const station = getInteractableById(targetId);
     if (
       !station ||

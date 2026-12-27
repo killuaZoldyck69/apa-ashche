@@ -223,14 +223,26 @@ function ZoneCameraFeed({
               {activeSabotage === 'bus_arson' && (
                 <g>
                   <circle
-                    cx="1890"
-                    cy="940"
-                    r={pulseTick % 2 === 0 ? 78 : 66}
+                    cx={zone.x + zone.w * 0.69}
+                    cy={zone.y + zone.h * 0.29}
+                    r={pulseTick % 2 === 0 ? 64 : 54}
                     fill="#ef4444"
                     fillOpacity="0.88"
                   />
-                  <circle cx="1800" cy="948" r="52" fill="#f97316" fillOpacity="0.9" />
-                  <circle cx="1980" cy="948" r="48" fill="#fef08a" fillOpacity="0.92" />
+                  <circle
+                    cx={zone.x + zone.w * 0.69 - 32}
+                    cy={zone.y + zone.h * 0.29 + 12}
+                    r="42"
+                    fill="#f97316"
+                    fillOpacity="0.9"
+                  />
+                  <circle
+                    cx={zone.x + zone.w * 0.69 + 28}
+                    cy={zone.y + zone.h * 0.29 - 10}
+                    r="38"
+                    fill="#fef08a"
+                    fillOpacity="0.92"
+                  />
                 </g>
               )}
             </>

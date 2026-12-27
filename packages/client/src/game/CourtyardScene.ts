@@ -42,6 +42,7 @@ import {
   createThanaPrisonerController,
   type ThanaPrisonerController,
 } from './zones/createThanaPrisoner';
+import { drawBusStandSignboards } from './zones/busStandSignboards';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
@@ -115,6 +116,7 @@ export class CourtyardScene extends Phaser.Scene {
   private karwanOverheadImage: Phaser.GameObjects.Image | null = null;
   private secretariatOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaOverheadImage: Phaser.GameObjects.Image | null = null;
+  private busStandOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
   private karwanTrainController: KarwanTrainController | null = null;
@@ -169,6 +171,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.karwanOverheadImage = null;
     this.secretariatOverheadImage = null;
     this.thanaOverheadImage = null;
+    this.busStandOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
 
     this.drawZonesAndFloors();
@@ -178,6 +181,7 @@ export class CourtyardScene extends Phaser.Scene {
     drawKarwanBazarSignboards(this);
     drawSecretariatSignboards(this);
     drawLocalThanaSignboards(this);
+    drawBusStandSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
     this.metroController = createShahbaghMetroController(
@@ -202,7 +206,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.highlightGraphics.setDepth(5.5);
 
     this.arsonGraphics = this.add.graphics();
-    this.arsonGraphics.setDepth(15);
+    this.arsonGraphics.setDepth(18);
 
     this.rallyGraphics = this.add.graphics();
     this.rallyGraphics.setDepth(5);
@@ -550,13 +554,15 @@ export class CourtyardScene extends Phaser.Scene {
           .setDisplaySize(zone.w, zone.h)
           .setDepth(30)
           .setAlpha(
-            zone.id === 'shahbagh' ||
-              zone.id === 'secretariat' ||
-              zone.id === 'local_thana'
-              ? 0.92
-              : zone.id === 'karwan_bazar'
-                ? 0.9
-                : 0.82,
+            zone.id === 'bus_stand'
+              ? 0.94
+              : zone.id === 'shahbagh' ||
+                  zone.id === 'secretariat' ||
+                  zone.id === 'local_thana'
+                ? 0.92
+                : zone.id === 'karwan_bazar'
+                  ? 0.9
+                  : 0.82,
           );
         if (zone.id === 'shahbagh') {
           this.shahbaghOverheadImage = img;
@@ -566,6 +572,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.secretariatOverheadImage = img;
         } else if (zone.id === 'local_thana') {
           this.thanaOverheadImage = img;
+        } else if (zone.id === 'bus_stand') {
+          this.busStandOverheadImage = img;
         }
         continue;
       }
@@ -1453,6 +1461,9 @@ export class CourtyardScene extends Phaser.Scene {
     let closestDistSq = Infinity;
 
     for (const item of INTERACTABLES) {
+      if (item.id === 'bus_arson_spot' && store.activeSabotage !== 'bus_arson') {
+        continue;
+      }
       // OSD Ghosts only highlight unfinished task stations (if Coalition)
       if (
         store.isDetained &&
@@ -1646,16 +1657,19 @@ export class CourtyardScene extends Phaser.Scene {
       }
     }
 
-    // Bus Arson pulsing cartoon flames
+    // Bus Arson pulsing cartoon flames over the red-and-green BRTC bus roof/hood
     if (this.arsonGraphics) {
       this.arsonGraphics.clear();
       if (activeSabotage === 'bus_arson') {
-        const flicker = Math.sin(time * 0.015) * 10;
-        const flicker2 = Math.cos(time * 0.021) * 8;
+        const bz = getZoneMeta('bus_stand');
+        const bx = bz.x + bz.w * 0.69;
+        const by = bz.y + bz.h * 0.29;
+        const flicker = Math.sin(time * 0.015) * 8;
+        const flicker2 = Math.cos(time * 0.021) * 7;
         const flames = [
-          { x: 1800, y: 940, r: 42 + flicker },
-          { x: 1890, y: 928, r: 54 + flicker2 },
-          { x: 1980, y: 944, r: 40 + flicker },
+          { x: bx - 36, y: by + 12, r: 28 + flicker },
+          { x: bx, y: by - 4, r: 38 + flicker2 },
+          { x: bx + 34, y: by - 14, r: 26 + flicker },
         ];
         for (const f of flames) {
           this.arsonGraphics.fillStyle(0xef4444, 0.88);
@@ -1665,10 +1679,15 @@ export class CourtyardScene extends Phaser.Scene {
           this.arsonGraphics.fillStyle(0xfef08a, 0.95);
           this.arsonGraphics.fillCircle(f.x, f.y - 10, f.r * 0.36);
         }
-        // Pulsing red defuse beacon around bus_chada_booth (1860, 1260)
+        // Subtle rising smoke puff
+        const smokeOffset = (time * 0.04) % 40;
+        this.arsonGraphics.fillStyle(0x1e293b, 0.35 * (1 - smokeOffset / 40));
+        this.arsonGraphics.fillCircle(bx - 6, by - 28 - smokeOffset, 18 + smokeOffset * 0.35);
+
+        // Pulsing red defuse beacon around bus_arson_spot (2032, 1004)
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
         this.arsonGraphics.lineStyle(6, 0xef4444, 0.6 + pulse * 0.4);
-        this.arsonGraphics.strokeCircle(1860, 1260, 56 + pulse * 18);
+        this.arsonGraphics.strokeCircle(2032, 1004, 48 + pulse * 16);
       }
     }
 
@@ -2100,6 +2119,31 @@ export class CourtyardScene extends Phaser.Scene {
       );
     }
 
+    // Smart walk-under fade for Bus Stand CNG & Petrol filling station canopy
+    if (this.busStandOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const bz = getZoneMeta('bus_stand');
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const underCanopy =
+          px >= bz.x + bz.w * 0.5 &&
+          px <= bz.x + bz.w * 0.96 &&
+          py >= bz.y + bz.h * 0.5 &&
+          py <= bz.y + bz.h * 0.88;
+        if (underCanopy) {
+          targetAlpha = 0.36;
+        }
+      }
+      this.busStandOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.busStandOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
     // Subtle live Local Thana ambient pulses (CCTV glow + DMP pickup lightbar)
     if (this.thanaAmbientGraphics) {
       this.thanaAmbientGraphics.clear();
@@ -2153,6 +2197,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.karwanOverheadImage = null;
     this.secretariatOverheadImage = null;
     this.thanaOverheadImage = null;
+    this.busStandOverheadImage = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
 
