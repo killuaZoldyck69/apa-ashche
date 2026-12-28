@@ -215,7 +215,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 63);
+  assert.equal(OBSTACLE_RECTS.length, 72);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -454,6 +454,79 @@ test('hatirjheel exits, lake water barriers, bridge, pier, promenade, and intera
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `Hatirjheel point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('gulshan_circle exits, 10 art-aligned obstacles, cafe terrace, VIP club, and interactables align', () => {
+  const z = getZoneMeta('gulshan_circle');
+  const gulshanIds = [
+    'gulshan_fountain_core',
+    'gulshan_office_tower',
+    'gulshan_diplomatic_fence',
+    'gulshan_shuttle_shelter',
+    'gulshan_black_sedan',
+    'gulshan_shopping_plaza',
+    'gulshan_atm_kiosk',
+    'gulshan_club_back_wall',
+    'gulshan_club_dj_booth',
+    'gulshan_club_bouncer',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of gulshanIds) {
+    assert.ok(allObsIds.has(id), `Missing Gulshan obstacle ${id}`);
+  }
+
+  // Connector exit alignments (North rx ≈ 0.50, West ry ≈ 0.50, South rx ≈ 0.50)
+  const northConn = CONNECTORS.find((c) => c.id === 'conn_khilkhet_gulshan')!;
+  const westConn = CONNECTORS.find((c) => c.id === 'conn_karwan_gulshan')!;
+  const southConn = CONNECTORS.find((c) => c.id === 'conn_gulshan_hatirjheel')!;
+  const northRx = (northConn.x + northConn.w / 2 - z.x) / z.w;
+  const westRy = (westConn.y + westConn.h / 2 - z.y) / z.h;
+  const southRx = (southConn.x + southConn.w / 2 - z.x) / z.w;
+  assert.ok(Math.abs(northRx - 0.5) < 0.015, `North rx=${northRx.toFixed(3)}`);
+  assert.ok(Math.abs(westRy - 0.5) < 0.015, `West ry=${westRy.toFixed(3)}`);
+  assert.ok(Math.abs(southRx - 0.5) < 0.015, `South rx=${southRx.toFixed(3)}`);
+
+  // Solid props block walking
+  for (const [rx, ry, name] of [
+    [0.5, 0.49, 'fountain core'],
+    [0.2, 0.15, 'office tower'],
+    [0.12, 0.72, 'shopping plaza'],
+    [0.9, 0.84, 'DJ booth'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Solid prop did not block at ${name}`);
+  }
+
+  // Interactables strictly clear of COLLISION_RECTS
+  for (const id of ['transit_shuttle_gulshan', 'gulshan_atm_bkash']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'gulshan_circle');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Walkable aprons, cafe umbrella terrace, VIP club doorway, dancefloor & roundabout ring
+  const walkPts = [
+    { name: 'shuttle boarding apron', x: z.x + z.w * 0.81, y: z.y + z.h * 0.28 },
+    { name: 'ATM front', x: z.x + z.w * 0.406, y: z.y + z.h * 0.78 },
+    { name: 'cafe umbrella terrace east', x: z.x + z.w * 0.27, y: z.y + z.h * 0.8 },
+    { name: 'cafe umbrella terrace south', x: z.x + z.w * 0.18, y: z.y + z.h * 0.915 },
+    { name: 'VIP club velvet-rope doorway', x: z.x + z.w * 0.685, y: z.y + z.h * 0.89 },
+    { name: 'LED dancefloor', x: z.x + z.w * 0.79, y: z.y + z.h * 0.78 },
+    { name: 'cocktail bar front', x: z.x + z.w * 0.82, y: z.y + z.h * 0.73 },
+    { name: 'roundabout asphalt ring', x: z.x + z.w * 0.5, y: z.y + z.h * 0.3 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Gulshan point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

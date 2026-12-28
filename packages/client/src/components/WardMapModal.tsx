@@ -137,9 +137,9 @@ export function WardMapModal() {
             {/* Scenic Water Bands */}
             <rect
               x={3700}
-              y={2740}
+              y={2520}
               width={MAP_BOUNDS.WIDTH - 3700}
-              height={960}
+              height={1180}
               rx={48}
               fill="#0c4a6e"
               fillOpacity="0.88"

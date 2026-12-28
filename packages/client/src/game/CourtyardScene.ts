@@ -43,6 +43,14 @@ import {
 } from './drawTransitAndToilets';
 import { getVirtualMoveInput, resetVirtualMoveInput } from './inputBridge';
 import {
+  createGulshanAmbientController,
+  type GulshanAmbientController,
+} from './zones/createGulshanAmbient';
+import {
+  createNightClubNpcsController,
+  type NightClubNpcsController,
+} from './zones/createNightClubNpcs';
+import {
   createHatirjheelWaterController,
   type HatirjheelWaterController,
 } from './zones/createHatirjheelWater';
@@ -63,6 +71,7 @@ import {
   type ThanaPrisonerController,
 } from './zones/createThanaPrisoner';
 import { drawBusStandSignboards } from './zones/busStandSignboards';
+import { drawGulshanSignboards } from './zones/gulshanSignboards';
 import { drawHatirjheelSignboards } from './zones/hatirjheelSignboards';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
@@ -142,6 +151,7 @@ export class CourtyardScene extends Phaser.Scene {
   private busStandOverheadImage: Phaser.GameObjects.Image | null = null;
   private wardOfficeOverheadImage: Phaser.GameObjects.Image | null = null;
   private smuctOverheadImage: Phaser.GameObjects.Image | null = null;
+  private gulshanOverheadImage: Phaser.GameObjects.Image | null = null;
   private hatirjheelOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -149,6 +159,8 @@ export class CourtyardScene extends Phaser.Scene {
   private karwanTrainController: KarwanTrainController | null = null;
   private parliamentFlagController: ParliamentFlagController | null = null;
   private thanaPrisonerController: ThanaPrisonerController | null = null;
+  private gulshanAmbientController: GulshanAmbientController | null = null;
+  private nightClubNpcsController: NightClubNpcsController | null = null;
   private hatirjheelWaterController: HatirjheelWaterController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
@@ -189,6 +201,19 @@ export class CourtyardScene extends Phaser.Scene {
         '/assets/props/hazot_friend_shake.webp',
       );
     }
+    const clubPropKeys = [
+      'club_dancer1_a',
+      'club_dancer1_b',
+      'club_dancer2_a',
+      'club_dancer2_b',
+      'club_server_a',
+      'club_server_b',
+    ] as const;
+    for (const key of clubPropKeys) {
+      if (!this.textures.exists(key)) {
+        this.load.image(key, `/assets/props/${key}.webp`);
+      }
+    }
     this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
     });
@@ -206,6 +231,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.busStandOverheadImage = null;
     this.wardOfficeOverheadImage = null;
     this.smuctOverheadImage = null;
+    this.gulshanOverheadImage = null;
     this.hatirjheelOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
@@ -226,6 +252,7 @@ export class CourtyardScene extends Phaser.Scene {
     drawBusStandSignboards(this);
     drawWardOfficeSignboards(this);
     drawSmuctSignboards(this);
+    drawGulshanSignboards(this);
     drawHatirjheelSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
@@ -245,6 +272,15 @@ export class CourtyardScene extends Phaser.Scene {
     this.thanaPrisonerController = createThanaPrisonerController(
       this,
       getZoneMeta('local_thana'),
+      this.failedZoneAssets,
+    );
+    this.gulshanAmbientController = createGulshanAmbientController(
+      this,
+      getZoneMeta('gulshan_circle'),
+    );
+    this.nightClubNpcsController = createNightClubNpcsController(
+      this,
+      getZoneMeta('gulshan_circle'),
       this.failedZoneAssets,
     );
     this.hatirjheelWaterController = createHatirjheelWaterController(
@@ -602,7 +638,9 @@ export class CourtyardScene extends Phaser.Scene {
           .setDisplaySize(zone.w, zone.h)
           .setDepth(30)
           .setAlpha(
-            zone.id === 'bus_stand' || zone.id === 'hatirjheel'
+            zone.id === 'bus_stand' ||
+              zone.id === 'gulshan_circle' ||
+              zone.id === 'hatirjheel'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -628,6 +666,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.wardOfficeOverheadImage = img;
         } else if (zone.id === 'smuct_campus') {
           this.smuctOverheadImage = img;
+        } else if (zone.id === 'gulshan_circle') {
+          this.gulshanOverheadImage = img;
         } else if (zone.id === 'hatirjheel') {
           this.hatirjheelOverheadImage = img;
         }
@@ -2340,6 +2380,47 @@ export class CourtyardScene extends Phaser.Scene {
       );
     }
 
+    // Smart walk-under fade + live neon/twilight glow for Gulshan-2 Circle & VIP Night Club
+    const gz = getZoneMeta('gulshan_circle');
+    const gzVisible = isRectInView(gz);
+    const isBlackout = storeSnapshot.activeSabotage === 'desco_blackout';
+    this.gulshanAmbientController?.update(time, gzVisible, isBlackout);
+    this.nightClubNpcsController?.update(
+      nowMs,
+      delta,
+      isBlackout,
+      gzVisible,
+      localAv?.container.x ?? -9999,
+      localAv?.container.y ?? -9999,
+    );
+    if (gzVisible && this.gulshanOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inGulshan =
+          px >= gz.x && px <= gz.x + gz.w && py >= gz.y && py <= gz.y + gz.h;
+        if (inGulshan) {
+          const rx = (px - gz.x) / gz.w;
+          const ry = (py - gz.y) / gz.h;
+          const underCafeUmbrellas =
+            rx >= 0.05 && rx <= 0.33 && ry >= 0.72 && ry <= 0.95;
+          const underClubTruss =
+            rx >= 0.62 && rx <= 0.99 && ry >= 0.48 && ry <= 0.95;
+          if (underCafeUmbrellas || underClubTruss) {
+            targetAlpha = 0.42;
+          }
+        }
+      }
+      this.gulshanOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.gulshanOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
     // Smart walk-under fade for Hatirjheel crimson steel arch bridge trusses & animated water/boats
     const hjz = getZoneMeta('hatirjheel');
     const hjVisible = isRectInView(hjz);
@@ -2448,6 +2529,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.parliamentFlagController = null;
     this.thanaPrisonerController?.destroy();
     this.thanaPrisonerController = null;
+    this.gulshanAmbientController?.destroy();
+    this.gulshanAmbientController = null;
+    this.nightClubNpcsController?.destroy();
+    this.nightClubNpcsController = null;
     this.hatirjheelWaterController?.destroy();
     this.hatirjheelWaterController = null;
     this.boomGateController?.destroy();
@@ -2461,6 +2546,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.busStandOverheadImage = null;
     this.wardOfficeOverheadImage = null;
     this.smuctOverheadImage = null;
+    this.gulshanOverheadImage = null;
     this.hatirjheelOverheadImage = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
