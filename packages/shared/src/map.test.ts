@@ -215,7 +215,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 51);
+  assert.equal(OBSTACLE_RECTS.length, 57);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -341,5 +341,62 @@ test('All 6 core zone corridors and landmarks remain intact after shifting', () 
         `Core corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
       );
     }
+  }
+});
+
+test('smuct_campus exits, 7 art-aligned obstacles, studio floor, and MRT-6 stairs are unobstructed', () => {
+  const z = getZoneMeta('smuct_campus');
+  const smuctIds = [
+    'smuct_main_building',
+    'smuct_mrt_kiosk',
+    'smuct_sculpture_core',
+    'smuct_studio_north_wall',
+    'smuct_canteen_stall',
+    'smuct_south_gate_pillar_left',
+    'smuct_south_gate_pillar_right',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of smuctIds) {
+    assert.ok(allObsIds.has(id), `Missing SMUCT obstacle ${id}`);
+  }
+
+  // Asymmetric exit alignment checks
+  const northConn = CONNECTORS.find((c) => c.id === 'conn_airport_smuct')!;
+  const westConn = CONNECTORS.find((c) => c.id === 'conn_rooppur_smuct')!;
+  const southConn = CONNECTORS.find((c) => c.id === 'conn_smuct_ward')!;
+  const northRx = (northConn.x + northConn.w / 2 - z.x) / z.w;
+  const westRy = (westConn.y + westConn.h / 2 - z.y) / z.h;
+  const southRx = (southConn.x + southConn.w / 2 - z.x) / z.w;
+  assert.ok(Math.abs(northRx - 0.625) < 0.02, `North rx=${northRx.toFixed(3)}`);
+  assert.ok(Math.abs(westRy - 0.49) < 0.02, `West ry=${westRy.toFixed(3)}`);
+  assert.ok(Math.abs(southRx - 0.76) < 0.02, `South rx=${southRx.toFixed(3)}`);
+
+  // MRT-6 stairs & CSE/Design Lab interactables strictly clear of COLLISION_RECTS
+  for (const id of ['transit_mrt_smuct', 'smuct_cse_lab']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'smuct_campus');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Walkable curving road, amphitheater ring, and studio cutaway floor
+  const walkPts = [
+    { name: 'north road entry', x: z.x + z.w * 0.625, y: z.y + z.h * 0.08 },
+    { name: 'west road entry', x: z.x + z.w * 0.1, y: z.y + z.h * 0.49 },
+    { name: 'road junction', x: z.x + z.w * 0.625, y: z.y + z.h * 0.3 },
+    { name: 'east road curve', x: z.x + z.w * 0.8, y: z.y + z.h * 0.55 },
+    { name: 'south gate center', x: z.x + z.w * 0.76, y: z.y + z.h * 0.9 },
+    { name: 'amphitheater north', x: z.x + z.w * 0.57, y: z.y + z.h * 0.43 },
+    { name: 'studio floor', x: z.x + z.w * 0.225, y: z.y + z.h * 0.69 },
+    { name: 'studio door', x: z.x + z.w * 0.31, y: z.y + z.h * 0.66 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `SMUCT point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
   }
 });

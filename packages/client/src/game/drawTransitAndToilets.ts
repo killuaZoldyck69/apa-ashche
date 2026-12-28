@@ -7,6 +7,7 @@ import {
 import Phaser from 'phaser';
 import { playTransitChime } from '../utils/soundboard';
 import type { BoundsRect } from './drawConnectorsAndBackdrop';
+import { ZONE_ART_CONFIG, hasLoadedZoneTexture } from './zones/zoneArtConfig';
 
 interface ToiletVisual {
   id: string;
@@ -34,6 +35,7 @@ export interface TransitAndToiletController {
 
 export function createTransitAndToiletController(
   scene: Phaser.Scene,
+  failedZoneAssets: ReadonlySet<string> = new Set(),
 ): TransitAndToiletController {
   const staticObjects: Phaser.GameObjects.GameObject[] = [];
   const toiletVisuals: ToiletVisual[] = [];
@@ -44,6 +46,12 @@ export function createTransitAndToiletController(
     bounds: BoundsRect;
     ring: Phaser.GameObjects.Graphics;
   }> = [];
+
+  const hasSmuctBg = hasLoadedZoneTexture(
+    scene,
+    ZONE_ART_CONFIG.smuct_campus.bgKey,
+    failedZoneAssets,
+  );
 
   // 1. Render all 11 Fast Transit Station kiosks
   for (const st of TRANSIT_STATIONS) {
@@ -61,6 +69,11 @@ export function createTransitAndToiletController(
       bounds: { x: st.x - 80, y: st.y - 80, w: 160, h: 160 },
       ring,
     });
+
+    // Skip opaque kiosk box on SMUCT when custom artwork is loaded (keep pulsing floor ring)
+    if (st.id === 'transit_mrt_smuct' && hasSmuctBg) {
+      continue;
+    }
 
     const g = scene.add.graphics();
     g.setDepth(4.5);

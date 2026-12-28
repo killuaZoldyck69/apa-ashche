@@ -63,6 +63,7 @@ import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
+import { drawSmuctSignboards } from './zones/smuctSignboards';
 import { drawWardOfficeSignboards } from './zones/wardOfficeSignboards';
 import {
   ZONE_ART_CONFIG,
@@ -135,6 +136,7 @@ export class CourtyardScene extends Phaser.Scene {
   private thanaOverheadImage: Phaser.GameObjects.Image | null = null;
   private busStandOverheadImage: Phaser.GameObjects.Image | null = null;
   private wardOfficeOverheadImage: Phaser.GameObjects.Image | null = null;
+  private smuctOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
@@ -196,6 +198,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.thanaOverheadImage = null;
     this.busStandOverheadImage = null;
     this.wardOfficeOverheadImage = null;
+    this.smuctOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -204,13 +207,17 @@ export class CourtyardScene extends Phaser.Scene {
     this.drawZonesAndFloors();
     this.drawLandmarks();
     this.drawWalls();
-    this.transitToiletController = createTransitAndToiletController(this);
+    this.transitToiletController = createTransitAndToiletController(
+      this,
+      this.failedZoneAssets,
+    );
     drawShahbaghSignboards(this);
     drawKarwanBazarSignboards(this);
     drawSecretariatSignboards(this);
     drawLocalThanaSignboards(this);
     drawBusStandSignboards(this);
     drawWardOfficeSignboards(this);
+    drawSmuctSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -587,7 +594,8 @@ export class CourtyardScene extends Phaser.Scene {
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
                   zone.id === 'local_thana' ||
-                  zone.id === 'ward_office'
+                  zone.id === 'ward_office' ||
+                  zone.id === 'smuct_campus'
                 ? 0.92
                 : zone.id === 'karwan_bazar'
                   ? 0.9
@@ -605,6 +613,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.busStandOverheadImage = img;
         } else if (zone.id === 'ward_office') {
           this.wardOfficeOverheadImage = img;
+        } else if (zone.id === 'smuct_campus') {
+          this.smuctOverheadImage = img;
         }
         continue;
       }
@@ -2283,6 +2293,38 @@ export class CourtyardScene extends Phaser.Scene {
       );
     }
 
+    // Smart walk-under fade for SMUCT adda shade canopy & outer foliage edges
+    const smz = getZoneMeta('smuct_campus');
+    if (isRectInView(smz) && this.smuctOverheadImage) {
+      let targetAlpha = 0.92;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inSmuct =
+          px >= smz.x &&
+          px <= smz.x + smz.w &&
+          py >= smz.y &&
+          py <= smz.y + smz.h;
+        if (inSmuct) {
+          const rx = (px - smz.x) / smz.w;
+          const ry = (py - smz.y) / smz.h;
+          const underAddaCanopy =
+            rx >= 0.18 && rx <= 0.44 && ry >= 0.66 && ry <= 0.9;
+          const nearOuterFoliage = rx < 0.12 || rx > 0.88;
+          if (underAddaCanopy || nearOuterFoliage) {
+            targetAlpha = 0.38;
+          }
+        }
+      }
+      this.smuctOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.smuctOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
     // Live TCB Relief Event highlight ring around family_card_desk + TCB apron beacon
     if (this.wardOfficeAmbientGraphics && isRectInView(wz)) {
       this.wardOfficeAmbientGraphics.clear();
@@ -2366,6 +2408,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.thanaOverheadImage = null;
     this.busStandOverheadImage = null;
     this.wardOfficeOverheadImage = null;
+    this.smuctOverheadImage = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();

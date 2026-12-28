@@ -64,13 +64,13 @@ export function drawMegaMapBackdrop(scene: Phaser.Scene): void {
 
   // Hatirjheel East lake water band (frames Gulshan / Hatirjheel / Stadium connectors)
   g.fillStyle(0x0c4a6e, 0.92);
-  g.fillRoundedRect(3440, 2500, MAP_BOUNDS.WIDTH - 3440, 960, 48);
+  g.fillRoundedRect(3700, 2500, MAP_BOUNDS.WIDTH - 3700, 960, 48);
   g.fillStyle(0x0284c7, 0.45);
-  g.fillRoundedRect(3470, 2540, MAP_BOUNDS.WIDTH - 3470, 880, 40);
+  g.fillRoundedRect(3730, 2540, MAP_BOUNDS.WIDTH - 3730, 880, 40);
   // Shimmering water wave lines
   g.lineStyle(3, 0x7dd3fc, 0.25);
   for (let wy = 2580; wy < 3420; wy += 64) {
-    for (let wx = 3500; wx < MAP_BOUNDS.WIDTH - 80; wx += 180) {
+    for (let wx = 3760; wx < MAP_BOUNDS.WIDTH - 80; wx += 180) {
       const off = ((wy / 64) % 2) * 70;
       g.beginPath();
       g.moveTo(wx + off, wy);
