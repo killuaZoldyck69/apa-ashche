@@ -215,7 +215,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 72);
+  assert.equal(OBSTACLE_RECTS.length, 84);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -527,6 +527,81 @@ test('gulshan_circle exits, 10 art-aligned obstacles, cafe terrace, VIP club, an
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `Gulshan point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('hsia_airport exits, 14 art-aligned obstacles, customs hall, T3 walkway, and MRT-6 align', () => {
+  const z = getZoneMeta('hsia_airport');
+  const hsiaIds = [
+    'hsia_runway_tarmac',
+    'hsia_west_lawn',
+    'hsia_terminal3_building',
+    'hsia_customs_north_wall',
+    'hsia_customs_carousel',
+    'hsia_customs_xray',
+    'hsia_customs_south_wall_left',
+    'hsia_customs_south_wall_right',
+    'hsia_forecourt_microbus',
+    'hsia_forecourt_cng',
+    'hsia_mrt_kiosk',
+    'hsia_security_booth',
+    'hsia_sw_lawn',
+    'hsia_se_lawn',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of hsiaIds) {
+    assert.ok(allObsIds.has(id), `Missing HSIA obstacle ${id}`);
+  }
+
+  // Both southbound exits align (SW -> smuct_campus rx ≈ 0.275, SE -> army_cantonment rx ≈ 0.73)
+  const swConn = CONNECTORS.find((c) => c.id === 'conn_airport_smuct')!;
+  const seConn = CONNECTORS.find((c) => c.id === 'conn_airport_cantonment')!;
+  const swRx = (swConn.x + swConn.w / 2 - z.x) / z.w;
+  const seRx = (seConn.x + seConn.w / 2 - z.x) / z.w;
+  assert.ok(Math.abs(swRx - 0.275) < 0.015, `SW rx=${swRx.toFixed(3)}`);
+  assert.ok(Math.abs(seRx - 0.73) < 0.015, `SE rx=${seRx.toFixed(3)}`);
+
+  // Solid structures block walking
+  for (const [rx, ry, name] of [
+    [0.5, 0.2, 'runway tarmac'],
+    [0.72, 0.5, 'Terminal 3 building'],
+    [0.21, 0.51, 'baggage carousel'],
+    [0.33, 0.5, 'X-ray scanner'],
+    [0.52, 0.88, 'MRT-6 glass kiosk'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `HSIA solid did not block at ${name}`);
+  }
+
+  // Interactables strictly clear of COLLISION_RECTS
+  for (const id of ['transit_mrt_airport', 'hsia_customs_scan']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'hsia_airport');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Walkable customs floor, double doors, T3 arrival walkway, forecourt road, MRT stairs & exits
+  const walkPts = [
+    { name: 'south double doors', x: z.x + z.w * 0.29, y: z.y + z.h * 0.65 },
+    { name: 'customs floor south of carousel', x: z.x + z.w * 0.21, y: z.y + z.h * 0.59 },
+    { name: 'X-ray scan spot', x: z.x + z.w * 0.33, y: z.y + z.h * 0.585 },
+    { name: 'T3 arrival walkway', x: z.x + z.w * 0.72, y: z.y + z.h * 0.657 },
+    { name: 'forecourt road', x: z.x + z.w * 0.52, y: z.y + z.h * 0.782 },
+    { name: 'MRT-6 escalator entry', x: z.x + z.w * 0.405, y: z.y + z.h * 0.9 },
+    { name: 'SW road exit', x: z.x + z.w * 0.275, y: z.y + z.h * 0.94 },
+    { name: 'SE road exit', x: z.x + z.w * 0.73, y: z.y + z.h * 0.94 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `HSIA point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

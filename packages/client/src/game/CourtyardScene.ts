@@ -55,6 +55,10 @@ import {
   type HatirjheelWaterController,
 } from './zones/createHatirjheelWater';
 import {
+  createHsiaAmbientController,
+  type HsiaAmbientController,
+} from './zones/createHsiaAmbient';
+import {
   createKarwanTrainController,
   type KarwanTrainController,
 } from './zones/createKarwanTrain';
@@ -73,6 +77,7 @@ import {
 import { drawBusStandSignboards } from './zones/busStandSignboards';
 import { drawGulshanSignboards } from './zones/gulshanSignboards';
 import { drawHatirjheelSignboards } from './zones/hatirjheelSignboards';
+import { drawHsiaSignboards } from './zones/hsiaSignboards';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
@@ -153,6 +158,7 @@ export class CourtyardScene extends Phaser.Scene {
   private smuctOverheadImage: Phaser.GameObjects.Image | null = null;
   private gulshanOverheadImage: Phaser.GameObjects.Image | null = null;
   private hatirjheelOverheadImage: Phaser.GameObjects.Image | null = null;
+  private hsiaOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
@@ -162,6 +168,7 @@ export class CourtyardScene extends Phaser.Scene {
   private gulshanAmbientController: GulshanAmbientController | null = null;
   private nightClubNpcsController: NightClubNpcsController | null = null;
   private hatirjheelWaterController: HatirjheelWaterController | null = null;
+  private hsiaAmbientController: HsiaAmbientController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
@@ -233,6 +240,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.smuctOverheadImage = null;
     this.gulshanOverheadImage = null;
     this.hatirjheelOverheadImage = null;
+    this.hsiaOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -254,6 +262,7 @@ export class CourtyardScene extends Phaser.Scene {
     drawSmuctSignboards(this);
     drawGulshanSignboards(this);
     drawHatirjheelSignboards(this);
+    drawHsiaSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -286,6 +295,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.hatirjheelWaterController = createHatirjheelWaterController(
       this,
       getZoneMeta('hatirjheel'),
+    );
+    this.hsiaAmbientController = createHsiaAmbientController(
+      this,
+      getZoneMeta('hsia_airport'),
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -640,7 +653,8 @@ export class CourtyardScene extends Phaser.Scene {
           .setAlpha(
             zone.id === 'bus_stand' ||
               zone.id === 'gulshan_circle' ||
-              zone.id === 'hatirjheel'
+              zone.id === 'hatirjheel' ||
+              zone.id === 'hsia_airport'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -670,6 +684,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.gulshanOverheadImage = img;
         } else if (zone.id === 'hatirjheel') {
           this.hatirjheelOverheadImage = img;
+        } else if (zone.id === 'hsia_airport') {
+          this.hsiaOverheadImage = img;
         }
         continue;
       }
@@ -2421,6 +2437,37 @@ export class CourtyardScene extends Phaser.Scene {
       );
     }
 
+    // Smart walk-under fade + ambient radar/X-ray glow for HSIA Airport Terminal 3
+    const hsiaZ = getZoneMeta('hsia_airport');
+    const hsiaVisible = isRectInView(hsiaZ);
+    this.hsiaAmbientController?.update(time, hsiaVisible, isBlackout);
+    if (hsiaVisible && this.hsiaOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inHsia =
+          px >= hsiaZ.x &&
+          px <= hsiaZ.x + hsiaZ.w &&
+          py >= hsiaZ.y &&
+          py <= hsiaZ.y + hsiaZ.h;
+        if (inHsia) {
+          const rx = (px - hsiaZ.x) / hsiaZ.w;
+          const ry = (py - hsiaZ.y) / hsiaZ.h;
+          if (rx >= 0.5 && rx <= 0.94 && ry >= 0.61 && ry <= 0.69) {
+            targetAlpha = 0.38;
+          }
+        }
+      }
+      this.hsiaOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.hsiaOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
     // Smart walk-under fade for Hatirjheel crimson steel arch bridge trusses & animated water/boats
     const hjz = getZoneMeta('hatirjheel');
     const hjVisible = isRectInView(hjz);
@@ -2535,6 +2582,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.nightClubNpcsController = null;
     this.hatirjheelWaterController?.destroy();
     this.hatirjheelWaterController = null;
+    this.hsiaAmbientController?.destroy();
+    this.hsiaAmbientController = null;
     this.boomGateController?.destroy();
     this.boomGateController = null;
     this.transitToiletController?.destroy();
@@ -2548,6 +2597,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.smuctOverheadImage = null;
     this.gulshanOverheadImage = null;
     this.hatirjheelOverheadImage = null;
+    this.hsiaOverheadImage = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();

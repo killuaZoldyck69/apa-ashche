@@ -52,6 +52,11 @@ export function createTransitAndToiletController(
     ZONE_ART_CONFIG.smuct_campus.bgKey,
     failedZoneAssets,
   );
+  const hasHsiaBg = hasLoadedZoneTexture(
+    scene,
+    ZONE_ART_CONFIG.hsia_airport.bgKey,
+    failedZoneAssets,
+  );
   const hasGulshanBg = hasLoadedZoneTexture(
     scene,
     ZONE_ART_CONFIG.gulshan_circle.bgKey,
@@ -83,6 +88,7 @@ export function createTransitAndToiletController(
     // Skip opaque kiosk box on illustrated zones (keep pulsing floor ring)
     if (
       (st.id === 'transit_mrt_smuct' && hasSmuctBg) ||
+      (st.id === 'transit_mrt_airport' && hasHsiaBg) ||
       (st.id === 'transit_shuttle_gulshan' && hasGulshanBg) ||
       (st.id === 'transit_water_hatirjheel' && hasHatirjheelBg)
     ) {
