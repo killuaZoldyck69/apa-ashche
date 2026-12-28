@@ -252,7 +252,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 96);
+  assert.equal(OBSTACLE_RECTS.length, 109);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -715,6 +715,84 @@ test('army_cantonment exits, 13 art-aligned obstacles, radar bunker, parade squa
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `Cantonment point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('rooppur_atomic dead-end exit, 15 art-aligned obstacles, shuttle, and dual consoles align', () => {
+  const z = getZoneMeta('rooppur_atomic');
+  const rooppurIds = [
+    'rooppur_padma_river',
+    'rooppur_north_wall',
+    'rooppur_south_wall',
+    'rooppur_cooling_towers',
+    'rooppur_reactor_dome',
+    'rooppur_switchyard',
+    'rooppur_shuttle_shelter',
+    'rooppur_guardhouse',
+    'rooppur_turbine_hall',
+    'rooppur_control_north_wall',
+    'rooppur_control_west_wall',
+    'rooppur_control_south_wall',
+    'rooppur_control_se_console',
+    'rooppur_control_east_wall_top',
+    'rooppur_control_east_wall_bottom',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of rooppurIds) {
+    assert.ok(allObsIds.has(id), `Missing Rooppur obstacle ${id}`);
+  }
+
+  // Sole dead-end East connector aligned at ry ≈ 0.50
+  const attached = CONNECTORS.filter(
+    (c) => c.fromZone === 'rooppur_atomic' || c.toZone === 'rooppur_atomic',
+  );
+  assert.equal(attached.length, 1);
+  assert.equal(attached[0].id, 'conn_rooppur_smuct');
+  const eastRy = (attached[0].y + attached[0].h / 2 - z.y) / z.h;
+  assert.ok(Math.abs(eastRy - 0.5) < 0.015, `East ry=${eastRy.toFixed(3)}`);
+
+  // Shuttle & dual reactor consoles strictly clear of COLLISION_RECTS
+  for (const id of ['transit_shuttle_rooppur', 'rooppur_console_left', 'rooppur_console_right']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'rooppur_atomic');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Solid structures block walking
+  for (const [rx, ry, name] of [
+    [0.06, 0.5, 'Padma River'],
+    [0.26, 0.25, 'cooling towers'],
+    [0.47, 0.28, 'reactor dome'],
+    [0.8, 0.24, 'switchyard'],
+    [0.69, 0.65, 'guardhouse'],
+    [0.9, 0.7, 'turbine hall'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Rooppur solid did not block at ${name}`);
+  }
+
+  // Walkable service roads, shuttle sidewalk, doorway & octagonal control room
+  const walkPts = [
+    { name: 'east gate road', x: z.x + z.w * 0.89, y: z.y + z.h * 0.5 },
+    { name: 'upper steam-pipe gantry road', x: z.x + z.w * 0.6, y: z.y + z.h * 0.29 },
+    { name: 'Grid Shuttle sidewalk', x: z.x + z.w * 0.796, y: z.y + z.h * 0.462 },
+    { name: 'lower service loop', x: z.x + z.w * 0.69, y: z.y + z.h * 0.82 },
+    { name: 'cutaway eastern double doors', x: z.x + z.w * 0.51, y: z.y + z.h * 0.7 },
+    { name: 'Cherenkov window floor', x: z.x + z.w * 0.35, y: z.y + z.h * 0.715 },
+    { name: 'left reactor console', x: z.x + z.w * 0.256, y: z.y + z.h * 0.672 },
+    { name: 'right reactor console', x: z.x + z.w * 0.436, y: z.y + z.h * 0.672 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Rooppur point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

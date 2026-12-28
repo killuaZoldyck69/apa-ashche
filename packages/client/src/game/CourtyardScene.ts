@@ -75,6 +75,10 @@ import {
   type ParliamentFlagController,
 } from './zones/createParliamentFlag';
 import {
+  createRooppurAmbienceController,
+  type RooppurAmbienceController,
+} from './zones/createRooppurAmbience';
+import {
   createThanaPrisonerController,
   type ThanaPrisonerController,
 } from './zones/createThanaPrisoner';
@@ -85,6 +89,7 @@ import { drawHatirjheelSignboards } from './zones/hatirjheelSignboards';
 import { drawHsiaSignboards } from './zones/hsiaSignboards';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
+import { drawRooppurSignboards } from './zones/rooppurSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
 import { drawSmuctSignboards } from './zones/smuctSignboards';
@@ -166,6 +171,8 @@ export class CourtyardScene extends Phaser.Scene {
   private hsiaOverheadImage: Phaser.GameObjects.Image | null = null;
   private cantonmentOverheadImage: Phaser.GameObjects.Image | null = null;
   private cantonmentGateHeaderText: Phaser.GameObjects.Text | null = null;
+  private rooppurOverheadImage: Phaser.GameObjects.Image | null = null;
+  private rooppurGateHeaderText: Phaser.GameObjects.Text | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
@@ -177,6 +184,7 @@ export class CourtyardScene extends Phaser.Scene {
   private hatirjheelWaterController: HatirjheelWaterController | null = null;
   private hsiaAmbientController: HsiaAmbientController | null = null;
   private cantonmentAmbientController: CantonmentAmbientController | null = null;
+  private rooppurAmbienceController: RooppurAmbienceController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
@@ -251,6 +259,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.hsiaOverheadImage = null;
     this.cantonmentOverheadImage = null;
     this.cantonmentGateHeaderText = null;
+    this.rooppurOverheadImage = null;
+    this.rooppurGateHeaderText = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -274,6 +284,7 @@ export class CourtyardScene extends Phaser.Scene {
     drawHatirjheelSignboards(this);
     drawHsiaSignboards(this);
     this.cantonmentGateHeaderText = drawCantonmentSignboards(this).gateHeaderText;
+    this.rooppurGateHeaderText = drawRooppurSignboards(this).gateHeaderText;
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -314,6 +325,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.cantonmentAmbientController = createCantonmentAmbientController(
       this,
       getZoneMeta('army_cantonment'),
+    );
+    this.rooppurAmbienceController = createRooppurAmbienceController(
+      this,
+      getZoneMeta('rooppur_atomic'),
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -670,7 +685,8 @@ export class CourtyardScene extends Phaser.Scene {
               zone.id === 'gulshan_circle' ||
               zone.id === 'hatirjheel' ||
               zone.id === 'hsia_airport' ||
-              zone.id === 'army_cantonment'
+              zone.id === 'army_cantonment' ||
+              zone.id === 'rooppur_atomic'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -704,6 +720,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.hsiaOverheadImage = img;
         } else if (zone.id === 'army_cantonment') {
           this.cantonmentOverheadImage = img;
+        } else if (zone.id === 'rooppur_atomic') {
+          this.rooppurOverheadImage = img;
         }
         continue;
       }
@@ -2517,6 +2535,46 @@ export class CourtyardScene extends Phaser.Scene {
       this.cantonmentGateHeaderText?.setAlpha(nextAlpha);
     }
 
+    // Smart walk-under fade + cooling-tower steam / Cherenkov core / Padma ripples for Rooppur
+    const rooppurZ = getZoneMeta('rooppur_atomic');
+    const rooppurVisible = isRectInView(rooppurZ);
+    this.rooppurAmbienceController?.update(
+      nowMs,
+      delta,
+      rooppurVisible,
+      storeSnapshot.activeSabotage,
+    );
+    if (rooppurVisible && this.rooppurOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inRooppur =
+          px >= rooppurZ.x &&
+          px <= rooppurZ.x + rooppurZ.w &&
+          py >= rooppurZ.y &&
+          py <= rooppurZ.y + rooppurZ.h;
+        if (inRooppur) {
+          const rx = (px - rooppurZ.x) / rooppurZ.w;
+          const ry = (py - rooppurZ.y) / rooppurZ.h;
+          const underEastGate =
+            rx >= 0.82 && rx <= 0.95 && ry >= 0.39 && ry <= 0.62;
+          const underPipeGantry =
+            rx >= 0.51 && rx <= 0.7 && ry >= 0.23 && ry <= 0.36;
+          if (underEastGate || underPipeGantry) {
+            targetAlpha = 0.4;
+          }
+        }
+      }
+      const nextAlpha = Phaser.Math.Linear(
+        this.rooppurOverheadImage.alpha,
+        targetAlpha,
+        Math.min(1, dtSec * 8),
+      );
+      this.rooppurOverheadImage.setAlpha(nextAlpha);
+      this.rooppurGateHeaderText?.setAlpha(nextAlpha);
+    }
+
     // Smart walk-under fade for Hatirjheel crimson steel arch bridge trusses & animated water/boats
     const hjz = getZoneMeta('hatirjheel');
     const hjVisible = isRectInView(hjz);
@@ -2635,6 +2693,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.hsiaAmbientController = null;
     this.cantonmentAmbientController?.destroy();
     this.cantonmentAmbientController = null;
+    this.rooppurAmbienceController?.destroy();
+    this.rooppurAmbienceController = null;
     this.boomGateController?.destroy();
     this.boomGateController = null;
     this.transitToiletController?.destroy();
@@ -2651,6 +2711,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.hsiaOverheadImage = null;
     this.cantonmentOverheadImage = null;
     this.cantonmentGateHeaderText = null;
+    this.rooppurOverheadImage = null;
+    this.rooppurGateHeaderText = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();
