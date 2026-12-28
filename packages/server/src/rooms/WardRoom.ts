@@ -25,6 +25,8 @@ import {
   SHAHBAGH_SPAWN,
   SHAHBAGH_SPAWN_POINTS,
   TASK_DEFINITIONS,
+  TOILET_CONFIG,
+  TRANSIT_CONFIG,
   VENT_CYCLE,
   assignMatchRoles,
   buildSuspectVoiceprintPool,
@@ -35,6 +37,7 @@ import {
   getInflationPanicDriftPerSec,
   getInteractableById,
   getNextVentId,
+  getTransitStationById,
   getZoneAtPosition,
   getZoneMeta,
   isCoalitionRole,
@@ -92,6 +95,11 @@ import {
   type TapeEventKind,
   type TaskId,
   type TaskSyncPayload,
+  type ToiletTogglePayload,
+  type TransitAndToiletSyncPayload,
+  type TransitArrivalPayload,
+  type TransitBoardPayload,
+  type TransitNetwork,
   type TriggerSabotagePayload,
   type UseVentPayload,
   type VerifyAudioTapePayload,
@@ -105,6 +113,11 @@ import {
   sanitizePlayerName,
   stepPlayerPosition,
 } from './movement.js';
+import {
+  canBoardTransit,
+  canEnterToilet,
+  hasExceededBoardingMoveLimit,
+} from './transit.js';
 
 export const PlayerState = schema(
   {
@@ -124,6 +137,7 @@ export const PlayerState = schema(
     isWatchingCctv: t.boolean().default(false),
     hat: t.string<HatId>().default('none'),
     curfewFrozenUntil: t.number().default(0),
+    hiddenInToiletId: t.string().default(''),
   },
   'PlayerState',
 );
@@ -252,6 +266,29 @@ export class WardRoom extends Room<{
   private returnPanicExact = 15;
   private nextBazaarEventAt = 0;
   private lastBazaarEventKind: BazaarEventKind | null = null;
+  // Server-authoritative Fast Transit & Public Toilet state
+  private transitReadyAt = new Map<string, number>();
+  private toiletReadyAt = new Map<string, number>();
+  private pendingTransit = new Map<
+    string,
+    {
+      stationId: string;
+      targetStationId: string;
+      network: TransitNetwork;
+      originX: number;
+      originY: number;
+      endsAt: number;
+      timer: ReturnType<WardRoom['clock']['setTimeout']>;
+    }
+  >();
+  private toiletTimers = new Map<
+    string,
+    {
+      toiletId: string;
+      ejectAt: number;
+      timer: ReturnType<WardRoom['clock']['setTimeout']>;
+    }
+  >();
 
   override async onCreate(options?: Partial<JoinRoomOptions>) {
     const normalized =
@@ -270,6 +307,7 @@ export class WardRoom extends Room<{
         !player ||
         player.isDisconnected ||
         player.isWatchingCctv ||
+        player.hiddenInToiletId !== '' ||
         player.curfewFrozenUntil > Date.now()
       ) {
         return;
@@ -367,6 +405,14 @@ export class WardRoom extends Room<{
       },
     );
 
+    this.onMessage(CLIENT_MESSAGES.TRANSIT_BOARD, (client, payload: unknown) => {
+      this.handleTransitBoard(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.TOILET_TOGGLE, (client, payload: unknown) => {
+      this.handleToiletToggle(client, payload);
+    });
+
     this.setSimulationInterval(
       (deltaTime) => this.stepSimulation(deltaTime),
       1000 / PLAYER_CONFIG.TICK_RATE,
@@ -396,6 +442,7 @@ export class WardRoom extends Room<{
     player.isWatchingCctv = false;
     player.hat = 'none';
     player.curfewFrozenUntil = 0;
+    player.hiddenInToiletId = '';
 
     this.state.players.set(client.sessionId, player);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
@@ -441,6 +488,248 @@ export class WardRoom extends Room<{
       this.ejectionTimer = null;
     }
     this.earlyLockInScheduled = false;
+  }
+
+  private sendTransitState(sessionId: string): void {
+    const c = this.clients.find((cl) => cl.sessionId === sessionId);
+    if (!c) return;
+    const pending = this.pendingTransit.get(sessionId);
+    const toilet = this.toiletTimers.get(sessionId);
+    const payload: TransitAndToiletSyncPayload = {
+      boardingStationId: pending?.stationId ?? null,
+      targetStationId: pending?.targetStationId ?? null,
+      boardingEndsAt: pending?.endsAt ?? 0,
+      transitReadyAt: this.transitReadyAt.get(sessionId) ?? 0,
+      toiletReadyAt: this.toiletReadyAt.get(sessionId) ?? 0,
+      toiletEjectAt: toilet?.ejectAt ?? 0,
+    };
+    c.send(SERVER_MESSAGES.TRANSIT_STATE, payload);
+  }
+
+  private cancelPendingTransit(sessionId: string, toastReason?: string): void {
+    const pending = this.pendingTransit.get(sessionId);
+    if (!pending) return;
+    pending.timer.clear();
+    this.pendingTransit.delete(sessionId);
+    this.sendTransitState(sessionId);
+    if (toastReason) {
+      const c = this.clients.find((cl) => cl.sessionId === sessionId);
+      if (c) this.sendToast(c, toastReason, 'warning');
+    }
+  }
+
+  private ejectFromToilet(sessionId: string, wasAuto: boolean): void {
+    const entry = this.toiletTimers.get(sessionId);
+    if (entry) {
+      entry.timer.clear();
+      this.toiletTimers.delete(sessionId);
+    }
+    const player = this.state.players.get(sessionId);
+    if (player && player.hiddenInToiletId !== '') {
+      player.hiddenInToiletId = '';
+      this.toiletReadyAt.set(sessionId, Date.now() + TOILET_CONFIG.COOLDOWN_MS);
+      this.sendTransitState(sessionId);
+      const c = this.clients.find((cl) => cl.sessionId === sessionId);
+      if (c) {
+        this.sendToast(
+          c,
+          wasAuto
+            ? 'Auto-exited সুলভ শৌচাগার (5s limit reached).'
+            : 'Exited সুলভ শৌচাগার.',
+          'info',
+        );
+      }
+    }
+  }
+
+  private clearAllTransitAndToilets(): void {
+    this.pendingTransit.forEach((p) => p.timer.clear());
+    this.pendingTransit.clear();
+    this.toiletTimers.forEach((t) => t.timer.clear());
+    this.toiletTimers.clear();
+    this.transitReadyAt.clear();
+    this.toiletReadyAt.clear();
+    this.state.players.forEach((p, sid) => {
+      if (p.hiddenInToiletId !== '') {
+        p.hiddenInToiletId = '';
+      }
+      this.sendTransitState(sid);
+    });
+  }
+
+  private handleTransitBoard(client: Client, payload: unknown): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    const candidate = payload as Partial<TransitBoardPayload> | null;
+    if (
+      typeof candidate?.stationId !== 'string' ||
+      typeof candidate?.targetStationId !== 'string'
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+    const check = canBoardTransit({
+      phase: this.state.phase,
+      isDetained: player.isDetained,
+      isDisconnected: player.isDisconnected,
+      isWatchingCctv: player.isWatchingCctv,
+      hiddenInToiletId: player.hiddenInToiletId,
+      curfewFrozenUntil: player.curfewFrozenUntil,
+      now,
+      x: player.x,
+      y: player.y,
+      transitReadyAt: this.transitReadyAt.get(client.sessionId) ?? 0,
+      activeSabotage: this.state.activeSabotage,
+      stationId: candidate.stationId,
+      targetStationId: candidate.targetStationId,
+      hasPendingBoarding: this.pendingTransit.has(client.sessionId),
+    });
+
+    if (!check.ok) {
+      this.sendToast(client, check.reason, check.tone);
+      return;
+    }
+
+    const { station, target } = check;
+    const originX = player.x;
+    const originY = player.y;
+    const endsAt = now + TRANSIT_CONFIG.BOARD_CAST_MS;
+
+    const timer = this.clock.setTimeout(() => {
+      const pending = this.pendingTransit.get(client.sessionId);
+      if (!pending) return;
+      this.pendingTransit.delete(client.sessionId);
+
+      const p = this.state.players.get(client.sessionId);
+      if (
+        !p ||
+        (this.state.phase !== 'lobby' && this.state.phase !== 'street') ||
+        p.isDetained ||
+        p.isDisconnected ||
+        p.hiddenInToiletId !== '' ||
+        p.curfewFrozenUntil > Date.now()
+      ) {
+        this.sendTransitState(client.sessionId);
+        return;
+      }
+
+      if (
+        station.disabledDuringBlackout &&
+        this.state.activeSabotage === 'desco_blackout'
+      ) {
+        this.sendTransitState(client.sessionId);
+        this.sendToast(
+          client,
+          '⚡ MRT-6 halted by DESCO Blackout!',
+          'danger',
+        );
+        return;
+      }
+
+      const dest = getTransitStationById(target.id);
+      if (!dest) {
+        this.sendTransitState(client.sessionId);
+        return;
+      }
+
+      p.x = dest.x;
+      p.y = dest.y;
+      p.currentZone = dest.zoneId;
+      this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
+      this.transitReadyAt.set(
+        client.sessionId,
+        Date.now() + TRANSIT_CONFIG.COOLDOWN_MS,
+      );
+      this.sendTransitState(client.sessionId);
+      this.sendToast(client, `Arrived at ${dest.label}!`, 'success');
+
+      const arrival: TransitArrivalPayload = {
+        stationId: dest.id,
+        network: dest.network,
+        color: p.color,
+        x: dest.x,
+        y: dest.y,
+      };
+      this.broadcast(SERVER_MESSAGES.TRANSIT_ARRIVAL, arrival);
+    }, TRANSIT_CONFIG.BOARD_CAST_MS);
+
+    this.pendingTransit.set(client.sessionId, {
+      stationId: station.id,
+      targetStationId: target.id,
+      network: station.network,
+      originX,
+      originY,
+      endsAt,
+      timer,
+    });
+    this.sendTransitState(client.sessionId);
+  }
+
+  private handleToiletToggle(client: Client, payload: unknown): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+
+    // Pressing again while inside exits immediately.
+    if (player.hiddenInToiletId !== '') {
+      this.ejectFromToilet(client.sessionId, false);
+      return;
+    }
+
+    const toiletId = (payload as Partial<ToiletTogglePayload> | null)?.toiletId;
+    if (typeof toiletId !== 'string') return;
+
+    let isOccupied = false;
+    this.state.players.forEach((other, sid) => {
+      if (sid !== client.sessionId && other.hiddenInToiletId === toiletId) {
+        isOccupied = true;
+      }
+    });
+
+    const now = Date.now();
+    const check = canEnterToilet({
+      phase: this.state.phase,
+      isDetained: player.isDetained,
+      isDisconnected: player.isDisconnected,
+      isWatchingCctv: player.isWatchingCctv,
+      hiddenInToiletId: player.hiddenInToiletId,
+      curfewFrozenUntil: player.curfewFrozenUntil,
+      hasPendingBoarding: this.pendingTransit.has(client.sessionId),
+      now,
+      x: player.x,
+      y: player.y,
+      toiletReadyAt: this.toiletReadyAt.get(client.sessionId) ?? 0,
+      toiletId,
+      isOccupied,
+    });
+
+    if (!check.ok) {
+      this.sendToast(client, check.reason, check.tone);
+      return;
+    }
+
+    player.x = check.toilet.x;
+    player.y = check.toilet.y;
+    player.currentZone = check.toilet.zoneId;
+    player.hiddenInToiletId = check.toilet.id;
+    this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
+
+    const ejectAt = now + TOILET_CONFIG.MAX_HIDE_MS;
+    const timer = this.clock.setTimeout(() => {
+      this.ejectFromToilet(client.sessionId, true);
+    }, TOILET_CONFIG.MAX_HIDE_MS);
+
+    this.toiletTimers.set(client.sessionId, {
+      toiletId: check.toilet.id,
+      ejectAt,
+      timer,
+    });
+    this.sendTransitState(client.sessionId);
+    this.sendToast(
+      client,
+      'Hidden inside সুলভ শৌচাগার (auto-exit in 5s).',
+      'info',
+    );
   }
 
   private setReturnPanic(value: number): void {
@@ -1039,7 +1328,12 @@ export class WardRoom extends Room<{
       return;
     }
     const target = this.state.players.get(targetSessionId);
-    if (!target || target.isDetained || target.isDisconnected) {
+    if (
+      !target ||
+      target.isDetained ||
+      target.isDisconnected ||
+      target.hiddenInToiletId !== ''
+    ) {
       this.sendToast(client, 'Target is unavailable.', 'warning');
       return;
     }
@@ -1416,6 +1710,7 @@ export class WardRoom extends Room<{
     await this.lock();
     this.clearAllTimers();
     this.clearAllInputs();
+    this.clearAllTransitAndToilets();
     this.resetMeters();
 
     this.playerRoles.clear();
@@ -1905,7 +2200,7 @@ export class WardRoom extends Room<{
     let closestTarget: PlayerState | null = null;
     let closestDistSq = Infinity;
     this.state.players.forEach((other, sid) => {
-      if (sid === client.sessionId || other.isDetained) {
+      if (sid === client.sessionId || other.isDetained || other.hiddenInToiletId !== '') {
         return;
       }
       if (
@@ -2032,6 +2327,7 @@ export class WardRoom extends Room<{
     player.emergencyCallsLeft -= 1;
     this.closeCctvForAll('Gol-Table Boithok called');
     this.clearAllBribeOffers('expired');
+    this.clearAllTransitAndToilets();
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
     this.clearPatrolAndBazaarState();
@@ -2296,6 +2592,7 @@ export class WardRoom extends Room<{
 
     this.clearAllTimers();
     this.clearAllInputs();
+    this.clearAllTransitAndToilets();
     this.playerRoles.clear();
     this.matchRoster.clear();
     this.playerTasks.clear();
@@ -2372,6 +2669,7 @@ export class WardRoom extends Room<{
     this.clearAllInputs();
     this.closeCctvForAll('Match ended');
     this.clearAllBribeOffers('expired');
+    this.clearAllTransitAndToilets();
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
     this.clearPatrolAndBazaarState();
@@ -2579,7 +2877,7 @@ export class WardRoom extends Room<{
         this.state.patrolFacingLeft = step.facingLeft;
 
         this.state.players.forEach((p, sid) => {
-          if (p.isDisconnected) {
+          if (p.isDisconnected || p.hiddenInToiletId !== '') {
             return;
           }
           const dist = Math.hypot(p.x - this.state.patrolX, p.y - this.state.patrolY);
@@ -2656,6 +2954,7 @@ export class WardRoom extends Room<{
       if (
         player.isDisconnected ||
         player.isWatchingCctv ||
+        player.hiddenInToiletId !== '' ||
         player.curfewFrozenUntil > simNow
       ) {
         return;
@@ -2686,6 +2985,26 @@ export class WardRoom extends Room<{
         player.facingLeft = input.dx < 0;
       }
     });
+
+    // Cancel any Fast Transit boarding cast if player walks >28px, gets detained/frozen, or blackout hits MRT-6
+    const boardingCheckIds = Array.from(this.pendingTransit.keys());
+    for (const sid of boardingCheckIds) {
+      const pending = this.pendingTransit.get(sid);
+      const p = this.state.players.get(sid);
+      if (!pending || !p) continue;
+      if (p.isDetained || p.isDisconnected || p.hiddenInToiletId !== '' || p.curfewFrozenUntil > simNow) {
+        this.cancelPendingTransit(sid, 'Boarding canceled.');
+      } else if (
+        pending.network === 'mrt6' &&
+        this.state.activeSabotage === 'desco_blackout'
+      ) {
+        this.cancelPendingTransit(sid, '⚡ MRT-6 halted by DESCO Blackout!');
+      } else if (
+        hasExceededBoardingMoveLimit(pending.originX, pending.originY, p.x, p.y)
+      ) {
+        this.cancelPendingTransit(sid, 'Boarding canceled (moved too far).');
+      }
+    }
   }
 
   private resyncPrivateState(client: Client): void {
@@ -2733,6 +3052,7 @@ export class WardRoom extends Room<{
       this.sendHandlerStateSync(client.sessionId);
       this.sendAbilitySync(client.sessionId);
       this.sendBazaarEventSyncToClient(client);
+      this.sendTransitState(client.sessionId);
       for (const offer of this.activeBribeOffers.values()) {
         if (offer.targetSessionId === client.sessionId && Date.now() < offer.expiresAt) {
           const offerPayload: BkashOfferReceivedPayload = {
@@ -2794,6 +3114,10 @@ export class WardRoom extends Room<{
     this.roleAbilityState.delete(sessionId);
     this.playerHeatUntil.delete(sessionId);
     this.patrolImmunityUntil.delete(sessionId);
+    this.cancelPendingTransit(sessionId);
+    this.ejectFromToilet(sessionId, false);
+    this.transitReadyAt.delete(sessionId);
+    this.toiletReadyAt.delete(sessionId);
 
     // Clean up any pending bribe offers involving the leaving player
     const offersToCancel: InternalBribeOffer[] = [];
@@ -2867,6 +3191,8 @@ export class WardRoom extends Room<{
     if (!consented && !this.isDisposing && leaving) {
       leaving.isDisconnected = true;
       leaving.isWatchingCctv = false;
+      this.cancelPendingTransit(client.sessionId);
+      this.ejectFromToilet(client.sessionId, false);
       this.recountCctvViewers();
       this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
       console.log(
@@ -2919,6 +3245,7 @@ export class WardRoom extends Room<{
     this.roleAbilityState.clear();
     this.playerHeatUntil.clear();
     this.patrolImmunityUntil.clear();
+    this.clearAllTransitAndToilets();
     console.log(`[WardRoom] Disposed ${this.roomId} (roomCode=${this.state.roomCode})`);
   }
 }

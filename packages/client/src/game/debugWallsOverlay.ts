@@ -1,4 +1,5 @@
 import {
+  CONNECTORS,
   OBSTACLE_RECTS,
   PATROL_WAYPOINTS,
   PLAYER_CONFIG,
@@ -30,6 +31,27 @@ export function attachDebugWallsOverlay(scene: Phaser.Scene): () => void {
   const g = scene.add.graphics();
   g.setDepth(60);
   staticObjs.push(g);
+
+  // Typed Connectors (teal/cyan)
+  for (const c of CONNECTORS) {
+    g.fillStyle(0x14b8a6, 0.25);
+    g.lineStyle(2, 0x2dd4bf, 0.95);
+    g.fillRect(c.x, c.y, c.w, c.h);
+    g.strokeRect(c.x, c.y, c.w, c.h);
+
+    const lbl = scene.add
+      .text(c.x + c.w / 2, c.y + c.h / 2, c.style.toUpperCase(), {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#ccfbf1',
+        backgroundColor: '#134e4a',
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(0.5)
+      .setDepth(60.25);
+    staticObjs.push(lbl);
+  }
 
   // Outer & interior walls (red)
   WALL_RECTS.forEach((w, idx) => {

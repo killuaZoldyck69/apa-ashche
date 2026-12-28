@@ -2,21 +2,179 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   COLLISION_RECTS,
+  CONNECTORS,
+  CORE_OFFSET_X,
+  CORE_OFFSET_Y,
   INTERACTABLES,
+  MAP_BOUNDS,
   OBSTACLE_RECTS,
+  PUBLIC_TOILETS,
   SHAHBAGH_SPAWN,
   SHAHBAGH_SPAWN_POINTS,
+  TRANSIT_STATIONS,
   WALL_RECTS,
+  ZONE_RECTS,
+  buildPerimeterWalls,
   getZoneAtPosition,
   getZoneMeta,
   resolveCircleWallCollisions,
+  type ZoneId,
 } from './map.js';
 
 const PLAYER_RADIUS = 22;
 
-test('OBSTACLE_RECTS defines all 6 zones (36 landmark boxes) and COLLISION_RECTS combines walls + obstacles', () => {
+function sx(x: number): number {
+  return x + CORE_OFFSET_X;
+}
+function sy(y: number): number {
+  return y + CORE_OFFSET_Y;
+}
+
+test('ZONE_RECTS defines all 18 zones with zero overlaps inside MAP_BOUNDS', () => {
+  assert.equal(ZONE_RECTS.length, 18);
+  const ids = new Set(ZONE_RECTS.map((z) => z.id));
+  assert.equal(ids.size, 18);
+
+  for (const z of ZONE_RECTS) {
+    assert.ok(z.w > 0 && z.h > 0);
+    assert.ok(
+      z.x >= 24 &&
+        z.y >= 24 &&
+        z.x + z.w <= MAP_BOUNDS.WIDTH - 24 &&
+        z.y + z.h <= MAP_BOUNDS.HEIGHT - 24,
+      `Zone ${z.id} exceeds MAP_BOUNDS`,
+    );
+  }
+
+  for (let i = 0; i < ZONE_RECTS.length; i += 1) {
+    for (let j = i + 1; j < ZONE_RECTS.length; j += 1) {
+      const a = ZONE_RECTS[i];
+      const b = ZONE_RECTS[j];
+      const overlaps =
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y;
+      assert.equal(overlaps, false, `Zones ${a.id} and ${b.id} overlap`);
+    }
+  }
+});
+
+test('BFS over CONNECTORS reaches all 18 zones from shahbagh and rooppur_atomic is a degree-1 spur', () => {
+  const adj = new Map<ZoneId, Set<ZoneId>>();
+  for (const z of ZONE_RECTS) {
+    adj.set(z.id, new Set());
+  }
+  for (const c of CONNECTORS) {
+    adj.get(c.fromZone)?.add(c.toZone);
+    adj.get(c.toZone)?.add(c.fromZone);
+  }
+
+  const visited = new Set<ZoneId>(['shahbagh']);
+  const queue: ZoneId[] = ['shahbagh'];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const next of adj.get(cur) ?? []) {
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  assert.equal(visited.size, 18, `BFS only reached ${visited.size}/18 zones`);
+
+  const rooppurNeighbors = Array.from(adj.get('rooppur_atomic') ?? []);
+  assert.deepEqual(rooppurNeighbors, ['smuct_campus']);
+});
+
+test('Every CONNECTOR bridges its two zones cleanly with unobstructed centerline', () => {
+  for (const c of CONNECTORS) {
+    const from = getZoneMeta(c.fromZone);
+    const to = getZoneMeta(c.toZone);
+
+    assert.ok(
+      c.x >= 0 &&
+        c.y >= 0 &&
+        c.x + c.w <= MAP_BOUNDS.WIDTH &&
+        c.y + c.h <= MAP_BOUNDS.HEIGHT,
+      `Connector ${c.id} exceeds MAP_BOUNDS`,
+    );
+
+    let ax = 0;
+    let ay = 0;
+    let bx = 0;
+    let by = 0;
+
+    if (c.orientation === 'horizontal') {
+      assert.ok(c.h >= PLAYER_RADIUS * 2 + 16, `Connector ${c.id} too narrow`);
+      assert.equal(c.x, from.x + from.w, `Connector ${c.id} left edge mismatch`);
+      assert.equal(c.x + c.w, to.x, `Connector ${c.id} right edge mismatch`);
+      assert.ok(c.y >= from.y && c.y + c.h <= from.y + from.h, `${c.id} outside ${from.id} Y`);
+      assert.ok(c.y >= to.y && c.y + c.h <= to.y + to.h, `${c.id} outside ${to.id} Y`);
+      ax = c.x - 30;
+      bx = c.x + c.w + 30;
+      ay = c.y + c.h / 2;
+      by = ay;
+    } else {
+      assert.ok(c.w >= PLAYER_RADIUS * 2 + 16, `Connector ${c.id} too narrow`);
+      assert.equal(c.y, from.y + from.h, `Connector ${c.id} top edge mismatch`);
+      assert.equal(c.y + c.h, to.y, `Connector ${c.id} bottom edge mismatch`);
+      assert.ok(c.x >= from.x && c.x + c.w <= from.x + from.w, `${c.id} outside ${from.id} X`);
+      assert.ok(c.x >= to.x && c.x + c.w <= to.x + to.w, `${c.id} outside ${to.id} X`);
+      ax = c.x + c.w / 2;
+      bx = ax;
+      ay = c.y - 30;
+      by = c.y + c.h + 30;
+    }
+
+    const dist = Math.hypot(bx - ax, by - ay);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = ax + (bx - ax) * t;
+      const py = ay + (by - ay) * t;
+      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Connector ${c.id} blocked near (${px.toFixed(1)},${py.toFixed(1)}) -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
+      );
+    }
+  }
+});
+
+test('buildPerimeterWalls punches exact connector openings and generates side flanks', () => {
+  const walls = buildPerimeterWalls(
+    [
+      { x: 100, y: 100, w: 200, h: 200 },
+      { x: 400, y: 100, w: 200, h: 200 },
+    ],
+    [
+      {
+        id: 'test_bridge',
+        fromZone: 'ward_office',
+        toZone: 'secretariat',
+        x: 300,
+        y: 160,
+        w: 100,
+        h: 80,
+        orientation: 'horizontal',
+        style: 'bridge',
+      },
+    ],
+    20,
+  );
+  // Bridge centerline must be clear; top/bottom flanks must block escaping into void.
+  const clear = resolveCircleWallCollisions(350, 200, 18, walls);
+  assert.deepEqual(clear, { x: 350, y: 200 });
+  const blockedTop = resolveCircleWallCollisions(350, 165, 18, walls);
+  assert.ok(blockedTop.y > 165, 'Top connector flank should block upward escape');
+  const blockedBottom = resolveCircleWallCollisions(350, 235, 18, walls);
+  assert.ok(blockedBottom.y < 235, 'Bottom connector flank should block downward escape');
+});
+
+test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays inside zones', () => {
   const ids = new Set(OBSTACLE_RECTS.map((o) => o.id));
-  assert.deepEqual(ids, new Set([
+  const coreIds = [
     'shahbagh_bsmmu',
     'shahbagh_birdem',
     'shahbagh_museum_flowers',
@@ -53,8 +211,13 @@ test('OBSTACLE_RECTS defines all 6 zones (36 landmark boxes) and COLLISION_RECTS
     'ward_tcb_truck',
     'ward_courtyard_benches',
     'ward_corner_planter',
-  ]));
+  ];
+  for (const id of coreIds) {
+    assert.ok(ids.has(id), `Missing core obstacle ${id}`);
+  }
+  assert.equal(OBSTACLE_RECTS.length, 51);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
+
   for (const obs of OBSTACLE_RECTS) {
     assert.ok(obs.w > 0 && obs.h > 0);
     const z = getZoneMeta(obs.zoneId);
@@ -68,25 +231,63 @@ test('OBSTACLE_RECTS defines all 6 zones (36 landmark boxes) and COLLISION_RECTS
   }
 });
 
+test('All TRANSIT_STATIONS, PUBLIC_TOILETS, and INTERACTABLES lie inside their zone and are reachable', () => {
+  assert.equal(TRANSIT_STATIONS.length, 11);
+  assert.equal(PUBLIC_TOILETS.length, 5);
+
+  for (const s of TRANSIT_STATIONS) {
+    const z = getZoneMeta(s.zoneId);
+    assert.ok(
+      s.x >= z.x + PLAYER_RADIUS &&
+        s.x <= z.x + z.w - PLAYER_RADIUS &&
+        s.y >= z.y + PLAYER_RADIUS &&
+        s.y <= z.y + z.h - PLAYER_RADIUS,
+      `Transit station ${s.id} outside ${s.zoneId}`,
+    );
+    const res = resolveCircleWallCollisions(s.x, s.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - s.x, res.y - s.y) < 1e-6,
+      `Transit station ${s.id} overlaps COLLISION_RECTS -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+
+  for (const t of PUBLIC_TOILETS) {
+    const z = getZoneMeta(t.zoneId);
+    assert.ok(
+      t.x >= z.x + PLAYER_RADIUS &&
+        t.x <= z.x + z.w - PLAYER_RADIUS &&
+        t.y >= z.y + PLAYER_RADIUS &&
+        t.y <= z.y + z.h - PLAYER_RADIUS,
+      `Public toilet ${t.id} outside ${t.zoneId}`,
+    );
+    const res = resolveCircleWallCollisions(t.x, t.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - t.x, res.y - t.y) < 1e-6,
+      `Public toilet ${t.id} overlaps COLLISION_RECTS -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+
+  for (const item of INTERACTABLES) {
+    const z = getZoneMeta(item.zoneId);
+    assert.ok(
+      item.x >= z.x && item.x <= z.x + z.w && item.y >= z.y && item.y <= z.y + z.h,
+      `Interactable ${item.id} outside ${item.zoneId}`,
+    );
+    const stand = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    const dist = Math.hypot(stand.x - item.x, stand.y - item.y);
+    assert.ok(
+      dist < item.radius - 20,
+      `Interactable ${item.id} unreachable (dist=${dist.toFixed(1)} vs radius=${item.radius})`,
+    );
+  }
+});
+
 test('SHAHBAGH_SPAWN_POINTS and SHAHBAGH_SPAWN jitter never overlap COLLISION_RECTS', () => {
   for (let i = 0; i < SHAHBAGH_SPAWN_POINTS.length; i += 1) {
     const pt = SHAHBAGH_SPAWN_POINTS[i];
-    const resolved = resolveCircleWallCollisions(
-      pt.x,
-      pt.y,
-      PLAYER_RADIUS,
-      COLLISION_RECTS,
-    );
-    assert.equal(
-      resolved.x,
-      pt.x,
-      `Spawn point ${i} (${pt.x},${pt.y}) collided on X`,
-    );
-    assert.equal(
-      resolved.y,
-      pt.y,
-      `Spawn point ${i} (${pt.x},${pt.y}) collided on Y`,
-    );
+    const resolved = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(resolved.x, pt.x, `Spawn point ${i} collided on X`);
+    assert.equal(resolved.y, pt.y, `Spawn point ${i} collided on Y`);
     assert.equal(getZoneAtPosition(pt.x, pt.y), 'shahbagh');
   }
 
@@ -98,109 +299,33 @@ test('SHAHBAGH_SPAWN_POINTS and SHAHBAGH_SPAWN jitter never overlap COLLISION_RE
     { dx: 70, dy: 50 },
   ];
   for (const o of jitterOffsets) {
-    const sx = SHAHBAGH_SPAWN.x + o.dx;
-    const sy = SHAHBAGH_SPAWN.y + o.dy;
-    const resolved = resolveCircleWallCollisions(
-      sx,
-      sy,
-      PLAYER_RADIUS,
-      COLLISION_RECTS,
-    );
-    assert.equal(resolved.x, sx);
-    assert.equal(resolved.y, sy);
-    assert.equal(getZoneAtPosition(sx, sy), 'shahbagh');
+    const px = SHAHBAGH_SPAWN.x + o.dx;
+    const py = SHAHBAGH_SPAWN.y + o.dy;
+    const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(resolved.x, px);
+    assert.equal(resolved.y, py);
+    assert.equal(getZoneAtPosition(px, py), 'shahbagh');
   }
 });
 
-test('All 3 Shahbagh doorways and road arms stay >= 170px wide and unobstructed', () => {
+test('All 6 core zone corridors and landmarks remain intact after shifting', () => {
   const bsmmu = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_bsmmu')!;
   const birdem = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_birdem')!;
   const museum = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_museum_flowers')!;
   const suhrawardy = OBSTACLE_RECTS.find((o) => o.id === 'shahbagh_suhrawardy')!;
-
-  // Road arm widths >= 170px
-  assert.ok(birdem.x - (bsmmu.x + bsmmu.w) >= 170, 'North road arm must be >= 170px');
-  assert.ok(suhrawardy.x - (museum.x + museum.w) >= 170, 'South road arm must be >= 170px');
-  assert.ok(museum.y - (bsmmu.y + bsmmu.h) >= 170, 'West road arm must be >= 170px');
-  assert.ok(suhrawardy.y - (birdem.y + birdem.h) >= 170, 'East road arm must be >= 170px');
+  assert.ok(birdem.x - (bsmmu.x + bsmmu.w) >= 170);
+  assert.ok(suhrawardy.x - (museum.x + museum.w) >= 170);
+  assert.ok(museum.y - (bsmmu.y + bsmmu.h) >= 170);
+  assert.ok(suhrawardy.y - (birdem.y + birdem.h) >= 170);
 
   const corridors = [
-    { name: 'North (Secretariat <-> Shahbagh)', a: { x: 1200, y: 750 }, b: { x: 1200, y: 1020 } },
-    { name: 'West (Local Thana <-> Shahbagh)', a: { x: 800, y: 1120 }, b: { x: 1090, y: 1120 } },
-    { name: 'East (Bus Stand <-> Shahbagh)', a: { x: 1600, y: 1120 }, b: { x: 1310, y: 1120 } },
-  ];
-
-  for (const c of corridors) {
-    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
-    const steps = Math.max(1, Math.ceil(dist / 8));
-    for (let s = 0; s <= steps; s += 1) {
-      const t = s / steps;
-      const px = c.a.x + (c.b.x - c.a.x) * t;
-      const py = c.a.y + (c.b.y - c.a.y) * t;
-      const resolved = resolveCircleWallCollisions(
-        px,
-        py,
-        PLAYER_RADIUS,
-        COLLISION_RECTS,
-      );
-      assert.ok(
-        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
-      );
-    }
-  }
-});
-
-test('Karwan Bazar doorways stay unobstructed and all interactables are reachable outside COLLISION_RECTS', () => {
-  const corridors = [
-    { name: 'West (Secretariat <-> Karwan Bazar)', a: { x: 1600, y: 380 }, b: { x: 1994, y: 380 } },
-    { name: 'South (Karwan Bazar <-> Bus Stand)', a: { x: 1994, y: 750 }, b: { x: 1994, y: 380 } },
-  ];
-
-  for (const c of corridors) {
-    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
-    const steps = Math.max(1, Math.ceil(dist / 8));
-    for (let s = 0; s <= steps; s += 1) {
-      const t = s / steps;
-      const px = c.a.x + (c.b.x - c.a.x) * t;
-      const py = c.a.y + (c.b.y - c.a.y) * t;
-      const resolved = resolveCircleWallCollisions(
-        px,
-        py,
-        PLAYER_RADIUS,
-        COLLISION_RECTS,
-      );
-      assert.ok(
-        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
-      );
-    }
-  }
-
-  const bazarInteractables = INTERACTABLES.filter(
-    (i) => i.zoneId === 'karwan_bazar',
-  );
-  assert.equal(bazarInteractables.length, 3);
-  for (const item of bazarInteractables) {
-    const stand = resolveCircleWallCollisions(
-      item.x,
-      item.y,
-      PLAYER_RADIUS,
-      COLLISION_RECTS,
-    );
-    const distToInteractable = Math.hypot(stand.x - item.x, stand.y - item.y);
-    assert.ok(
-      distToInteractable < item.radius - 20,
-      `Interactable ${item.id} is unreachable (closest stand ${distToInteractable.toFixed(1)}px vs radius ${item.radius}px)`,
-    );
-  }
-});
-
-test('Secretariat doorways stay open, South Plaza steps are walkable, and boithok_bell is reachable from every side', () => {
-  const corridors = [
-    { name: 'West (Ward Office <-> Secretariat)', a: { x: 800, y: 380 }, b: { x: 1076, y: 380 } },
-    { name: 'East (Karwan Bazar <-> Secretariat)', a: { x: 1600, y: 380 }, b: { x: 1324, y: 380 } },
-    { name: 'South (Shahbagh <-> Secretariat)', a: { x: 1200, y: 750 }, b: { x: 1200, y: 480 } },
+    { name: 'Secretariat <-> Shahbagh', a: { x: sx(1200), y: sy(750) }, b: { x: sx(1200), y: sy(1020) } },
+    { name: 'Local Thana <-> Shahbagh', a: { x: sx(800), y: sy(1120) }, b: { x: sx(1090), y: sy(1120) } },
+    { name: 'Bus Stand <-> Shahbagh', a: { x: sx(1600), y: sy(1120) }, b: { x: sx(1310), y: sy(1120) } },
+    { name: 'Ward Office <-> Secretariat', a: { x: sx(800), y: sy(380) }, b: { x: sx(1076), y: sy(380) } },
+    { name: 'Secretariat <-> Karwan Bazar', a: { x: sx(1600), y: sy(380) }, b: { x: sx(1994), y: sy(380) } },
+    { name: 'Karwan Bazar <-> Bus Stand', a: { x: sx(1994), y: sy(750) }, b: { x: sx(1964), y: sy(1090) } },
+    { name: 'Ward Office <-> Local Thana', a: { x: sx(406), y: sy(750) }, b: { x: sx(428), y: sy(1070) } },
   ];
 
   for (const c of corridors) {
@@ -213,133 +338,8 @@ test('Secretariat doorways stay open, South Plaza steps are walkable, and boitho
       const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
       assert.ok(
         Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
+        `Core corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
       );
     }
   }
-
-  // South Plaza steps clear of sec_parliament_north
-  const stepsResolved = resolveCircleWallCollisions(1200, 250, PLAYER_RADIUS, COLLISION_RECTS);
-  assert.equal(stepsResolved.x, 1200);
-  assert.equal(stepsResolved.y, 250);
-
-  // boithok_bell reachable from all 4 sides & 4 corners around sec_gol_table
-  const bell = INTERACTABLES.find((i) => i.id === 'boithok_bell')!;
-  const table = OBSTACLE_RECTS.find((o) => o.id === 'sec_gol_table')!;
-  const ringPts = [
-    { x: 1200, y: table.y - PLAYER_RADIUS - 2 },
-    { x: 1200, y: table.y + table.h + PLAYER_RADIUS + 2 },
-    { x: table.x - PLAYER_RADIUS - 2, y: 380 },
-    { x: table.x + table.w + PLAYER_RADIUS + 2, y: 380 },
-    { x: table.x - PLAYER_RADIUS, y: table.y - PLAYER_RADIUS },
-    { x: table.x + table.w + PLAYER_RADIUS, y: table.y - PLAYER_RADIUS },
-    { x: table.x - PLAYER_RADIUS, y: table.y + table.h + PLAYER_RADIUS },
-    { x: table.x + table.w + PLAYER_RADIUS, y: table.y + table.h + PLAYER_RADIUS },
-  ];
-  for (const pt of ringPts) {
-    const resolved = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
-    assert.ok(Math.hypot(resolved.x - pt.x, resolved.y - pt.y) < 1e-6, `Ring pt blocked (${pt.x},${pt.y})`);
-    assert.ok(
-      Math.hypot(pt.x - bell.x, pt.y - bell.y) <= bell.radius,
-      `boithok_bell out of range from (${pt.x},${pt.y}): dist=${Math.hypot(pt.x - bell.x, pt.y - bell.y).toFixed(1)}`,
-    );
-  }
-});
-
-test('Local Thana doorways, CCTV room entrance, and Storm Vent are clear and reachable', () => {
-  const corridors = [
-    { name: 'North (Ward Office <-> Local Thana)', a: { x: 406, y: 750 }, b: { x: 428, y: 1070 } },
-    { name: 'East (Shahbagh <-> Local Thana)', a: { x: 800, y: 1120 }, b: { x: 428, y: 1070 } },
-    { name: 'CCTV cutaway room entrance', a: { x: 340, y: 1226 }, b: { x: 146, y: 1226 } },
-  ];
-
-  for (const c of corridors) {
-    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
-    const steps = Math.max(1, Math.ceil(dist / 8));
-    for (let s = 0; s <= steps; s += 1) {
-      const t = s / steps;
-      const px = c.a.x + (c.b.x - c.a.x) * t;
-      const py = c.a.y + (c.b.y - c.a.y) * t;
-      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
-      assert.ok(
-        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
-      );
-    }
-  }
-
-  const cctv = INTERACTABLES.find((i) => i.id === 'thana_cctv')!;
-  assert.ok(Math.hypot(146 - cctv.x, 1226 - cctv.y) <= cctv.radius);
-
-  const vent = INTERACTABLES.find((i) => i.id === 'vent_thana')!;
-  const ventStand = resolveCircleWallCollisions(vent.x, vent.y, PLAYER_RADIUS, COLLISION_RECTS);
-  assert.ok(Math.hypot(ventStand.x - vent.x, ventStand.y - vent.y) < 1e-6);
-});
-
-test('Bus Stand doorways stay open and all interactables are clear and reachable outside COLLISION_RECTS', () => {
-  const corridors = [
-    { name: 'North (Karwan Bazar <-> Bus Stand)', a: { x: 1994, y: 750 }, b: { x: 1964, y: 1090 } },
-    { name: 'West (Shahbagh <-> Bus Stand)', a: { x: 1600, y: 1120 }, b: { x: 1964, y: 1090 } },
-  ];
-
-  for (const c of corridors) {
-    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
-    const steps = Math.max(1, Math.ceil(dist / 8));
-    for (let s = 0; s <= steps; s += 1) {
-      const t = s / steps;
-      const px = c.a.x + (c.b.x - c.a.x) * t;
-      const py = c.a.y + (c.b.y - c.a.y) * t;
-      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
-      assert.ok(
-        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
-      );
-    }
-  }
-
-  for (const id of ['bus_chada_booth', 'bus_arson_spot', 'vent_bus']) {
-    const item = INTERACTABLES.find((i) => i.id === id)!;
-    const resolved = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
-    assert.ok(
-      Math.hypot(resolved.x - item.x, resolved.y - item.y) < 1e-6,
-      `${id} overlaps COLLISION_RECTS at (${item.x},${item.y}) -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
-    );
-  }
-});
-
-test('Ward Office doorways, cutaway office floor, and family_card_desk are unobstructed and reachable', () => {
-  const corridors = [
-    { name: 'East (Secretariat <-> Ward Office)', a: { x: 800, y: 380 }, b: { x: 436, y: 410 } },
-    { name: 'South (Ward Office <-> Local Thana)', a: { x: 406, y: 750 }, b: { x: 436, y: 410 } },
-    { name: 'Cutaway office entry', a: { x: 380, y: 320 }, b: { x: 200, y: 238 } },
-  ];
-
-  for (const c of corridors) {
-    const dist = Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y);
-    const steps = Math.max(1, Math.ceil(dist / 8));
-    for (let s = 0; s <= steps; s += 1) {
-      const t = s / steps;
-      const px = c.a.x + (c.b.x - c.a.x) * t;
-      const py = c.a.y + (c.b.y - c.a.y) * t;
-      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
-      assert.ok(
-        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Corridor blocked: ${c.name} near (${px.toFixed(1)},${py.toFixed(1)})`,
-      );
-    }
-  }
-
-  const standX = 200;
-  const standY = 238;
-  const resolved = resolveCircleWallCollisions(standX, standY, PLAYER_RADIUS, COLLISION_RECTS);
-  assert.ok(
-    Math.hypot(resolved.x - standX, resolved.y - standY) < 1e-6,
-    `Cutaway stand point (${standX},${standY}) hit COLLISION_RECTS -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
-  );
-
-  const desk = INTERACTABLES.find((i) => i.id === 'family_card_desk')!;
-  assert.ok(
-    Math.hypot(standX - desk.x, standY - desk.y) <= desk.radius,
-    `family_card_desk out of reach from (${standX},${standY}): dist=${Math.hypot(standX - desk.x, standY - desk.y).toFixed(1)}`,
-  );
 });

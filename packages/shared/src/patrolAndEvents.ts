@@ -1,4 +1,4 @@
-import type { ZoneId } from './map.js';
+import { CORE_OFFSET_X, CORE_OFFSET_Y, type ZoneId } from './map.js';
 
 export const PATROL_CONFIG = {
   DEPLOY_PANIC_THRESHOLD: 50,
@@ -21,29 +21,33 @@ export interface PatrolWaypoint {
  * Plaza (Secretariat), and the wide L-shaped roads in Ward Office, Local Thana & Bus Stand.
  * shahbagh -> bus_stand -> karwan_bazar -> secretariat -> ward_office -> local_thana -> shahbagh
  */
+function coreWp(x: number, y: number): PatrolWaypoint {
+  return { x: x + CORE_OFFSET_X, y: y + CORE_OFFSET_Y };
+}
+
 export const PATROL_WAYPOINTS: readonly PatrolWaypoint[] = [
-  { x: 1200, y: 1024 }, // shahbagh north plaza
-  { x: 1296, y: 1048 }, // shahbagh NE roundabout arc
-  { x: 1600, y: 1120 }, // doorway: shahbagh <-> bus_stand
-  { x: 1658, y: 1120 }, // bus_stand west entry
-  { x: 1964, y: 1090 }, // bus_stand L-curve midpoint
-  { x: 1994, y: 804 },  // bus_stand north exit
-  { x: 1994, y: 750 },  // doorway: bus_stand <-> karwan_bazar
-  { x: 1994, y: 380 },  // karwan_bazar
-  { x: 1600, y: 380 },  // doorway: karwan_bazar <-> secretariat
-  { x: 1324, y: 316 },  // secretariat east arc around Gol-Table
-  { x: 1200, y: 274 },  // secretariat north avenue past South Plaza steps
-  { x: 1076, y: 316 },  // secretariat west arc around Gol-Table
-  { x: 800, y: 380 },   // doorway: secretariat <-> ward_office
-  { x: 742, y: 380 },   // ward_office east entry
-  { x: 436, y: 410 },   // ward_office L-curve midpoint
-  { x: 406, y: 696 },   // ward_office south exit
-  { x: 406, y: 750 },   // doorway: ward_office <-> local_thana
-  { x: 406, y: 804 },   // local_thana north road entry
-  { x: 428, y: 1070 },  // local_thana L-curve midpoint
-  { x: 742, y: 1120 },  // local_thana east approach
-  { x: 800, y: 1120 },  // doorway: local_thana <-> shahbagh
-  { x: 1104, y: 1048 }, // shahbagh NW roundabout arc
+  coreWp(1200, 1024), // shahbagh north plaza
+  coreWp(1296, 1048), // shahbagh NE roundabout arc
+  coreWp(1600, 1120), // doorway: shahbagh <-> bus_stand
+  coreWp(1658, 1120), // bus_stand west entry
+  coreWp(1964, 1090), // bus_stand L-curve midpoint
+  coreWp(1994, 804),  // bus_stand north exit
+  coreWp(1994, 750),  // doorway: bus_stand <-> karwan_bazar
+  coreWp(1994, 380),  // karwan_bazar
+  coreWp(1600, 380),  // doorway: karwan_bazar <-> secretariat
+  coreWp(1324, 316),  // secretariat east arc around Gol-Table
+  coreWp(1200, 274),  // secretariat north avenue past South Plaza steps
+  coreWp(1076, 316),  // secretariat west arc around Gol-Table
+  coreWp(800, 380),   // doorway: secretariat <-> ward_office
+  coreWp(742, 380),   // ward_office east entry
+  coreWp(436, 410),   // ward_office L-curve midpoint
+  coreWp(406, 696),   // ward_office south exit
+  coreWp(406, 750),   // doorway: ward_office <-> local_thana
+  coreWp(406, 804),   // local_thana north road entry
+  coreWp(428, 1070),  // local_thana L-curve midpoint
+  coreWp(742, 1120),  // local_thana east approach
+  coreWp(800, 1120),  // doorway: local_thana <-> shahbagh
+  coreWp(1104, 1048), // shahbagh NW roundabout arc
 ] as const;
 
 export type BazaarEventKind = 'lpg_shortage' | 'fuel_hike' | 'tcb_subsidy_drop';

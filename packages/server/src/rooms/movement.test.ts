@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   BEAN_COLORS,
+  CORE_OFFSET_X,
+  CORE_OFFSET_Y,
   MAP_BOUNDS,
   PLAYER_CONFIG,
   SHAHBAGH_SPAWN,
@@ -87,13 +89,13 @@ test('resolveCircleWallCollisions blocks wall entry and slides diagonally', () =
 test('doorways allow unobstructed passage between adjacent Ward 10 zones', () => {
   const radius = PLAYER_CONFIG.RADIUS;
   const doorwayChecks = [
-    { name: 'ward_office <-> secretariat', x: 800, y: 380 },
-    { name: 'secretariat <-> karwan_bazar', x: 1600, y: 380 },
-    { name: 'local_thana <-> shahbagh', x: 800, y: 1120 },
-    { name: 'shahbagh <-> bus_stand', x: 1600, y: 1120 },
-    { name: 'ward_office <-> local_thana', x: 406, y: 750 },
-    { name: 'secretariat <-> shahbagh', x: 1200, y: 750 },
-    { name: 'karwan_bazar <-> bus_stand', x: 1994, y: 750 },
+    { name: 'ward_office <-> secretariat', x: 800 + CORE_OFFSET_X, y: 380 + CORE_OFFSET_Y },
+    { name: 'secretariat <-> karwan_bazar', x: 1600 + CORE_OFFSET_X, y: 380 + CORE_OFFSET_Y },
+    { name: 'local_thana <-> shahbagh', x: 800 + CORE_OFFSET_X, y: 1120 + CORE_OFFSET_Y },
+    { name: 'shahbagh <-> bus_stand', x: 1600 + CORE_OFFSET_X, y: 1120 + CORE_OFFSET_Y },
+    { name: 'ward_office <-> local_thana', x: 406 + CORE_OFFSET_X, y: 750 + CORE_OFFSET_Y },
+    { name: 'secretariat <-> shahbagh', x: 1200 + CORE_OFFSET_X, y: 750 + CORE_OFFSET_Y },
+    { name: 'karwan_bazar <-> bus_stand', x: 1994 + CORE_OFFSET_X, y: 750 + CORE_OFFSET_Y },
   ];
 
   for (const d of doorwayChecks) {
@@ -122,12 +124,15 @@ test('SHAHBAGH_SPAWN and worst-case jitter never overlap any wall', () => {
   }
 });
 
-test('getZoneAtPosition returns all 6 zones accurately and falls back to shahbagh in seams', () => {
+test('getZoneAtPosition returns all 18 zones accurately and resolves connector seams', () => {
   for (const zone of ZONE_RECTS) {
     assert.equal(getZoneAtPosition(zone.x + zone.w / 2, zone.y + zone.h / 2), zone.id);
   }
-  // Inside horizontal doorway seam (y = 750)
-  assert.equal(getZoneAtPosition(1200, 750), 'shahbagh');
+  // Inside horizontal doorway seam between secretariat and shahbagh
+  assert.equal(
+    getZoneAtPosition(1200 + CORE_OFFSET_X, 750 + CORE_OFFSET_Y),
+    'shahbagh',
+  );
 });
 
 test('normalizeRoomCode trims, uppercases, strips symbols, and caps at 6 chars', () => {

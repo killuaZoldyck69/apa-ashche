@@ -97,6 +97,10 @@ export function WardHud() {
   const toggleSoundMuted = useGameStore((s) => s.toggleSoundMuted);
   const setMapOpen = useGameStore((s) => s.setMapOpen);
   const openCctv = useGameStore((s) => s.openCctv);
+  const openTransitPicker = useGameStore((s) => s.openTransitPicker);
+  const toggleToilet = useGameStore((s) => s.toggleToilet);
+  const myHiddenInToiletId = useGameStore((s) => s.myHiddenInToiletId);
+  const toiletEjectAt = useGameStore((s) => s.toiletEjectAt);
   const showToast = useGameStore((s) => s.showToast);
 
   const { isTouch, isCompact } = useViewportFlags();
@@ -119,9 +123,30 @@ export function WardHud() {
 
   const handleUseAction = useCallback(() => {
     const state = useGameStore.getState();
+
+    // Pressing USE / Space while hidden in a Public Toilet exits immediately
+    if (state.myHiddenInToiletId !== '') {
+      toggleToilet(state.myHiddenInToiletId);
+      return;
+    }
+
     const item = state.nearbyInteractable;
-    if (!item || state.phase !== 'street') {
-      if (item && state.phase === 'lobby') {
+    if (!item) {
+      return;
+    }
+
+    // Fast Transit & Public Toilets work in BOTH lobby (preview/playtest) and street
+    if (item.kind === 'transit' && !state.isDetained) {
+      openTransitPicker(item.id);
+      return;
+    }
+    if (item.kind === 'public_toilet' && !state.isDetained) {
+      toggleToilet(item.id);
+      return;
+    }
+
+    if (state.phase !== 'street') {
+      if (state.phase === 'lobby') {
         showToast(`Preview: ${item.label} (start match to interact)`, 'info');
       }
       return;
@@ -191,7 +216,16 @@ export function WardHud() {
     }
 
     showToast(`Near: ${item.label}`, 'info');
-  }, [callBoithok, openCctv, setActiveModal, showToast, skimChada, useVent]);
+  }, [
+    callBoithok,
+    openCctv,
+    openTransitPicker,
+    setActiveModal,
+    showToast,
+    skimChada,
+    toggleToilet,
+    useVent,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -206,7 +240,11 @@ export function WardHud() {
       const key = event.key.toLowerCase();
       const state = useGameStore.getState();
 
-      if (key === 'm' && state.activeModal === null && !state.isCctvOpen) {
+      if (
+        (key === 'm' || event.key === 'Tab') &&
+        state.activeModal === null &&
+        !state.isCctvOpen
+      ) {
         event.preventDefault();
         toggleMap();
         return;
@@ -224,7 +262,7 @@ export function WardHud() {
         event.code === 'Space' &&
         (state.phase === 'lobby' || state.phase === 'street')
       ) {
-        if (state.nearbyInteractable) {
+        if (state.myHiddenInToiletId !== '' || state.nearbyInteractable) {
           event.preventDefault();
           handleUseAction();
         }
@@ -379,13 +417,25 @@ export function WardHud() {
     bazaarMeta !== null &&
     nearbyInteractable?.id === bazaarMeta.interactableId;
 
-  const useButtonLabel = isDefuseSpot
-    ? 'FIX'
-    : isBazaarSpot
-      ? 'RESOLVE'
-      : phase === 'street' && myRole && isUndergroundRole(myRole)
-        ? 'FAKE'
-        : 'USE';
+  const toiletLeftSec =
+    myHiddenInToiletId !== '' && toiletEjectAt > 0
+      ? Math.max(0, Math.ceil((toiletEjectAt - nowTs) / 1000))
+      : 0;
+
+  const useButtonLabel =
+    myHiddenInToiletId !== ''
+      ? 'EXIT'
+      : nearbyInteractable?.kind === 'transit'
+        ? 'TRANSIT'
+        : nearbyInteractable?.kind === 'public_toilet'
+          ? 'HIDE'
+          : isDefuseSpot
+            ? 'FIX'
+            : isBazaarSpot
+              ? 'RESOLVE'
+              : phase === 'street' && myRole && isUndergroundRole(myRole)
+                ? 'FAKE'
+                : 'USE';
 
   const checklistTasks =
     phase === 'street' && assignedTasks.length > 0
@@ -798,7 +848,7 @@ export function WardHud() {
           {showHotkeys && (
             <div className="pointer-events-none flex items-center gap-2">
               <div className="rounded-xl border-[3px] border-outline bg-amber-50/90 px-3 py-1.5 text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16]">
-                WASD / Arrows &bull; M Map &bull; Space Use &bull; R Bell
+                WASD / Arrows &bull; Tab/M Map &bull; Space Use &bull; R Bell
               </div>
               <div className="hidden items-center gap-1 rounded-xl border-[3px] border-outline bg-civic/90 px-2.5 py-1.5 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] md:inline-flex">
                 <Users className="h-3.5 w-3.5" />
@@ -808,8 +858,20 @@ export function WardHud() {
           )}
         </div>
 
-        {/* Bottom-Center: Curfew Hold + Toast + Lobby Start Bar */}
+        {/* Bottom-Center: Curfew Hold + Public Toilet Banner + Toast + Lobby Start Bar */}
         <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+          {myHiddenInToiletId !== '' && (
+            <button
+              type="button"
+              onClick={() => toggleToilet(myHiddenInToiletId)}
+              className="pointer-events-auto flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-cyan-400 px-4 py-1.5 font-display text-xs font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] sm:text-sm"
+            >
+              <span className="font-bangla">🚽 সুলভ শৌচাগার — ব্যস্ত</span>
+              <span className="rounded-lg border-2 border-outline bg-white px-2 py-0.5 font-mono text-[10px]">
+                {toiletLeftSec > 0 ? `${toiletLeftSec}s` : 'HIDE'} &bull; EXIT [Space]
+              </span>
+            </button>
+          )}
           {isFrozen && phase === 'street' && (
             <div
               role="alert"
@@ -897,11 +959,15 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={handleUseAction}
-                disabled={!nearbyInteractable}
+                disabled={!nearbyInteractable && myHiddenInToiletId === ''}
                 className={
-                  nearbyInteractable
+                  nearbyInteractable || myHiddenInToiletId !== ''
                     ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
-                        isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
+                        myHiddenInToiletId !== ''
+                          ? 'bg-cyan-400 text-outline'
+                          : isDefuseSpot
+                            ? 'bg-red-400 text-white'
+                            : 'bg-yellow-300'
                       }`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                 }
@@ -910,9 +976,13 @@ export function WardHud() {
                 <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   {useButtonLabel}
                 </span>
-                {(nearbyInteractable || showHotkeys) && (
+                {(nearbyInteractable || myHiddenInToiletId !== '' || showHotkeys) && (
                   <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                    {myHiddenInToiletId !== ''
+                      ? 'Exit Booth'
+                      : nearbyInteractable
+                        ? nearbyInteractable.label
+                        : '[Space]'}
                   </span>
                 )}
               </button>
@@ -1111,20 +1181,26 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={handleUseAction}
-                disabled={!nearbyInteractable}
+                disabled={!nearbyInteractable && myHiddenInToiletId === ''}
                 className={
-                  nearbyInteractable
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-yellow-300 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                  nearbyInteractable || myHiddenInToiletId !== ''
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                        myHiddenInToiletId !== '' ? 'bg-cyan-400' : 'bg-yellow-300'
+                      }`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                 }
               >
                 <Hand className={actionIconSize} />
                 <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
-                  USE
+                  {useButtonLabel}
                 </span>
-                {(nearbyInteractable || showHotkeys) && (
+                {(nearbyInteractable || myHiddenInToiletId !== '' || showHotkeys) && (
                   <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                    {myHiddenInToiletId !== ''
+                      ? 'Exit Booth'
+                      : nearbyInteractable
+                        ? nearbyInteractable.label
+                        : '[Space]'}
                   </span>
                 )}
               </button>

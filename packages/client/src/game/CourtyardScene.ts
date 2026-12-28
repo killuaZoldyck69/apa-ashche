@@ -1,12 +1,17 @@
 import { Callbacks } from '@colyseus/sdk';
 import {
   CLIENT_MESSAGES,
+  CORE_OFFSET_X,
+  CORE_OFFSET_Y,
   INTERACTABLES,
   JOYSTICK_CONFIG,
   MAP_BOUNDS,
   PATROL_CONFIG,
+  PATROL_WAYPOINTS,
+  SHAHBAGH_SPAWN,
   WALL_RECTS,
   ZONE_RECTS,
+  getInteractableById,
   getZoneMeta,
   isCoalitionRole,
   type HatId,
@@ -24,7 +29,18 @@ import {
   attachDebugWallsOverlay,
   isDebugWallsEnabled,
 } from './debugWallsOverlay';
+import {
+  drawMegaMapBackdrop,
+  drawTypedConnectors,
+  type BoomGateController,
+  type BoundsRect,
+} from './drawConnectorsAndBackdrop';
 import { drawHatGraphics } from './drawHatGraphics';
+import { drawNewZoneProcedural } from './drawNewZonesProcedural';
+import {
+  createTransitAndToiletController,
+  type TransitAndToiletController,
+} from './drawTransitAndToilets';
 import { getVirtualMoveInput, resetVirtualMoveInput } from './inputBridge';
 import {
   createKarwanTrainController,
@@ -125,6 +141,10 @@ export class CourtyardScene extends Phaser.Scene {
   private karwanTrainController: KarwanTrainController | null = null;
   private parliamentFlagController: ParliamentFlagController | null = null;
   private thanaPrisonerController: ThanaPrisonerController | null = null;
+  private boomGateController: BoomGateController | null = null;
+  private transitToiletController: TransitAndToiletController | null = null;
+  private lastArrivalSeq = 0;
+  private wallCameraCoords: Array<{ x: number; y: number }> = [];
   private debugCleanup: (() => void) | null = null;
   private isShuttingDown = false;
 
@@ -177,10 +197,14 @@ export class CourtyardScene extends Phaser.Scene {
     this.busStandOverheadImage = null;
     this.wardOfficeOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
+    this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
+    drawMegaMapBackdrop(this);
+    this.boomGateController = drawTypedConnectors(this);
     this.drawZonesAndFloors();
     this.drawLandmarks();
     this.drawWalls();
+    this.transitToiletController = createTransitAndToiletController(this);
     drawShahbaghSignboards(this);
     drawKarwanBazarSignboards(this);
     drawSecretariatSignboards(this);
@@ -237,7 +261,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.setupBlackoutOverlay();
 
     this.cameras.main.setBounds(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
-    this.cameras.main.centerOn(MAP_BOUNDS.WIDTH / 2, MAP_BOUNDS.HEIGHT / 2);
+    this.cameras.main.centerOn(SHAHBAGH_SPAWN.x, SHAHBAGH_SPAWN.y);
 
     this.setupKeyboard();
     this.bindRoomState();
@@ -251,32 +275,10 @@ export class CourtyardScene extends Phaser.Scene {
   }
 
   private drawZonesAndFloors(): void {
-    const baseG = this.add.graphics();
-    baseG.setDepth(-1);
-
-    // Outer base behind perimeter walls
-    baseG.fillStyle(0x090d16, 1);
-    baseG.fillRect(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
-
-    // Paved neutral doorway thresholds underneath divider openings
-    baseG.fillStyle(0xd6cfc2, 1);
-    const doorwayThresholds = [
-      { x: 786, y: 300, w: 28, h: 160 },
-      { x: 1586, y: 300, w: 28, h: 160 },
-      { x: 786, y: 1040, w: 28, h: 160 },
-      { x: 1586, y: 1040, w: 28, h: 160 },
-      { x: 326, y: 736, w: 160, h: 28 },
-      { x: 1110, y: 736, w: 180, h: 28 },
-      { x: 1914, y: 736, w: 160, h: 28 },
-    ];
-    for (const dt of doorwayThresholds) {
-      baseG.fillRect(dt.x, dt.y, dt.w, dt.h);
-    }
-
     const g = this.add.graphics();
     g.setDepth(0);
 
-    // Individual room floors (Tier 0: Pre-rendered ground art OR procedural fallback)
+    // Individual room floors (Tier 0: Pre-rendered ground art OR themed procedural placeholder)
     const tileSize = 64;
     for (const zone of ZONE_RECTS) {
       const art = ZONE_ART_CONFIG[zone.id];
@@ -290,7 +292,27 @@ export class CourtyardScene extends Phaser.Scene {
       }
 
       if (zone.id === 'shahbagh') {
-        this.drawShahbaghProceduralGround(g, zone);
+        const shG = this.add
+          .graphics()
+          .setPosition(CORE_OFFSET_X, CORE_OFFSET_Y)
+          .setDepth(0);
+        this.drawShahbaghProceduralGround(shG, {
+          x: zone.x - CORE_OFFSET_X,
+          y: zone.y - CORE_OFFSET_Y,
+          w: zone.w,
+          h: zone.h,
+        });
+        continue;
+      }
+
+      if (
+        zone.id !== 'ward_office' &&
+        zone.id !== 'secretariat' &&
+        zone.id !== 'karwan_bazar' &&
+        zone.id !== 'local_thana' &&
+        zone.id !== 'bus_stand'
+      ) {
+        drawNewZoneProcedural(this, g, zone);
         continue;
       }
 
@@ -1023,11 +1045,15 @@ export class CourtyardScene extends Phaser.Scene {
     }
 
     // 8. Wall-mounted CCTV Cameras (ward_office, secretariat, bus_stand)
+    const wardZ = getZoneMeta('ward_office');
+    const secZ = getZoneMeta('secretariat');
+    const busZ = getZoneMeta('bus_stand');
     const wallCameras = [
-      { x: 742, y: 58 },
-      { x: 1542, y: 58 },
-      { x: 2330, y: 796 },
+      { x: wardZ.x + wardZ.w - 46, y: wardZ.y + 34 },
+      { x: secZ.x + secZ.w - 46, y: secZ.y + 34 },
+      { x: busZ.x + busZ.w - 46, y: busZ.y + 34 },
     ];
+    this.wallCameraCoords = wallCameras;
     for (const cam of wallCameras) {
       g.fillStyle(0x1e293b, 1);
       g.lineStyle(3, 0x090d16, 1);
@@ -1466,11 +1492,21 @@ export class CourtyardScene extends Phaser.Scene {
 
     const px = myAvatar.player.x;
     const py = myAvatar.player.y;
+    const occupiedToilets = new Set<string>();
+    this.avatars.forEach((av) => {
+      if (av.player.hiddenInToiletId && av.player.sessionId !== mySid) {
+        occupiedToilets.add(av.player.hiddenInToiletId);
+      }
+    });
+
     let closest: InteractableDef | null = null;
     let closestDistSq = Infinity;
 
     for (const item of INTERACTABLES) {
       if (item.id === 'bus_arson_spot' && store.activeSabotage !== 'bus_arson') {
+        continue;
+      }
+      if (item.kind === 'public_toilet' && occupiedToilets.has(item.id)) {
         continue;
       }
       // OSD Ghosts only highlight unfinished task stations (if Coalition)
@@ -1534,8 +1570,9 @@ export class CourtyardScene extends Phaser.Scene {
   }
 
   private setupPatrolJeep(): void {
-    const container = this.add.container(1200, 1036);
-    container.setDepth(10 + 1036 * 0.001 + 0.0005);
+    const startWp = PATROL_WAYPOINTS[0];
+    const container = this.add.container(startWp.x, startWp.y);
+    container.setDepth(10 + startWp.y * 0.001 + 0.0005);
     container.setVisible(false);
 
     const sweep = this.add.graphics();
@@ -1693,10 +1730,13 @@ export class CourtyardScene extends Phaser.Scene {
         this.arsonGraphics.fillStyle(0x1e293b, 0.35 * (1 - smokeOffset / 40));
         this.arsonGraphics.fillCircle(bx - 6, by - 28 - smokeOffset, 18 + smokeOffset * 0.35);
 
-        // Pulsing red defuse beacon around bus_arson_spot (2032, 1004)
+        // Pulsing red defuse beacon around bus_arson_spot
+        const arsonSpot = getInteractableById('bus_arson_spot');
+        const ax = arsonSpot?.x ?? bz.x + 420;
+        const ay = arsonSpot?.y ?? bz.y + 242;
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
         this.arsonGraphics.lineStyle(6, 0xef4444, 0.6 + pulse * 0.4);
-        this.arsonGraphics.strokeCircle(2032, 1004, 48 + pulse * 16);
+        this.arsonGraphics.strokeCircle(ax, ay, 48 + pulse * 16);
       }
     }
 
@@ -1756,33 +1796,59 @@ export class CourtyardScene extends Phaser.Scene {
       phase,
       isDetained: localIsDetained,
       curfewFrozenUntil,
+      myHiddenInToiletId,
+      lastTransitArrival,
     } = useGameStore.getState();
     const nowMs = Date.now();
     const canMove =
       !isMapOpen &&
       !isCctvOpen &&
       activeModal === null &&
+      myHiddenInToiletId === '' &&
       curfewFrozenUntil <= nowMs &&
       (phase === 'lobby' || phase === 'street');
+
+    // Camera frustum culling bounds (padded by 150px)
+    const camView = this.cameras.main.worldView;
+    const pad = 150;
+    const viewMinX = camView.x - pad;
+    const viewMaxX = camView.x + camView.width + pad;
+    const viewMinY = camView.y - pad;
+    const viewMaxY = camView.y + camView.height + pad;
+    const isRectInView = (r: BoundsRect): boolean =>
+      r.x + r.w >= viewMinX &&
+      r.x <= viewMaxX &&
+      r.y + r.h >= viewMinY &&
+      r.y <= viewMaxY;
+
+    // React to public Fast Transit arrivals (ripple + chime)
+    if (lastTransitArrival && lastTransitArrival.seq !== this.lastArrivalSeq) {
+      this.lastArrivalSeq = lastTransitArrival.seq;
+      this.transitToiletController?.spawnArrivalRipple(
+        lastTransitArrival,
+        camView.x + camView.width / 2,
+        camView.y + camView.height / 2,
+      );
+    }
 
     if (this.cctvLedGraphics) {
       this.cctvLedGraphics.clear();
       const watching = cctvViewerCount > 0;
       const blinkOn = watching && Math.floor(time / 350) % 2 === 0;
-      const ledCoords = [
-        { x: 752, y: 58 },
-        { x: 1552, y: 58 },
-        { x: 2340, y: 796 },
-      ];
-      for (const pt of ledCoords) {
+      for (const pt of this.wallCameraCoords) {
+        if (!isRectInView({ x: pt.x - 20, y: pt.y - 20, w: 40, h: 40 })) {
+          continue;
+        }
+        const lx = pt.x + 10;
+        const ly = pt.y;
         if (blinkOn) {
           this.cctvLedGraphics.fillStyle(0xef4444, 0.35);
-          this.cctvLedGraphics.fillCircle(pt.x, pt.y, 11);
+          this.cctvLedGraphics.fillCircle(lx, ly, 11);
           this.cctvLedGraphics.fillStyle(0xef4444, 1);
-          this.cctvLedGraphics.fillCircle(pt.x, pt.y, 4.5);
+          this.cctvLedGraphics.fillCircle(lx, ly, 4.5);
         } else {
           this.cctvLedGraphics.fillStyle(watching ? 0x7f1d1d : 0x334155, 1);
-          this.cctvLedGraphics.fillCircle(pt.x, pt.y, 3.5);
+          this.cctvLedGraphics.fillCircle(lx, ly, 3.5);
         }
       }
     }
@@ -1950,6 +2016,12 @@ export class CourtyardScene extends Phaser.Scene {
         avatar.curfewRing.setVisible(false);
       }
 
+      const hiddenInToilet = Boolean(avatar.player.hiddenInToiletId);
+      if (hiddenInToilet) {
+        avatar.container.setVisible(false);
+        return;
+      }
+
       if (avatar.player.isDetained) {
         avatar.container.setVisible(localIsDetained);
         avatar.container.setAlpha(disconnected ? 0.35 : 0.45);
@@ -1961,6 +2033,19 @@ export class CourtyardScene extends Phaser.Scene {
         avatar.ghostHalo.setVisible(false);
       }
     });
+
+    // Update animated boom-barrier gates & Public Toilet occupancy badges (frustum-culled)
+    const alivePlayerPositions: Array<{ x: number; y: number }> = [];
+    const occupiedToiletIds = new Set<string>();
+    this.avatars.forEach((av) => {
+      if (av.player.hiddenInToiletId) {
+        occupiedToiletIds.add(av.player.hiddenInToiletId);
+      } else if (!av.player.isDetained && !av.player.isDisconnected) {
+        alivePlayerPositions.push({ x: av.container.x, y: av.container.y });
+      }
+    });
+    this.boomGateController?.update(dtSec, alivePlayerPositions, isRectInView);
+    this.transitToiletController?.update(time, occupiedToiletIds, isRectInView);
 
     // Update AI Army Patrol Jeep interpolation & pulsing sweep radius
     const roomState = useGameStore.getState().room?.state;
@@ -2010,129 +2095,140 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.updateSabotageVisuals(time);
 
-    // Smart walk-under fade for Shahbagh overhead MRT-6 viaduct & tree canopies
+    // Smart walk-under fade + camera frustum culling for the 6 illustrated core zones
     const localAv = mySid ? this.avatars.get(mySid) : undefined;
-    let currentOverheadAlpha = 0.92;
-    if (this.shahbaghOverheadImage) {
-      let targetAlpha = 0.92;
-      if (localAv) {
-        const sz = getZoneMeta('shahbagh');
-        const px = localAv.container.x;
-        const py = localAv.container.y;
-        const inShahbagh =
-          px >= sz.x && px <= sz.x + sz.w && py >= sz.y && py <= sz.y + sz.h;
-        const inMrtBand =
-          px >= sz.x + sz.w * 0.41 && px <= sz.x + sz.w * 0.59;
-        const inSuhrawardyCanopy =
-          px > sz.x + sz.w * 0.62 && py > sz.y + sz.h * 0.62;
-        if (inShahbagh && (inMrtBand || inSuhrawardyCanopy)) {
-          targetAlpha = 0.4;
-        }
-      }
-      currentOverheadAlpha = Phaser.Math.Linear(
-        this.shahbaghOverheadImage.alpha,
-        targetAlpha,
-        Math.min(1, dtSec * 8),
-      );
-      this.shahbaghOverheadImage.setAlpha(currentOverheadAlpha);
-    }
-
-    this.metroController?.update(
-      Date.now(),
-      currentOverheadAlpha,
-      localAv?.player.currentZone ?? null,
-    );
-    this.karwanTrainController?.update(
-      Date.now(),
-      localAv?.player.currentZone ?? null,
-    );
-    const isFlagWindBoosted =
-      (roomState?.returnPanic ?? 0) >= 50 ||
-      roomState?.rallyZoneId === 'secretariat';
-    this.parliamentFlagController?.update(Date.now(), isFlagWindBoosted);
-    this.thanaPrisonerController?.update(
-      Date.now(),
-      localAv?.container.x ?? -9999,
-      localAv?.container.y ?? -9999,
-    );
-
-    // Smart walk-under fade for Karwan Bazar wholesale canopies
-    if (this.karwanOverheadImage) {
-      let targetAlpha = 0.9;
-      if (localAv) {
-        const kz = getZoneMeta('karwan_bazar');
-        const px = localAv.container.x;
-        const py = localAv.container.y;
-        const underCanopies =
-          px >= kz.x + kz.w * 0.28 &&
-          px <= kz.x + kz.w * 0.82 &&
-          py >= kz.y + kz.h * 0.04 &&
-          py <= kz.y + kz.h * 0.58;
-        if (underCanopies) {
-          targetAlpha = 0.38;
-        }
-      }
-      this.karwanOverheadImage.setAlpha(
-        Phaser.Math.Linear(
-          this.karwanOverheadImage.alpha,
-          targetAlpha,
-          Math.min(1, dtSec * 8),
-        ),
-      );
-    }
-
-    // Subtle walk-under fade near lower-left / lower-right Secretariat canopies
-    if (this.secretariatOverheadImage) {
-      let targetAlpha = 0.92;
-      if (localAv) {
-        const sz = getZoneMeta('secretariat');
-        const px = localAv.container.x;
-        const py = localAv.container.y;
-        const inSec =
-          px >= sz.x && px <= sz.x + sz.w && py >= sz.y && py <= sz.y + sz.h;
-        const nearCornerTree =
-          py > sz.y + sz.h * 0.72 &&
-          (px < sz.x + sz.w * 0.3 || px > sz.x + sz.w * 0.7);
-        if (inSec && nearCornerTree) {
-          targetAlpha = 0.48;
-        }
-      }
-      this.secretariatOverheadImage.setAlpha(
-        Phaser.Math.Linear(
-          this.secretariatOverheadImage.alpha,
-          targetAlpha,
-          Math.min(1, dtSec * 8),
-        ),
-      );
-    }
-
-    // Subtle walk-under fade near Local Thana top-right canopy
+    const szCore = getZoneMeta('shahbagh');
+    const kz = getZoneMeta('karwan_bazar');
+    const secZ = getZoneMeta('secretariat');
     const tz = getZoneMeta('local_thana');
-    if (this.thanaOverheadImage) {
-      let targetAlpha = 0.92;
-      if (localAv) {
-        const px = localAv.container.x;
-        const py = localAv.container.y;
-        const inThana =
-          px >= tz.x && px <= tz.x + tz.w && py >= tz.y && py <= tz.y + tz.h;
-        if (inThana && px > tz.x + tz.w * 0.65 && py < tz.y + tz.h * 0.35) {
-          targetAlpha = 0.45;
+    const bz = getZoneMeta('bus_stand');
+    const wz = getZoneMeta('ward_office');
+
+    let currentOverheadAlpha = 0.92;
+    if (isRectInView(szCore)) {
+      if (this.shahbaghOverheadImage) {
+        let targetAlpha = 0.92;
+        if (localAv) {
+          const px = localAv.container.x;
+          const py = localAv.container.y;
+          const inShahbagh =
+            px >= szCore.x &&
+            px <= szCore.x + szCore.w &&
+            py >= szCore.y &&
+            py <= szCore.y + szCore.h;
+          const inMrtBand =
+            px >= szCore.x + szCore.w * 0.41 && px <= szCore.x + szCore.w * 0.59;
+          const inSuhrawardyCanopy =
+            px > szCore.x + szCore.w * 0.62 && py > szCore.y + szCore.h * 0.62;
+          if (inShahbagh && (inMrtBand || inSuhrawardyCanopy)) {
+            targetAlpha = 0.4;
+          }
         }
-      }
-      this.thanaOverheadImage.setAlpha(
-        Phaser.Math.Linear(
-          this.thanaOverheadImage.alpha,
+        currentOverheadAlpha = Phaser.Math.Linear(
+          this.shahbaghOverheadImage.alpha,
           targetAlpha,
           Math.min(1, dtSec * 8),
-        ),
+        );
+        this.shahbaghOverheadImage.setAlpha(currentOverheadAlpha);
+      }
+      this.metroController?.update(
+        Date.now(),
+        currentOverheadAlpha,
+        localAv?.player.currentZone ?? null,
       );
     }
 
-    // Smart walk-under fade for Bus Stand CNG & Petrol filling station canopy
-    if (this.busStandOverheadImage) {
+    if (isRectInView(kz)) {
+      this.karwanTrainController?.update(
+        Date.now(),
+        localAv?.player.currentZone ?? null,
+      );
+      if (this.karwanOverheadImage) {
+        let targetAlpha = 0.9;
+        if (localAv) {
+          const px = localAv.container.x;
+          const py = localAv.container.y;
+          const underCanopies =
+            px >= kz.x + kz.w * 0.28 &&
+            px <= kz.x + kz.w * 0.82 &&
+            py >= kz.y + kz.h * 0.04 &&
+            py <= kz.y + kz.h * 0.58;
+          if (underCanopies) {
+            targetAlpha = 0.38;
+          }
+        }
+        this.karwanOverheadImage.setAlpha(
+          Phaser.Math.Linear(
+            this.karwanOverheadImage.alpha,
+            targetAlpha,
+            Math.min(1, dtSec * 8),
+          ),
+        );
+      }
+    }
+
+    if (isRectInView(secZ)) {
+      const isFlagWindBoosted =
+        (roomState?.returnPanic ?? 0) >= 50 ||
+        roomState?.rallyZoneId === 'secretariat';
+      this.parliamentFlagController?.update(Date.now(), isFlagWindBoosted);
+      if (this.secretariatOverheadImage) {
+        let targetAlpha = 0.92;
+        if (localAv) {
+          const px = localAv.container.x;
+          const py = localAv.container.y;
+          const inSec =
+            px >= secZ.x &&
+            px <= secZ.x + secZ.w &&
+            py >= secZ.y &&
+            py <= secZ.y + secZ.h;
+          const nearCornerTree =
+            py > secZ.y + secZ.h * 0.72 &&
+            (px < secZ.x + secZ.w * 0.3 || px > secZ.x + secZ.w * 0.7);
+          if (inSec && nearCornerTree) {
+            targetAlpha = 0.48;
+          }
+        }
+        this.secretariatOverheadImage.setAlpha(
+          Phaser.Math.Linear(
+            this.secretariatOverheadImage.alpha,
+            targetAlpha,
+            Math.min(1, dtSec * 8),
+          ),
+        );
+      }
+    }
+
+    if (isRectInView(tz)) {
+      this.thanaPrisonerController?.update(
+        Date.now(),
+        localAv?.container.x ?? -9999,
+        localAv?.container.y ?? -9999,
+      );
+      if (this.thanaOverheadImage) {
+        let targetAlpha = 0.92;
+        if (localAv) {
+          const px = localAv.container.x;
+          const py = localAv.container.y;
+          const inThana =
+            px >= tz.x && px <= tz.x + tz.w && py >= tz.y && py <= tz.y + tz.h;
+          if (inThana && px > tz.x + tz.w * 0.65 && py < tz.y + tz.h * 0.35) {
+            targetAlpha = 0.45;
+          }
+        }
+        this.thanaOverheadImage.setAlpha(
+          Phaser.Math.Linear(
+            this.thanaOverheadImage.alpha,
+            targetAlpha,
+            Math.min(1, dtSec * 8),
+          ),
+        );
+      }
+    }
+
+    if (isRectInView(bz) && this.busStandOverheadImage) {
       let targetAlpha = 0.94;
       if (localAv) {
-        const bz = getZoneMeta('bus_stand');
         const px = localAv.container.x;
         const py = localAv.container.y;
         const underCanopy =
@@ -2153,9 +2249,7 @@ export class CourtyardScene extends Phaser.Scene {
       );
     }
 
-    // Smart walk-under fade for Ward Office TCB canopy, porch awning & corner trees
-    const wz = getZoneMeta('ward_office');
-    if (this.wardOfficeOverheadImage) {
+    if (isRectInView(wz) && this.wardOfficeOverheadImage) {
       let targetAlpha = 0.92;
       if (localAv) {
         const px = localAv.container.x;
@@ -2190,13 +2284,13 @@ export class CourtyardScene extends Phaser.Scene {
     }
 
     // Live TCB Relief Event highlight ring around family_card_desk + TCB apron beacon
-    if (this.wardOfficeAmbientGraphics) {
+    if (this.wardOfficeAmbientGraphics && isRectInView(wz)) {
       this.wardOfficeAmbientGraphics.clear();
       if (roomState?.activeBazaarEvent === 'tcb_subsidy_drop') {
         const p = 0.5 + 0.5 * Math.sin(time * 0.008);
-        const desk = INTERACTABLES.find((i) => i.id === 'family_card_desk');
-        const dx = desk?.x ?? 200;
-        const dy = desk?.y ?? 196;
+        const desk = getInteractableById('family_card_desk');
+        const dx = desk?.x ?? wz.x + 176;
+        const dy = desk?.y ?? wz.y + 172;
         this.wardOfficeAmbientGraphics.fillStyle(0x10b981, 0.14 + p * 0.12);
         this.wardOfficeAmbientGraphics.fillCircle(dx, dy, 46 + p * 12);
         this.wardOfficeAmbientGraphics.lineStyle(4, 0x10b981, 0.7 + p * 0.3);
@@ -2214,7 +2308,7 @@ export class CourtyardScene extends Phaser.Scene {
     }
 
     // Subtle live Local Thana ambient pulses (CCTV glow + DMP pickup lightbar)
-    if (this.thanaAmbientGraphics) {
+    if (this.thanaAmbientGraphics && isRectInView(tz)) {
       this.thanaAmbientGraphics.clear();
       if (cctvViewerCount > 0) {
         const glowAlpha = 0.25 + 0.1 * Math.sin(time * 0.008);
@@ -2262,6 +2356,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.parliamentFlagController = null;
     this.thanaPrisonerController?.destroy();
     this.thanaPrisonerController = null;
+    this.boomGateController?.destroy();
+    this.boomGateController = null;
+    this.transitToiletController?.destroy();
+    this.transitToiletController = null;
     this.shahbaghOverheadImage = null;
     this.karwanOverheadImage = null;
     this.secretariatOverheadImage = null;

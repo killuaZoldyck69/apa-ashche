@@ -9,19 +9,37 @@ export type RoleId =
 
 export {
   COLLISION_RECTS,
+  CONNECTORS,
+  CORE_OFFSET_X,
+  CORE_OFFSET_Y,
   INTERACTABLES,
   MAP_BOUNDS,
   OBSTACLE_RECTS,
+  PUBLIC_TOILETS,
   SHAHBAGH_SPAWN,
   SHAHBAGH_SPAWN_POINTS,
+  TOILET_CONFIG,
+  TRANSIT_CONFIG,
+  TRANSIT_NETWORK_META,
+  TRANSIT_STATIONS,
   WALL_RECTS,
+  WALL_THICKNESS,
   ZONE_RECTS,
+  buildPerimeterWalls,
+  getPublicToiletById,
+  getTransitStationById,
+  getTransitStationsByNetwork,
   getZoneAtPosition,
   getZoneMeta,
   resolveCircleWallCollisions,
+  type ConnectorStyle,
   type InteractableDef,
   type InteractableKind,
+  type MapConnector,
   type ObstacleRect,
+  type PublicToiletDef,
+  type TransitNetwork,
+  type TransitStationDef,
   type WallRect,
   type ZoneId,
   type ZoneRect,
@@ -217,6 +235,8 @@ export const CLIENT_MESSAGES = {
   USE_CIVIC_RALLY: 'use_civic_rally',
   STABILIZE_BAZAAR: 'stabilize_bazaar',
   UPDATE_MATCH_SETTINGS: 'update_match_settings',
+  TRANSIT_BOARD: 'transit_board',
+  TOILET_TOGGLE: 'toilet_toggle',
 } as const;
 
 export const SERVER_MESSAGES = {
@@ -238,7 +258,35 @@ export const SERVER_MESSAGES = {
   ABILITY_SYNC: 'ability_sync',
   CURFEW_STOPPED: 'curfew_stopped',
   BAZAAR_EVENT_SYNC: 'bazaar_event_sync',
+  TRANSIT_ARRIVAL: 'transit_arrival',
+  TRANSIT_STATE: 'transit_state',
 } as const;
+
+export interface TransitBoardPayload {
+  stationId: string;
+  targetStationId: string;
+}
+
+export interface TransitArrivalPayload {
+  stationId: string;
+  network: import('./map.js').TransitNetwork;
+  color: string;
+  x: number;
+  y: number;
+}
+
+export interface ToiletTogglePayload {
+  toiletId: string;
+}
+
+export interface TransitAndToiletSyncPayload {
+  boardingStationId: string | null;
+  targetStationId: string | null;
+  boardingEndsAt: number;
+  transitReadyAt: number;
+  toiletReadyAt: number;
+  toiletEjectAt: number;
+}
 
 export interface MoveInputPayload {
   dx: number;

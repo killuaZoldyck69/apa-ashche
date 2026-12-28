@@ -2,6 +2,7 @@ import { Callbacks, Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   CLIENT_MESSAGES,
   MATCH_PRESETS,
+  PATROL_WAYPOINTS,
   RECONNECT_CONFIG,
   ROLE_METADATA,
   SERVER_MESSAGES,
@@ -39,6 +40,8 @@ import {
   type StampedEvidenceItem,
   type TaskId,
   type TaskSyncPayload,
+  type TransitAndToiletSyncPayload,
+  type TransitArrivalPayload,
   type ZoneId,
 } from '@apa-ashche/shared';
 import { create } from 'zustand';
@@ -54,6 +57,8 @@ import {
   playPatrolSiren,
   playQuickChatTone,
   playSabotageAlarm,
+  playToiletDoorSound,
+  playTransitChime,
   playVictoryFanfare,
   playVoteStamp,
   toggleMute,
@@ -69,7 +74,8 @@ export type ActiveModal =
   | 'wardrobe'
   | 'bkash_bribe'
   | 'bazaar_stabilize'
-  | 'match_settings';
+  | 'match_settings'
+  | 'transit_picker';
 
 export interface RosterPlayer {
   sessionId: string;
@@ -139,6 +145,17 @@ interface GameStoreState {
   abilityUsesLeft: number;
   activeModal: ActiveModal;
 
+  // Fast Transit & Public Toilet state
+  activeTransitStationId: string | null;
+  boardingStationId: string | null;
+  boardingTargetStationId: string | null;
+  boardingEndsAt: number;
+  transitReadyAt: number;
+  toiletReadyAt: number;
+  toiletEjectAt: number;
+  myHiddenInToiletId: string;
+  lastTransitArrival: (TransitArrivalPayload & { seq: number }) | null;
+
   // Boithok & ejection state
   meetingCallerId: string;
   votingOpenAt: number;
@@ -200,12 +217,16 @@ interface GameStoreState {
   useCivicRally: () => void;
   stabilizeBazaar: () => void;
   updateMatchSettings: (patch: Partial<MatchSettings>) => void;
+  openTransitPicker: (stationId: string) => void;
+  boardTransit: (stationId: string, targetStationId: string) => void;
+  toggleToilet: (toiletId: string) => void;
   showToast: (message: string, tone?: ActionToastTone) => void;
 }
 
 let activeCleanups: Array<() => void> = [];
 let toastTimer: number | null = null;
 let reconnectEpoch = 0;
+let arrivalSeq = 0;
 
 function saveReconnectSession(token: string, roomCode: string, name: string): void {
   if (!token) return;
@@ -359,8 +380,8 @@ const DEFAULT_MECHANICS_STATE = {
   rallyZoneId: '' as ZoneId | '',
   rallyEndsAt: 0,
   patrolActive: false,
-  patrolX: 1200,
-  patrolY: 1120,
+  patrolX: PATROL_WAYPOINTS[0].x,
+  patrolY: PATROL_WAYPOINTS[0].y,
   activeBazaarEvent: '' as BazaarEventKind | '',
   bazaarEventEndsAt: 0,
   curfewFrozenUntil: 0,
@@ -376,6 +397,15 @@ const DEFAULT_MECHANICS_STATE = {
   abilityReadyAt: 0,
   abilityUsesLeft: 0,
   activeModal: null as ActiveModal,
+  activeTransitStationId: null as string | null,
+  boardingStationId: null as string | null,
+  boardingTargetStationId: null as string | null,
+  boardingEndsAt: 0,
+  transitReadyAt: 0,
+  toiletReadyAt: 0,
+  toiletEjectAt: 0,
+  myHiddenInToiletId: '',
+  lastTransitArrival: null as (TransitArrivalPayload & { seq: number }) | null,
 };
 
 const DEFAULT_BOITHOK_STATE = {
@@ -615,6 +645,17 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               callbacks.listen(player, 'emergencyCallsLeft', (left: number) => {
                 set({ emergencyCallsLeft: left });
               }),
+              callbacks.listen(player, 'hiddenInToiletId', (toiletId: string) => {
+                const prev = get().myHiddenInToiletId;
+                const next = toiletId || '';
+                if (prev !== next && (next !== '' || prev !== '')) {
+                  playToiletDoorSound(next !== '');
+                }
+                set({
+                  myHiddenInToiletId: next,
+                  ...(next !== '' ? { activeModal: null, isMapOpen: false, isCctvOpen: false } : {}),
+                });
+              }),
             );
           }
         },
@@ -810,6 +851,33 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const offTransitState = room.onMessage(
+      SERVER_MESSAGES.TRANSIT_STATE,
+      (payload: TransitAndToiletSyncPayload) => {
+        const wasBoarding = get().boardingEndsAt > 0;
+        const nowDone = payload.boardingEndsAt === 0;
+        set({
+          boardingStationId: payload.boardingStationId,
+          boardingTargetStationId: payload.targetStationId,
+          boardingEndsAt: payload.boardingEndsAt,
+          transitReadyAt: payload.transitReadyAt,
+          toiletReadyAt: payload.toiletReadyAt,
+          toiletEjectAt: payload.toiletEjectAt,
+          ...(wasBoarding && nowDone && get().activeModal === 'transit_picker'
+            ? { activeModal: null, activeTransitStationId: null }
+            : {}),
+        });
+      },
+    );
+
+    const offTransitArrival = room.onMessage(
+      SERVER_MESSAGES.TRANSIT_ARRIVAL,
+      (payload: TransitArrivalPayload) => {
+        arrivalSeq += 1;
+        set({ lastTransitArrival: { ...payload, seq: arrivalSeq } });
+      },
+    );
+
     cleanups.push(
       offRole,
       offEnded,
@@ -829,6 +897,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offAbilitySync,
       offCurfewStopped,
       offBazaarSync,
+      offTransitState,
+      offTransitArrival,
     );
 
     room.onDrop(() => {
@@ -954,8 +1024,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           rallyZoneId: (room.state?.rallyZoneId ?? '') as ZoneId | '',
           rallyEndsAt: room.state?.rallyEndsAt ?? 0,
           patrolActive: Boolean(room.state?.patrolActive),
-          patrolX: room.state?.patrolX ?? 1200,
-          patrolY: room.state?.patrolY ?? 1120,
+          patrolX: room.state?.patrolX ?? PATROL_WAYPOINTS[0].x,
+          patrolY: room.state?.patrolY ?? PATROL_WAYPOINTS[0].y,
+          myHiddenInToiletId: myPlayer?.hiddenInToiletId ?? '',
           activeBazaarEvent: (room.state?.activeBazaarEvent ?? '') as BazaarEventKind | '',
           bazaarEventEndsAt: room.state?.bazaarEventEndsAt ?? 0,
           curfewFrozenUntil: myPlayer?.curfewFrozenUntil ?? 0,
@@ -1422,6 +1493,36 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       room.send(CLIENT_MESSAGES.UPDATE_MATCH_SETTINGS, patch);
     } catch {
       get().showToast('Failed to update match rules.', 'danger');
+    }
+  },
+
+  openTransitPicker: (stationId) => {
+    set({
+      activeTransitStationId: stationId,
+      activeModal: 'transit_picker',
+      isMapOpen: false,
+      isCctvOpen: false,
+    });
+  },
+
+  boardTransit: (stationId, targetStationId) => {
+    const room = get().room;
+    if (!room) return;
+    playTransitChime('mrt6');
+    try {
+      room.send(CLIENT_MESSAGES.TRANSIT_BOARD, { stationId, targetStationId });
+    } catch {
+      get().showToast('Failed to board transit.', 'danger');
+    }
+  },
+
+  toggleToilet: (toiletId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.TOILET_TOGGLE, { toiletId });
+    } catch {
+      get().showToast('Failed to use public toilet.', 'danger');
     }
   },
 

@@ -164,8 +164,8 @@ function ZoneCameraFeed({
           {/* Fallback landmark hints (hidden once real _bg.webp loads) */}
           {!showBgImage && cam.zoneId === 'ward_office' && (
             <rect
-              x="200"
-              y="204"
+              x={zone.x + 176}
+              y={zone.y + 180}
               width="200"
               height="102"
               rx="14"
@@ -177,16 +177,16 @@ function ZoneCameraFeed({
           {!showBgImage && cam.zoneId === 'secretariat' && (
             <>
               <circle
-                cx="1200"
-                cy="360"
+                cx={zone.x + zone.w / 2}
+                cy={zone.y + 336}
                 r="88"
                 fill="#92400e"
                 stroke="#090d16"
                 strokeWidth="8"
               />
               <circle
-                cx="1200"
-                cy="360"
+                cx={zone.x + zone.w / 2}
+                cy={zone.y + 336}
                 r="18"
                 fill="#ef4444"
                 stroke="#090d16"
@@ -199,8 +199,8 @@ function ZoneCameraFeed({
               {!showBgImage && (
                 <>
                   <rect
-                    x="1740"
-                    y="910"
+                    x={zone.x + 128}
+                    y={zone.y + 148}
                     width="300"
                     height="114"
                     rx="18"
@@ -209,8 +209,8 @@ function ZoneCameraFeed({
                     strokeWidth="8"
                   />
                   <rect
-                    x="1796"
-                    y="1212"
+                    x={zone.x + 184}
+                    y={zone.y + 450}
                     width="128"
                     height="96"
                     rx="12"
@@ -249,7 +249,13 @@ function ZoneCameraFeed({
           )}
 
           {/* Walls clipped to viewport */}
-          {WALL_RECTS.map((w, idx) => (
+          {WALL_RECTS.filter(
+            (w) =>
+              w.x + w.w >= zone.x - viewPad &&
+              w.x <= zone.x + zone.w + viewPad &&
+              w.y + w.h >= zone.y - viewPad &&
+              w.y <= zone.y + zone.h + viewPad,
+          ).map((w, idx) => (
             <rect
               key={idx}
               x={w.x}
@@ -409,7 +415,7 @@ export function ThanaCctvModal() {
         lastSample = now;
         const snapshot: LiveFeedPlayer[] = [];
         room.state?.players?.forEach((p, sid) => {
-          if (p.isDetained) {
+          if (p.isDetained || p.hiddenInToiletId !== '') {
             return;
           }
           snapshot.push({

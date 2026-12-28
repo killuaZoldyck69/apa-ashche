@@ -4,6 +4,7 @@ import { BazaarStabilizeModal } from '../BazaarStabilizeModal';
 import { BkashBribeModal } from '../BkashBribeModal';
 import { MatchSettingsModal } from '../MatchSettingsModal';
 import { SabotageMenu } from '../SabotageMenu';
+import { TransitModal } from '../TransitModal';
 import { WardrobeModal } from '../WardrobeModal';
 import { BusArsonDefuseModal } from './BusArsonDefuseModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
@@ -45,6 +46,8 @@ export function TaskModalHost() {
       return <BazaarStabilizeModal />;
     case 'match_settings':
       return <MatchSettingsModal />;
+    case 'transit_picker':
+      return <TransitModal />;
     default:
       return null;
   }

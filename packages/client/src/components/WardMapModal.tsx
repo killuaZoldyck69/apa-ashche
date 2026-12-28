@@ -1,12 +1,47 @@
 import {
+  CONNECTORS,
   INTERACTABLES,
   MAP_BOUNDS,
+  PUBLIC_TOILETS,
+  TRANSIT_NETWORK_META,
+  TRANSIT_STATIONS,
   WALL_RECTS,
   ZONE_RECTS,
+  getTransitStationsByNetwork,
+  type TransitNetwork,
 } from '@apa-ashche/shared';
 import { Map as MapIcon, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
+
+const TRANSIT_ORDER: Record<TransitNetwork, readonly string[]> = {
+  mrt6: [
+    'transit_mrt_airport',
+    'transit_mrt_smuct',
+    'transit_mrt_karwan',
+    'transit_mrt_shahbagh',
+    'transit_mrt_highcourt',
+  ],
+  water_taxi: [
+    'transit_water_khilkhet',
+    'transit_water_hatirjheel',
+    'transit_water_sadarghat',
+  ],
+  shuttle: [
+    'transit_shuttle_rooppur',
+    'transit_shuttle_gulshan',
+    'transit_shuttle_desco',
+  ],
+};
+
+function buildTransitPolyline(network: TransitNetwork): string {
+  const byId = new Map(getTransitStationsByNetwork(network).map((s) => [s.id, s]));
+  return TRANSIT_ORDER[network]
+    .map((id) => byId.get(id))
+    .filter((s): s is NonNullable<typeof s> => Boolean(s))
+    .map((s) => `${s.x},${s.y}`)
+    .join(' ');
+}
 
 export function WardMapModal() {
   const isMapOpen = useGameStore((s) => s.isMapOpen);
@@ -60,25 +95,25 @@ export function WardMapModal() {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Dhaka Ward 10 Map"
-      className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-outline/60 p-4 backdrop-blur-[2px]"
+      aria-label="Mega-Dhaka Map"
+      className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-outline/65 p-2 backdrop-blur-[2px] sm:p-4"
       onClick={() => setMapOpen(false)}
     >
       <section
-        className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-3xl border-[3px] border-outline bg-amber-50 p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
+        className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[3px] border-outline bg-amber-50 p-2.5 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border-[3px] border-outline bg-blue-500 text-white shadow-[0_3px_0_0_#090d16]">
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-3 sm:mb-3">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border-[3px] border-outline bg-blue-500 text-white shadow-[0_3px_0_0_#090d16] sm:h-10 sm:w-10">
               <MapIcon className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-display text-xl font-bold leading-none text-outline">
-                Dhaka Ward 10 Map
+              <h2 className="font-display text-base font-bold leading-none text-outline sm:text-xl">
+                Mega-Dhaka Map (18 Zones)
               </h2>
-              <p className="font-bangla text-sm font-bold text-slate-700">
-                ঢাকা ওয়ার্ড ১০ মানচিত্র
+              <p className="font-bangla text-xs font-bold text-slate-700 sm:text-sm">
+                মেগা-ঢাকা মানচিত্র ও ট্রানজিট রুট
               </p>
             </div>
           </div>
@@ -93,49 +128,102 @@ export function WardMapModal() {
           </button>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border-[3px] border-outline bg-slate-900">
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border-[3px] border-outline bg-[#182420]">
           <svg
             viewBox={`0 0 ${MAP_BOUNDS.WIDTH} ${MAP_BOUNDS.HEIGHT}`}
-            className="block h-auto max-h-[60dvh] w-full"
+            className="block h-full max-h-[62dvh] w-full"
+            preserveAspectRatio="xMidYMid meet"
           >
-            {/* Room Floors */}
-            {ZONE_RECTS.map((zone) => (
-              <g key={zone.id}>
-                <rect
-                  x={zone.x}
-                  y={zone.y}
-                  width={zone.w}
-                  height={zone.h}
-                  fill={zone.floorColor}
-                />
-                <text
-                  x={zone.x + zone.w / 2}
-                  y={zone.y + zone.h / 2 - 12}
-                  textAnchor="middle"
-                  fill="#090d16"
-                  fillOpacity="0.65"
-                  fontFamily="Fredoka, Nunito, sans-serif"
-                  fontSize="44"
-                  fontWeight="700"
-                >
-                  {zone.label}
-                </text>
-                <text
-                  x={zone.x + zone.w / 2}
-                  y={zone.y + zone.h / 2 + 40}
-                  textAnchor="middle"
-                  fill="#090d16"
-                  fillOpacity="0.6"
-                  fontFamily="Hind Siliguri, Fredoka, sans-serif"
-                  fontSize="42"
-                  fontWeight="700"
-                >
-                  {zone.banglaLabel}
-                </text>
-              </g>
-            ))}
+            {/* Scenic Water Bands */}
+            <rect
+              x={3440}
+              y={2500}
+              width={MAP_BOUNDS.WIDTH - 3440}
+              height={960}
+              rx={48}
+              fill="#0c4a6e"
+              fillOpacity="0.88"
+            />
+            <rect
+              x={0}
+              y={4120}
+              width={MAP_BOUNDS.WIDTH}
+              height={MAP_BOUNDS.HEIGHT - 4120}
+              fill="#0c4a6e"
+              fillOpacity="0.9"
+            />
 
-            {/* Walls */}
+            {/* Typed Connectors */}
+            {CONNECTORS.map((c) => {
+              const fill =
+                c.style === 'bridge'
+                  ? '#dc2626'
+                  : c.style === 'alley'
+                    ? '#d97706'
+                    : c.style === 'gate'
+                      ? '#eab308'
+                      : c.style === 'pier'
+                        ? '#9a3412'
+                        : c.style === 'turnstile'
+                          ? '#0f766e'
+                          : '#475569';
+              return (
+                <rect
+                  key={c.id}
+                  x={c.x}
+                  y={c.y}
+                  width={c.w}
+                  height={c.h}
+                  fill={fill}
+                  stroke="#090d16"
+                  strokeWidth="8"
+                />
+              );
+            })}
+
+            {/* 18 Irregular Zone Shapes */}
+            {ZONE_RECTS.map((zone) => {
+              const minDim = Math.min(zone.w, zone.h);
+              const enSize = Math.max(46, Math.min(72, Math.round(minDim * 0.1)));
+              const bnSize = Math.max(42, Math.min(64, Math.round(minDim * 0.088)));
+              return (
+                <g key={zone.id}>
+                  <rect
+                    x={zone.x}
+                    y={zone.y}
+                    width={zone.w}
+                    height={zone.h}
+                    fill={zone.floorColor}
+                  />
+                  <text
+                    x={zone.x + zone.w / 2}
+                    y={zone.y + zone.h / 2 - 14}
+                    textAnchor="middle"
+                    fill="#090d16"
+                    fillOpacity="0.72"
+                    fontFamily="Fredoka, Nunito, sans-serif"
+                    fontSize={enSize}
+                    fontWeight="700"
+                  >
+                    {zone.label.split(' & ')[0]}
+                  </text>
+                  <text
+                    x={zone.x + zone.w / 2}
+                    y={zone.y + zone.h / 2 + bnSize}
+                    textAnchor="middle"
+                    fill="#090d16"
+                    fillOpacity="0.65"
+                    fontFamily="Hind Siliguri, Fredoka, sans-serif"
+                    fontSize={bnSize}
+                    fontWeight="700"
+                  >
+                    {zone.banglaLabel}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Perimeter Walls */}
             {WALL_RECTS.map((w, idx) => (
               <rect
                 key={idx}
@@ -149,26 +237,95 @@ export function WardMapModal() {
               />
             ))}
 
-            {/* Interactables */}
-            {INTERACTABLES.map((item) => {
+            {/* 3-Network Transit Route Polylines */}
+            {(['mrt6', 'water_taxi', 'shuttle'] as const).map((net) => (
+              <polyline
+                key={net}
+                points={buildTransitPolyline(net)}
+                fill="none"
+                stroke={TRANSIT_NETWORK_META[net].color}
+                strokeWidth="22"
+                strokeDasharray={net === 'mrt6' ? undefined : '44 26'}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeOpacity="0.88"
+              />
+            ))}
+
+            {/* Transit Station Markers */}
+            {TRANSIT_STATIONS.map((s) => (
+              <g key={s.id}>
+                <circle
+                  cx={s.x}
+                  cy={s.y}
+                  r="48"
+                  fill={TRANSIT_NETWORK_META[s.network].color}
+                  stroke="#090d16"
+                  strokeWidth="12"
+                />
+                <text
+                  x={s.x}
+                  y={s.y + 16}
+                  textAnchor="middle"
+                  fill="#090d16"
+                  fontFamily="Space Mono, monospace"
+                  fontSize="44"
+                  fontWeight="700"
+                >
+                  {s.network === 'mrt6' ? 'M' : s.network === 'water_taxi' ? 'W' : 'S'}
+                </text>
+              </g>
+            ))}
+
+            {/* Public Toilet Booth Icons */}
+            {PUBLIC_TOILETS.map((t) => (
+              <g key={t.id}>
+                <rect
+                  x={t.x - 36}
+                  y={t.y - 36}
+                  width="72"
+                  height="72"
+                  rx="14"
+                  fill="#06b6d4"
+                  stroke="#090d16"
+                  strokeWidth="10"
+                />
+                <text
+                  x={t.x}
+                  y={t.y + 13}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontFamily="Space Mono, monospace"
+                  fontSize="32"
+                  fontWeight="700"
+                >
+                  WC
+                </text>
+              </g>
+            ))}
+
+            {/* Core Interactables */}
+            {INTERACTABLES.filter(
+              (i) => i.kind !== 'transit' && i.kind !== 'public_toilet',
+            ).map((item) => {
               if (item.kind === 'task') {
                 return (
                   <g key={item.id}>
                     <circle
                       cx={item.x}
                       cy={item.y}
-                      r="34"
+                      r="44"
                       fill="#facc15"
                       stroke="#090d16"
-                      strokeWidth="8"
+                      strokeWidth="10"
                     />
                     <text
                       x={item.x}
-                      y={item.y + 14}
+                      y={item.y + 16}
                       textAnchor="middle"
                       fill="#090d16"
                       fontFamily="Space Mono, monospace"
-                      fontSize="40"
+                      fontSize="50"
                       fontWeight="700"
                     >
                       !
@@ -183,18 +340,18 @@ export function WardMapModal() {
                     <circle
                       cx={item.x}
                       cy={markerY}
-                      r="38"
+                      r="48"
                       fill="#ef4444"
                       stroke="#090d16"
-                      strokeWidth="8"
+                      strokeWidth="10"
                     />
                     <text
                       x={item.x}
-                      y={markerY + 12}
+                      y={markerY + 16}
                       textAnchor="middle"
                       fill="#ffffff"
                       fontFamily="Space Mono, monospace"
-                      fontSize="30"
+                      fontSize="38"
                       fontWeight="700"
                     >
                       B
@@ -208,18 +365,18 @@ export function WardMapModal() {
                     <circle
                       cx={item.x}
                       cy={item.y}
-                      r="32"
+                      r="40"
                       fill="#f59e0b"
                       stroke="#090d16"
-                      strokeWidth="8"
+                      strokeWidth="10"
                     />
                     <text
                       x={item.x}
-                      y={item.y + 13}
+                      y={item.y + 15}
                       textAnchor="middle"
                       fill="#090d16"
                       fontFamily="Hind Siliguri, sans-serif"
-                      fontSize="38"
+                      fontSize="44"
                       fontWeight="700"
                     >
                       ৳
@@ -231,16 +388,16 @@ export function WardMapModal() {
                 return (
                   <g key={item.id}>
                     <rect
-                      x={item.x - 28}
-                      y={item.y - 24}
-                      width="56"
-                      height="48"
-                      rx="10"
+                      x={item.x - 36}
+                      y={item.y - 30}
+                      width="72"
+                      height="60"
+                      rx="12"
                       fill="#38bdf8"
                       stroke="#090d16"
-                      strokeWidth="8"
+                      strokeWidth="10"
                     />
-                    <circle cx={item.x} cy={item.y} r="10" fill="#090d16" />
+                    <circle cx={item.x} cy={item.y} r="13" fill="#090d16" />
                   </g>
                 );
               }
@@ -249,10 +406,10 @@ export function WardMapModal() {
                   key={item.id}
                   cx={item.x}
                   cy={item.y}
-                  r="20"
+                  r="28"
                   fill="#475569"
                   stroke="#090d16"
-                  strokeWidth="6"
+                  strokeWidth="8"
                 />
               );
             })}
@@ -261,24 +418,22 @@ export function WardMapModal() {
             {patrolPos && (
               <g transform={`translate(${patrolPos.x}, ${patrolPos.y})`}>
                 <rect
-                  x="-54"
-                  y="-24"
-                  width="108"
-                  height="48"
-                  rx="12"
+                  x="-76"
+                  y="-34"
+                  width="152"
+                  height="68"
+                  rx="16"
                   fill="#3f6212"
                   stroke="#090d16"
-                  strokeWidth="8"
+                  strokeWidth="12"
                 />
-                <circle cx="-16" cy="-26" r="9" fill="#ef4444" stroke="#090d16" strokeWidth="4" />
-                <circle cx="16" cy="-26" r="9" fill="#3b82f6" stroke="#090d16" strokeWidth="4" />
                 <text
                   x="0"
-                  y="10"
+                  y="14"
                   textAnchor="middle"
                   fill="#fef08a"
                   fontFamily="Space Mono, monospace"
-                  fontSize="22"
+                  fontSize="30"
                   fontWeight="700"
                 >
                   PATROL
@@ -292,19 +447,19 @@ export function WardMapModal() {
                 <circle
                   cx={playerPos.x}
                   cy={playerPos.y}
-                  r="48"
+                  r="95"
                   fill="#3b82f6"
-                  fillOpacity="0.35"
+                  fillOpacity="0.4"
                 >
                   <animate
                     attributeName="r"
-                    values="38;64;38"
+                    values="75;140;75"
                     dur="1.2s"
                     repeatCount="indefinite"
                   />
                   <animate
                     attributeName="fill-opacity"
-                    values="0.5;0.15;0.5"
+                    values="0.55;0.15;0.55"
                     dur="1.2s"
                     repeatCount="indefinite"
                   />
@@ -312,18 +467,18 @@ export function WardMapModal() {
                 <circle
                   cx={playerPos.x}
                   cy={playerPos.y}
-                  r="28"
+                  r="58"
                   fill="#3b82f6"
                   stroke="#ffffff"
-                  strokeWidth="8"
+                  strokeWidth="16"
                 />
                 <circle
                   cx={playerPos.x}
                   cy={playerPos.y}
-                  r="34"
+                  r="72"
                   fill="none"
                   stroke="#090d16"
-                  strokeWidth="6"
+                  strokeWidth="12"
                 />
               </g>
             )}
@@ -331,35 +486,39 @@ export function WardMapModal() {
         </div>
 
         {/* Compact Legend */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3.5 w-3.5 rounded-full border-2 border-outline bg-blue-500" />
+        <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-slate-800 sm:mt-3 sm:text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border-2 border-outline bg-blue-500" />
               You
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3.5 w-3.5 rounded-full border-2 border-outline bg-yellow-400" />
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border-2 border-outline bg-emerald-500" />
+              MRT-6
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border-2 border-outline bg-cyan-500" />
+              Water Taxi
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border-2 border-outline bg-amber-500" />
+              Shuttle
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded border-2 border-outline bg-cyan-400" />
+              WC Booth
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border-2 border-outline bg-yellow-400" />
               Task (!)
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3.5 w-3.5 rounded-full border-2 border-outline bg-panic" />
-              Boithok Bell (B)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3.5 w-3.5 rounded-full border-2 border-outline bg-chada" />
-              Chada Booth (৳)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3.5 w-3.5 rounded-full border-2 border-outline bg-slate-600" />
-              Storm Vent
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3.5 w-5 rounded border-2 border-outline bg-[#3f6212]" />
-              Patrol Jeep
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border-2 border-outline bg-panic" />
+              Bell (B)
             </span>
           </div>
-          <span className="font-mono text-[11px] uppercase text-slate-600">
-            Press M / Esc to close
+          <span className="font-mono text-[10px] uppercase text-slate-600">
+            Press Tab / M / Esc to close
           </span>
         </div>
       </section>

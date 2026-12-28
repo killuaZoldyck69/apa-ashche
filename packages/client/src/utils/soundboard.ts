@@ -345,3 +345,27 @@ export function playRailwayPass(): void {
     // Ignore locked audio context errors.
   }
 }
+
+export function playTransitChime(
+  network: 'mrt6' | 'water_taxi' | 'shuttle',
+): void {
+  if (network === 'mrt6') {
+    playTone(587.33, 120, 'sine', 0.075, 0);
+    playTone(880, 220, 'triangle', 0.08, 100);
+  } else if (network === 'water_taxi') {
+    playTone(392, 160, 'sine', 0.07, 0, 440);
+    playTone(523.25, 240, 'sine', 0.065, 130, 493.88);
+  } else {
+    playTone(493.88, 95, 'triangle', 0.07, 0);
+    playTone(659.25, 110, 'triangle', 0.07, 85);
+    playTone(783.99, 170, 'sine', 0.075, 170);
+  }
+}
+
+export function playToiletDoorSound(entering: boolean): void {
+  if (entering) {
+    playTone(260, 70, 'square', 0.05, 0, 140);
+  } else {
+    playTone(180, 65, 'triangle', 0.05, 0, 320);
+  }
+}

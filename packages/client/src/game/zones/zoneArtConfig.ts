@@ -1,4 +1,4 @@
-import type { ZoneId } from '@apa-ashche/shared';
+import { ZONE_RECTS, type ZoneId } from '@apa-ashche/shared';
 import type Phaser from 'phaser';
 
 export interface ZoneArtAsset {
@@ -9,14 +9,7 @@ export interface ZoneArtAsset {
   overheadUrl: string;
 }
 
-const ZONE_IDS: readonly ZoneId[] = [
-  'ward_office',
-  'secretariat',
-  'karwan_bazar',
-  'local_thana',
-  'shahbagh',
-  'bus_stand',
-] as const;
+const ZONE_IDS: readonly ZoneId[] = ZONE_RECTS.map((z) => z.id);
 
 export const ZONE_ART_CONFIG: Record<ZoneId, ZoneArtAsset> = ZONE_IDS.reduce(
   (acc, id) => {
