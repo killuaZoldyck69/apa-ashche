@@ -215,7 +215,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 57);
+  assert.equal(OBSTACLE_RECTS.length, 63);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -397,6 +397,63 @@ test('smuct_campus exits, 7 art-aligned obstacles, studio floor, and MRT-6 stair
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `SMUCT point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('hatirjheel exits, lake water barriers, bridge, pier, promenade, and interactables align', () => {
+  const z = getZoneMeta('hatirjheel');
+  const hjIds = [
+    'hj_lake_west_upper',
+    'hj_lake_west_lower',
+    'hj_lake_east_main',
+    'hj_lake_east_upper_left',
+    'hj_lake_east_upper_right',
+    'hj_public_toilet_booth',
+    'hj_tea_stall',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of hjIds) {
+    assert.ok(allObsIds.has(id), `Missing Hatirjheel obstacle ${id}`);
+  }
+
+  // Exit alignments
+  const northConn = CONNECTORS.find((c) => c.id === 'conn_gulshan_hatirjheel')!;
+  const southConn = CONNECTORS.find((c) => c.id === 'conn_hatirjheel_stadium')!;
+  const westConn = CONNECTORS.find((c) => c.id === 'conn_bus_hatirjheel')!;
+  const northRx = (northConn.x + northConn.w / 2 - z.x) / z.w;
+  const southRx = (southConn.x + southConn.w / 2 - z.x) / z.w;
+  const westRy = (westConn.y + westConn.h / 2 - z.y) / z.h;
+  assert.ok(Math.abs(northRx - 0.5) < 0.01, `North rx=${northRx.toFixed(3)}`);
+  assert.ok(Math.abs(southRx - 0.5) < 0.01, `South rx=${southRx.toFixed(3)}`);
+  assert.ok(Math.abs(westRy - 0.34) < 0.01, `West ry=${westRy.toFixed(3)}`);
+
+  // Blue lake water blocks walking
+  for (const [rx, ry, name] of [
+    [0.3, 0.55, 'west upper lake'],
+    [0.35, 0.72, 'west lower lake'],
+    [0.75, 0.58, 'east main lake'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Lake water did not block at ${name}`);
+  }
+
+  // Walkable surfaces remain completely clear
+  const walkPts = [
+    { name: 'bridge center', x: z.x + z.w * 0.5, y: z.y + z.h * 0.48 },
+    { name: 'NW lakeside road', x: z.x + z.w * 0.14, y: z.y + z.h * 0.34 },
+    { name: 'amphitheater stage', x: z.x + z.w * 0.76, y: z.y + z.h * 0.36 },
+    { name: 'water taxi pier', x: z.x + z.w * 0.2, y: z.y + z.h * 0.68 },
+    { name: 'SW promenade corridor', x: z.x + z.w * 0.24, y: z.y + z.h * 0.835 },
+    { name: 'toilet booth door', x: z.x + z.w * 0.097, y: z.y + z.h * 0.77 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Hatirjheel point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

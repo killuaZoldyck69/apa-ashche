@@ -369,3 +369,76 @@ export function playToiletDoorSound(entering: boolean): void {
     playTone(180, 65, 'triangle', 0.05, 0, 320);
   }
 }
+
+/**
+ * Subtle distant Hatirjheel Water Taxi horn (330Hz + 415Hz low-pass chord ~0.45s)
+ * paired with a soft lapping water hum. Honors persistent mute & volume prefs.
+ */
+export function playWaterTaxiHorn(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+
+    // 1. Soft filtered water wake hum (~1.2s)
+    const humDur = 1.2;
+    const sampleCount = Math.floor(ctx.sampleRate * humDur);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const t = i / ctx.sampleRate;
+      data[i] = (Math.random() * 2 - 1) * (0.7 + 0.3 * Math.sin(t * Math.PI * 5));
+    }
+
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = buffer;
+
+    const humFilter = ctx.createBiquadFilter();
+    humFilter.type = 'lowpass';
+    humFilter.frequency.setValueAtTime(320, now);
+
+    const humGain = ctx.createGain();
+    const humPeak = Math.max(0.001, 0.024 * prefs.volume);
+    humGain.gain.setValueAtTime(0.0005, now);
+    humGain.gain.exponentialRampToValueAtTime(humPeak, now + 0.35);
+    humGain.gain.exponentialRampToValueAtTime(0.0005, now + humDur);
+
+    noiseSrc.connect(humFilter);
+    humFilter.connect(humGain);
+    humGain.connect(ctx.destination);
+    noiseSrc.start(now);
+    noiseSrc.stop(now + humDur + 0.04);
+
+    // 2. Warm distant two-tone ferry horn (330Hz + 415Hz, 0.45s)
+    const hornStart = now + 0.08;
+    const hornDur = 0.45;
+    const hornFilter = ctx.createBiquadFilter();
+    hornFilter.type = 'lowpass';
+    hornFilter.frequency.setValueAtTime(620, hornStart);
+
+    const hornGain = ctx.createGain();
+    const hornPeak = Math.max(0.001, 0.028 * prefs.volume);
+    hornGain.gain.setValueAtTime(0.0005, hornStart);
+    hornGain.gain.linearRampToValueAtTime(hornPeak, hornStart + 0.08);
+    hornGain.gain.setValueAtTime(hornPeak * 0.8, hornStart + hornDur - 0.14);
+    hornGain.gain.exponentialRampToValueAtTime(0.0005, hornStart + hornDur);
+
+    hornFilter.connect(hornGain);
+    hornGain.connect(ctx.destination);
+
+    const tones: Array<{ hz: number; type: OscillatorType }> = [
+      { hz: 330, type: 'triangle' },
+      { hz: 415, type: 'sine' },
+    ];
+    for (const t of tones) {
+      const osc = ctx.createOscillator();
+      osc.type = t.type;
+      osc.frequency.setValueAtTime(t.hz, hornStart);
+      osc.connect(hornFilter);
+      osc.start(hornStart);
+      osc.stop(hornStart + hornDur + 0.04);
+    }
+  } catch {
+    // Ignore locked audio context errors.
+  }
+}

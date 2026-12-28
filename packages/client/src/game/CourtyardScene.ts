@@ -43,6 +43,10 @@ import {
 } from './drawTransitAndToilets';
 import { getVirtualMoveInput, resetVirtualMoveInput } from './inputBridge';
 import {
+  createHatirjheelWaterController,
+  type HatirjheelWaterController,
+} from './zones/createHatirjheelWater';
+import {
   createKarwanTrainController,
   type KarwanTrainController,
 } from './zones/createKarwanTrain';
@@ -59,6 +63,7 @@ import {
   type ThanaPrisonerController,
 } from './zones/createThanaPrisoner';
 import { drawBusStandSignboards } from './zones/busStandSignboards';
+import { drawHatirjheelSignboards } from './zones/hatirjheelSignboards';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
@@ -137,12 +142,14 @@ export class CourtyardScene extends Phaser.Scene {
   private busStandOverheadImage: Phaser.GameObjects.Image | null = null;
   private wardOfficeOverheadImage: Phaser.GameObjects.Image | null = null;
   private smuctOverheadImage: Phaser.GameObjects.Image | null = null;
+  private hatirjheelOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
   private karwanTrainController: KarwanTrainController | null = null;
   private parliamentFlagController: ParliamentFlagController | null = null;
   private thanaPrisonerController: ThanaPrisonerController | null = null;
+  private hatirjheelWaterController: HatirjheelWaterController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
@@ -199,6 +206,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.busStandOverheadImage = null;
     this.wardOfficeOverheadImage = null;
     this.smuctOverheadImage = null;
+    this.hatirjheelOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -218,6 +226,7 @@ export class CourtyardScene extends Phaser.Scene {
     drawBusStandSignboards(this);
     drawWardOfficeSignboards(this);
     drawSmuctSignboards(this);
+    drawHatirjheelSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -237,6 +246,10 @@ export class CourtyardScene extends Phaser.Scene {
       this,
       getZoneMeta('local_thana'),
       this.failedZoneAssets,
+    );
+    this.hatirjheelWaterController = createHatirjheelWaterController(
+      this,
+      getZoneMeta('hatirjheel'),
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -589,7 +602,7 @@ export class CourtyardScene extends Phaser.Scene {
           .setDisplaySize(zone.w, zone.h)
           .setDepth(30)
           .setAlpha(
-            zone.id === 'bus_stand'
+            zone.id === 'bus_stand' || zone.id === 'hatirjheel'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -615,6 +628,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.wardOfficeOverheadImage = img;
         } else if (zone.id === 'smuct_campus') {
           this.smuctOverheadImage = img;
+        } else if (zone.id === 'hatirjheel') {
+          this.hatirjheelOverheadImage = img;
         }
         continue;
       }
@@ -2325,6 +2340,41 @@ export class CourtyardScene extends Phaser.Scene {
       );
     }
 
+    // Smart walk-under fade for Hatirjheel crimson steel arch bridge trusses & animated water/boats
+    const hjz = getZoneMeta('hatirjheel');
+    const hjVisible = isRectInView(hjz);
+    this.hatirjheelWaterController?.update(
+      Date.now(),
+      localAv?.player.currentZone ?? null,
+      hjVisible,
+    );
+    if (hjVisible && this.hatirjheelOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inHj =
+          px >= hjz.x &&
+          px <= hjz.x + hjz.w &&
+          py >= hjz.y &&
+          py <= hjz.y + hjz.h;
+        if (inHj) {
+          const rx = (px - hjz.x) / hjz.w;
+          const ry = (py - hjz.y) / hjz.h;
+          if (rx >= 0.41 && rx <= 0.59 && ry >= 0.18 && ry <= 0.78) {
+            targetAlpha = 0.4;
+          }
+        }
+      }
+      this.hatirjheelOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.hatirjheelOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
     // Live TCB Relief Event highlight ring around family_card_desk + TCB apron beacon
     if (this.wardOfficeAmbientGraphics && isRectInView(wz)) {
       this.wardOfficeAmbientGraphics.clear();
@@ -2398,6 +2448,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.parliamentFlagController = null;
     this.thanaPrisonerController?.destroy();
     this.thanaPrisonerController = null;
+    this.hatirjheelWaterController?.destroy();
+    this.hatirjheelWaterController = null;
     this.boomGateController?.destroy();
     this.boomGateController = null;
     this.transitToiletController?.destroy();
@@ -2409,6 +2461,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.busStandOverheadImage = null;
     this.wardOfficeOverheadImage = null;
     this.smuctOverheadImage = null;
+    this.hatirjheelOverheadImage = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();

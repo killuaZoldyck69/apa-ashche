@@ -11,8 +11,8 @@ import { ZONE_ART_CONFIG, hasLoadedZoneTexture } from './zones/zoneArtConfig';
 
 interface ToiletVisual {
   id: string;
-  x: number;
-  y: number;
+  badgeX: number;
+  badgeY: number;
   bounds: BoundsRect;
   badgeBg: Phaser.GameObjects.Graphics;
   badgeText: Phaser.GameObjects.Text;
@@ -52,6 +52,11 @@ export function createTransitAndToiletController(
     ZONE_ART_CONFIG.smuct_campus.bgKey,
     failedZoneAssets,
   );
+  const hasHatirjheelBg = hasLoadedZoneTexture(
+    scene,
+    ZONE_ART_CONFIG.hatirjheel.bgKey,
+    failedZoneAssets,
+  );
 
   // 1. Render all 11 Fast Transit Station kiosks
   for (const st of TRANSIT_STATIONS) {
@@ -70,8 +75,11 @@ export function createTransitAndToiletController(
       ring,
     });
 
-    // Skip opaque kiosk box on SMUCT when custom artwork is loaded (keep pulsing floor ring)
-    if (st.id === 'transit_mrt_smuct' && hasSmuctBg) {
+    // Skip opaque kiosk box on illustrated zones (keep pulsing floor ring)
+    if (
+      (st.id === 'transit_mrt_smuct' && hasSmuctBg) ||
+      (st.id === 'transit_water_hatirjheel' && hasHatirjheelBg)
+    ) {
       continue;
     }
 
@@ -114,52 +122,59 @@ export function createTransitAndToiletController(
 
   // 2. Render all 5 `সুলভ শৌচাগার` Public Toilet street booths
   for (const t of PUBLIC_TOILETS) {
-    const g = scene.add.graphics();
-    g.setDepth(6.2);
-    // Drop shadow
-    g.fillStyle(0x090d16, 0.28);
-    g.fillRoundedRect(t.x - 28, t.y - 22, 60, 56, 10);
-    // Cyan-and-white street booth body
-    g.fillStyle(0xf8fafc, 1);
-    g.lineStyle(3.5, 0x090d16, 1);
-    g.fillRoundedRect(t.x - 30, t.y - 28, 60, 56, 10);
-    g.strokeRoundedRect(t.x - 30, t.y - 28, 60, 56, 10);
-    // Cyan roof stripe
-    g.fillStyle(0x06b6d4, 1);
-    g.fillRoundedRect(t.x - 30, t.y - 28, 60, 18, { tl: 10, tr: 10, bl: 0, br: 0 });
-    g.strokeRoundedRect(t.x - 30, t.y - 28, 60, 18, { tl: 10, tr: 10, bl: 0, br: 0 });
-    // Door frame
-    g.fillStyle(0x0e7490, 1);
-    g.fillRoundedRect(t.x - 14, t.y - 6, 28, 34, 4);
-    g.strokeRoundedRect(t.x - 14, t.y - 6, 28, 34, 4);
-    staticObjects.push(g);
+    const useIllustratedBooth = t.id === 'toilet_hatirjheel' && hasHatirjheelBg;
+    const badgeX = useIllustratedBooth ? t.x - 52 : t.x;
+    const badgeY = useIllustratedBooth ? t.y + 34 : t.y + 39;
 
-    const wcText = scene.add
-      .text(t.x, t.y - 19, 'WC', {
-        fontFamily: 'Space Mono, monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#090d16',
-      })
-      .setOrigin(0.5)
-      .setDepth(6.4);
+    if (!useIllustratedBooth) {
+      const g = scene.add.graphics();
+      g.setDepth(6.2);
+      // Drop shadow
+      g.fillStyle(0x090d16, 0.28);
+      g.fillRoundedRect(t.x - 28, t.y - 22, 60, 56, 10);
+      // Cyan-and-white street booth body
+      g.fillStyle(0xf8fafc, 1);
+      g.lineStyle(3.5, 0x090d16, 1);
+      g.fillRoundedRect(t.x - 30, t.y - 28, 60, 56, 10);
+      g.strokeRoundedRect(t.x - 30, t.y - 28, 60, 56, 10);
+      // Cyan roof stripe
+      g.fillStyle(0x06b6d4, 1);
+      g.fillRoundedRect(t.x - 30, t.y - 28, 60, 18, { tl: 10, tr: 10, bl: 0, br: 0 });
+      g.strokeRoundedRect(t.x - 30, t.y - 28, 60, 18, { tl: 10, tr: 10, bl: 0, br: 0 });
+      // Door frame
+      g.fillStyle(0x0e7490, 1);
+      g.fillRoundedRect(t.x - 14, t.y - 6, 28, 34, 4);
+      g.strokeRoundedRect(t.x - 14, t.y - 6, 28, 34, 4);
+      staticObjects.push(g);
 
-    const titleText = scene.add
-      .text(t.x, t.y - 42, 'সুলভ শৌচাগার', {
-        fontFamily: '"Hind Siliguri", Fredoka, sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#ecfeff',
-        backgroundColor: '#0e7490',
-        padding: { x: 5, y: 1 },
-      })
-      .setOrigin(0.5)
-      .setDepth(6.5);
+      const wcText = scene.add
+        .text(t.x, t.y - 19, 'WC', {
+          fontFamily: 'Space Mono, monospace',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#090d16',
+        })
+        .setOrigin(0.5)
+        .setDepth(6.4);
+
+      const titleText = scene.add
+        .text(t.x, t.y - 42, 'সুলভ শৌচাগার', {
+          fontFamily: '"Hind Siliguri", Fredoka, sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ecfeff',
+          backgroundColor: '#0e7490',
+          padding: { x: 5, y: 1 },
+        })
+        .setOrigin(0.5)
+        .setDepth(6.5);
+      staticObjects.push(wcText, titleText);
+    }
 
     const badgeBg = scene.add.graphics();
     badgeBg.setDepth(6.5);
     const badgeText = scene.add
-      .text(t.x, t.y + 39, 'খালি', {
+      .text(badgeX, badgeY, 'খালি', {
         fontFamily: '"Hind Siliguri", Space Mono, sans-serif',
         fontSize: '11px',
         fontStyle: 'bold',
@@ -168,12 +183,12 @@ export function createTransitAndToiletController(
       .setOrigin(0.5)
       .setDepth(6.6);
 
-    staticObjects.push(wcText, titleText, badgeBg, badgeText);
+    staticObjects.push(badgeBg, badgeText);
     toiletVisuals.push({
       id: t.id,
-      x: t.x,
-      y: t.y,
-      bounds: { x: t.x - 80, y: t.y - 80, w: 160, h: 160 },
+      badgeX,
+      badgeY,
+      bounds: { x: t.x - 110, y: t.y - 80, w: 190, h: 160 },
       badgeBg,
       badgeText,
       wasOccupied: null,
@@ -204,8 +219,8 @@ export function createTransitAndToiletController(
         tv.badgeBg.clear();
         tv.badgeBg.fillStyle(occupied ? 0xef4444 : 0x4ade80, 1);
         tv.badgeBg.lineStyle(2.5, 0x090d16, 1);
-        tv.badgeBg.fillRoundedRect(tv.x - 28, tv.y + 29, 56, 20, 6);
-        tv.badgeBg.strokeRoundedRect(tv.x - 28, tv.y + 29, 56, 20, 6);
+        tv.badgeBg.fillRoundedRect(tv.badgeX - 28, tv.badgeY - 10, 56, 20, 6);
+        tv.badgeBg.strokeRoundedRect(tv.badgeX - 28, tv.badgeY - 10, 56, 20, 6);
         tv.badgeText.setText(occupied ? 'ব্যস্ত' : 'খালি');
         tv.badgeText.setColor(occupied ? '#ffffff' : '#052e16');
       }
