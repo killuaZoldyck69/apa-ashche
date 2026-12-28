@@ -137,7 +137,7 @@ export function WardMapModal() {
             {/* Scenic Water Bands */}
             <rect
               x={3700}
-              y={2920}
+              y={3020}
               width={MAP_BOUNDS.WIDTH - 3700}
               height={1180}
               rx={48}
@@ -146,9 +146,9 @@ export function WardMapModal() {
             />
             <rect
               x={0}
-              y={4860}
+              y={4960}
               width={MAP_BOUNDS.WIDTH}
-              height={MAP_BOUNDS.HEIGHT - 4860}
+              height={MAP_BOUNDS.HEIGHT - 4960}
               fill="#0c4a6e"
               fillOpacity="0.9"
             />
@@ -167,17 +167,22 @@ export function WardMapModal() {
                         : c.style === 'turnstile'
                           ? '#0f766e'
                           : '#475569';
+              const segs = c.segments ?? [c];
               return (
-                <rect
-                  key={c.id}
-                  x={c.x}
-                  y={c.y}
-                  width={c.w}
-                  height={c.h}
-                  fill={fill}
-                  stroke="#090d16"
-                  strokeWidth="8"
-                />
+                <g key={c.id}>
+                  {segs.map((s, idx) => (
+                    <rect
+                      key={`${c.id}_${idx}`}
+                      x={s.x}
+                      y={s.y}
+                      width={s.w}
+                      height={s.h}
+                      fill={fill}
+                      stroke="#090d16"
+                      strokeWidth="8"
+                    />
+                  ))}
+                </g>
               );
             })}
 

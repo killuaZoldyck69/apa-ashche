@@ -64,12 +64,12 @@ export function drawMegaMapBackdrop(scene: Phaser.Scene): void {
 
   // Hatirjheel East lake water band (frames Gulshan / Hatirjheel / Stadium connectors)
   g.fillStyle(0x0c4a6e, 0.92);
-  g.fillRoundedRect(3700, 2920, MAP_BOUNDS.WIDTH - 3700, 1180, 48);
+  g.fillRoundedRect(3700, 3020, MAP_BOUNDS.WIDTH - 3700, 1180, 48);
   g.fillStyle(0x0284c7, 0.45);
-  g.fillRoundedRect(3730, 2960, MAP_BOUNDS.WIDTH - 3730, 1100, 40);
+  g.fillRoundedRect(3730, 3060, MAP_BOUNDS.WIDTH - 3730, 1100, 40);
   // Shimmering water wave lines
   g.lineStyle(3, 0x7dd3fc, 0.25);
-  for (let wy = 3000; wy < 4060; wy += 64) {
+  for (let wy = 3100; wy < 4160; wy += 64) {
     for (let wx = 3760; wx < MAP_BOUNDS.WIDTH - 80; wx += 180) {
       const off = ((wy / 64) % 2) * 70;
       g.beginPath();
@@ -81,11 +81,11 @@ export function drawMegaMapBackdrop(scene: Phaser.Scene): void {
 
   // Sadarghat South Buriganga River band
   g.fillStyle(0x0c4a6e, 0.96);
-  g.fillRect(0, 4860, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT - 4860);
+  g.fillRect(0, 4960, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT - 4960);
   g.fillStyle(0x0369a1, 0.48);
-  g.fillRect(0, 4910, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT - 4910);
+  g.fillRect(0, 5010, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT - 5010);
   g.lineStyle(3, 0xbae6fd, 0.22);
-  for (let wy = 4940; wy < MAP_BOUNDS.HEIGHT - 40; wy += 58) {
+  for (let wy = 5040; wy < MAP_BOUNDS.HEIGHT - 40; wy += 58) {
     for (let wx = 60; wx < MAP_BOUNDS.WIDTH - 100; wx += 200) {
       const off = ((wy / 58) % 2) * 90;
       g.beginPath();
@@ -111,6 +111,94 @@ export function drawTypedConnectors(scene: Phaser.Scene): BoomGateController {
   const staticObjects: Phaser.GameObjects.GameObject[] = [floorG, overheadG];
 
   for (const c of CONNECTORS) {
+    if (c.segments && c.segments.length >= 2) {
+      for (const s of c.segments) {
+        const sHoriz = s.orientation === 'horizontal';
+        const scx = s.x + s.w / 2;
+        const scy = s.y + s.h / 2;
+        floorG.fillStyle(0x334155, 1);
+        floorG.fillRect(s.x - 2, s.y - 2, s.w + 4, s.h + 4);
+        floorG.fillStyle(0xfacc15, 0.78);
+        if (sHoriz) {
+          for (let sx = s.x + 12; sx < s.x + s.w - 12; sx += 30) {
+            floorG.fillRect(sx, scy - 2.5, 16, 5);
+          }
+        } else {
+          for (let sy = s.y + 10; sy < s.y + s.h - 10; sy += 26) {
+            floorG.fillRect(scx - 2.5, sy, 5, 14);
+          }
+        }
+      }
+
+      if (c.style === 'gate') {
+        const gateSeg = c.segments[c.segments.length - 1];
+        const gHoriz = gateSeg.orientation === 'horizontal';
+        const gcx = gateSeg.x + gateSeg.w / 2;
+        const gcy = gateSeg.y + gateSeg.h / 2;
+        const stripeCount = 6;
+        if (gHoriz) {
+          const sh = gateSeg.h / stripeCount;
+          for (let i = 0; i < stripeCount; i += 1) {
+            floorG.fillStyle(i % 2 === 0 ? 0xfacc15 : 0x090d16, 0.85);
+            floorG.fillRect(gcx - 8, gateSeg.y + i * sh, 16, sh);
+          }
+        } else {
+          const sw = gateSeg.w / stripeCount;
+          for (let i = 0; i < stripeCount; i += 1) {
+            floorG.fillStyle(i % 2 === 0 ? 0xfacc15 : 0x090d16, 0.85);
+            floorG.fillRect(gateSeg.x + i * sw, gcy - 8, sw, 16);
+          }
+        }
+
+        const pivotX = gHoriz ? gcx : gateSeg.x + 10;
+        const pivotY = gHoriz ? gateSeg.y + 10 : gcy;
+        const post = scene.add.graphics();
+        post.setDepth(18.8);
+        post.fillStyle(0x1e293b, 1);
+        post.lineStyle(3, 0x090d16, 1);
+        post.fillRoundedRect(pivotX - 10, pivotY - 10, 20, 20, 5);
+        post.strokeRoundedRect(pivotX - 10, pivotY - 10, 20, 20, 5);
+        staticObjects.push(post);
+
+        const arm = scene.add.graphics();
+        arm.setPosition(pivotX, pivotY);
+        arm.setDepth(19);
+        const armLen = gHoriz ? gateSeg.h - 20 : gateSeg.w - 20;
+        const segs = 5;
+        const segLen = armLen / segs;
+        for (let i = 0; i < segs; i += 1) {
+          arm.fillStyle(i % 2 === 0 ? 0xef4444 : 0xf8fafc, 1);
+          if (gHoriz) {
+            arm.fillRect(-5, i * segLen, 10, segLen);
+          } else {
+            arm.fillRect(i * segLen, -5, segLen, 10);
+          }
+        }
+        arm.lineStyle(2.5, 0x090d16, 1);
+        if (gHoriz) {
+          arm.strokeRect(-5, 0, 10, armLen);
+        } else {
+          arm.strokeRect(0, -5, armLen, 10);
+        }
+        staticObjects.push(arm);
+
+        gates.push({
+          connector: c,
+          bounds: {
+            x: gateSeg.x - 100,
+            y: gateSeg.y - 100,
+            w: gateSeg.w + 200,
+            h: gateSeg.h + 200,
+          },
+          cx: gcx,
+          cy: gcy,
+          arm,
+          angleDeg: 0,
+        });
+      }
+      continue;
+    }
+
     const isHoriz = c.orientation === 'horizontal';
     const cx = c.x + c.w / 2;
     const cy = c.y + c.h / 2;

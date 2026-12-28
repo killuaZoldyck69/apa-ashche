@@ -88,9 +88,57 @@ test('BFS over CONNECTORS reaches all 18 zones from shahbagh and rooppur_atomic 
 });
 
 test('Every CONNECTOR bridges its two zones cleanly with unobstructed centerline', () => {
+  const walkLine = (
+    connId: string,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+  ) => {
+    const dist = Math.hypot(bx - ax, by - ay);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const px = ax + (bx - ax) * t;
+      const py = ay + (by - ay) * t;
+      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+      assert.ok(
+        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
+        `Connector ${connId} blocked near (${px.toFixed(1)},${py.toFixed(1)}) -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
+      );
+    }
+  };
+
   for (const c of CONNECTORS) {
     const from = getZoneMeta(c.fromZone);
     const to = getZoneMeta(c.toZone);
+
+    if (c.segments && c.segments.length >= 2) {
+      for (const s of c.segments) {
+        assert.ok(
+          s.x >= 0 &&
+            s.y >= 0 &&
+            s.x + s.w <= MAP_BOUNDS.WIDTH &&
+            s.y + s.h <= MAP_BOUNDS.HEIGHT,
+          `Connector ${c.id} segment exceeds MAP_BOUNDS`,
+        );
+      }
+      const first = c.segments[0];
+      const last = c.segments[c.segments.length - 1];
+      assert.equal(first.y, from.y + from.h, `${c.id} first segment top mismatch`);
+      assert.equal(last.y + last.h, to.y, `${c.id} last segment bottom mismatch`);
+
+      const pts: Array<{ x: number; y: number }> = [
+        { x: first.x + first.w / 2, y: first.y - 30 },
+        { x: first.x + first.w / 2, y: c.segments[1].y + c.segments[1].h / 2 },
+        { x: last.x + last.w / 2, y: c.segments[1].y + c.segments[1].h / 2 },
+        { x: last.x + last.w / 2, y: last.y + last.h + 30 },
+      ];
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        walkLine(c.id, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+      }
+      continue;
+    }
 
     assert.ok(
       c.x >= 0 &&
@@ -127,18 +175,7 @@ test('Every CONNECTOR bridges its two zones cleanly with unobstructed centerline
       by = c.y + c.h + 30;
     }
 
-    const dist = Math.hypot(bx - ax, by - ay);
-    const steps = Math.max(1, Math.ceil(dist / 8));
-    for (let s = 0; s <= steps; s += 1) {
-      const t = s / steps;
-      const px = ax + (bx - ax) * t;
-      const py = ay + (by - ay) * t;
-      const resolved = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
-      assert.ok(
-        Math.hypot(resolved.x - px, resolved.y - py) < 1e-6,
-        `Connector ${c.id} blocked near (${px.toFixed(1)},${py.toFixed(1)}) -> (${resolved.x.toFixed(1)},${resolved.y.toFixed(1)})`,
-      );
-    }
+    walkLine(c.id, ax, ay, bx, by);
   }
 });
 
@@ -215,7 +252,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 84);
+  assert.equal(OBSTACLE_RECTS.length, 96);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -557,8 +594,9 @@ test('hsia_airport exits, 14 art-aligned obstacles, customs hall, T3 walkway, an
   // Both southbound exits align (SW -> smuct_campus rx ≈ 0.275, SE -> army_cantonment rx ≈ 0.73)
   const swConn = CONNECTORS.find((c) => c.id === 'conn_airport_smuct')!;
   const seConn = CONNECTORS.find((c) => c.id === 'conn_airport_cantonment')!;
+  const seFirst = seConn.segments?.[0] ?? seConn;
   const swRx = (swConn.x + swConn.w / 2 - z.x) / z.w;
-  const seRx = (seConn.x + seConn.w / 2 - z.x) / z.w;
+  const seRx = (seFirst.x + seFirst.w / 2 - z.x) / z.w;
   assert.ok(Math.abs(swRx - 0.275) < 0.015, `SW rx=${swRx.toFixed(3)}`);
   assert.ok(Math.abs(seRx - 0.73) < 0.015, `SE rx=${seRx.toFixed(3)}`);
 
@@ -602,6 +640,81 @@ test('hsia_airport exits, 14 art-aligned obstacles, customs hall, T3 walkway, an
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `HSIA point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('army_cantonment exits, 13 art-aligned obstacles, radar bunker, parade square, and archway align', () => {
+  const z = getZoneMeta('army_cantonment');
+  const cantIds = [
+    'cant_motor_pool_jeeps',
+    'cant_north_watchtower',
+    'cant_bunker_north_wall',
+    'cant_bunker_west_wall',
+    'cant_bunker_south_wall',
+    'cant_barracks_building',
+    'cant_logistics_truck',
+    'cant_parade_hedges_north',
+    'cant_parade_flag_pedestal',
+    'cant_parade_hedges_south',
+    'cant_south_sentry_wall',
+    'cant_arch_pier_left',
+    'cant_arch_pier_right',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of cantIds) {
+    assert.ok(allObsIds.has(id), `Missing Cantonment obstacle ${id}`);
+  }
+
+  // Exit alignments (North rx ≈ 0.50, East ry ≈ 0.61, South rx ≈ 0.50)
+  const northConn = CONNECTORS.find((c) => c.id === 'conn_airport_cantonment')!;
+  const northSeg = northConn.segments?.[northConn.segments.length - 1] ?? northConn;
+  const eastConn = CONNECTORS.find((c) => c.id === 'conn_cantonment_khilkhet')!;
+  const southConn = CONNECTORS.find((c) => c.id === 'conn_cantonment_karwan')!;
+  const northRx = (northSeg.x + northSeg.w / 2 - z.x) / z.w;
+  const eastRy = (eastConn.y + eastConn.h / 2 - z.y) / z.h;
+  const southRx = (southConn.x + southConn.w / 2 - z.x) / z.w;
+  assert.ok(Math.abs(northRx - 0.5) < 0.015, `North rx=${northRx.toFixed(3)}`);
+  assert.ok(Math.abs(eastRy - 0.61) < 0.015, `East ry=${eastRy.toFixed(3)}`);
+  assert.ok(Math.abs(southRx - 0.5) < 0.015, `South rx=${southRx.toFixed(3)}`);
+
+  // Radar console interactable strictly clear of COLLISION_RECTS
+  const radar = INTERACTABLES.find((i) => i.id === 'cant_radar_console')!;
+  assert.ok(radar, 'Missing cant_radar_console');
+  assert.equal(getZoneAtPosition(radar.x, radar.y), 'army_cantonment');
+  const radarRes = resolveCircleWallCollisions(radar.x, radar.y, PLAYER_RADIUS, COLLISION_RECTS);
+  assert.equal(radarRes.x, radar.x, 'cant_radar_console collided on X');
+  assert.equal(radarRes.y, radar.y, 'cant_radar_console collided on Y');
+
+  // Solid props block walking
+  for (const [rx, ry, name] of [
+    [0.14, 0.22, 'motor pool jeeps'],
+    [0.82, 0.38, 'barracks building'],
+    [0.33, 0.91, 'left arch pier'],
+    [0.67, 0.91, 'right arch pier'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Cantonment solid did not block at ${name}`);
+  }
+
+  // Walkable corridors remain unobstructed
+  const walkPts = [
+    { name: 'north boulevard', x: z.x + z.w * 0.5, y: z.y + z.h * 0.1 },
+    { name: 'motor pool entry apron', x: z.x + z.w * 0.32, y: z.y + z.h * 0.22 },
+    { name: 'bunker doorway', x: z.x + z.w * 0.34, y: z.y + z.h * 0.5 },
+    { name: 'bunker checkered floor', x: z.x + z.w * 0.21, y: z.y + z.h * 0.5 },
+    { name: 'radar console', x: z.x + z.w * 0.16, y: z.y + z.h * 0.478 },
+    { name: 'east alley entry', x: z.x + z.w * 0.85, y: z.y + z.h * 0.61 },
+    { name: 'parade square center', x: z.x + z.w * 0.2, y: z.y + z.h * 0.73 },
+    { name: 'south archway underpass', x: z.x + z.w * 0.5, y: z.y + z.h * 0.91 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Cantonment point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

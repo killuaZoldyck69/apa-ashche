@@ -21,11 +21,11 @@ export type ZoneId =
 /**
  * Rigid block offset applied to the 6 original illustrated core zones so every
  * relative (rx, ry) anchor, obstacle, signboard, and animation remains pixel-perfect.
- * CORE_OFFSET_Y = 2240 leaves clean space for hsia_airport (840px) + army_cantonment (1100px)
- * stacked north of the core block with positive coordinates and zero overlap.
+ * CORE_OFFSET_Y = 2340 leaves clean space for hsia_airport (840px) + Z-expressway +
+ * army_cantonment (1100px) stacked north of the core block with zero overlap.
  */
 export const CORE_OFFSET_X = 1360;
-export const CORE_OFFSET_Y = 2240;
+export const CORE_OFFSET_Y = 2340;
 export const WALL_THICKNESS = 24;
 
 function shiftCore(x: number, y: number): { x: number; y: number } {
@@ -34,7 +34,7 @@ function shiftCore(x: number, y: number): { x: number; y: number } {
 
 export const MAP_BOUNDS = {
   WIDTH: 5400,
-  HEIGHT: 5740,
+  HEIGHT: 5840,
   PADDING: 36,
 } as const;
 
@@ -84,6 +84,14 @@ export type ConnectorStyle =
   | 'turnstile'
   | 'pier';
 
+export interface ConnectorSegment {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  orientation: 'horizontal' | 'vertical';
+}
+
 export interface MapConnector {
   id: string;
   fromZone: ZoneId;
@@ -94,6 +102,7 @@ export interface MapConnector {
   h: number;
   orientation: 'horizontal' | 'vertical';
   style: ConnectorStyle;
+  segments?: readonly ConnectorSegment[];
 }
 
 export type TransitNetwork = 'mrt6' | 'water_taxi' | 'shuttle';
@@ -286,8 +295,8 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     id: 'army_cantonment',
     label: 'Dhaka Cantonment',
     banglaLabel: 'ঢাকা সেনানিবাস',
-    x: 2240,
-    y: 1020,
+    x: 3005,
+    y: 1144,
     w: 640,
     h: 1100,
     floorColor: '#d9f99d',
@@ -297,7 +306,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'Khilkhet Lake City',
     banglaLabel: 'খিলক্ষেত লেক সিটি',
     x: 4260,
-    y: 940,
+    y: 1040,
     w: 640,
     h: 1100,
     floorColor: '#bbf7d0',
@@ -307,7 +316,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'Gulshan-2 Circle',
     banglaLabel: 'গুলশান-২ সার্কেল',
     x: 4080,
-    y: 2184,
+    y: 2284,
     w: 1000,
     h: 750,
     floorColor: '#e9d5ff',
@@ -317,7 +326,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'Hatirjheel Lakefront',
     banglaLabel: 'হাতিরঝিল লেক',
     x: 3860,
-    y: 3340,
+    y: 3440,
     w: 1440,
     h: 640,
     floorColor: '#bae6fd',
@@ -327,7 +336,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'Dhaka WASA HQ',
     banglaLabel: 'ঢাকা ওয়াসা ভবন',
     x: 1440,
-    y: 3840,
+    y: 3940,
     w: 660,
     h: 660,
     floorColor: '#cffafe',
@@ -337,7 +346,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'High Court & Supreme',
     banglaLabel: 'হাইকোর্ট প্রাঙ্গণ',
     x: 2220,
-    y: 3840,
+    y: 3940,
     w: 1050,
     h: 700,
     floorColor: '#fde68a',
@@ -347,7 +356,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'DESCO Grid HQ',
     banglaLabel: 'ডেসকো সদর দপ্তর',
     x: 3390,
-    y: 4100,
+    y: 4200,
     w: 660,
     h: 660,
     floorColor: '#fef08a',
@@ -357,7 +366,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'National Stadium',
     banglaLabel: 'জাতীয় স্টেডিয়াম',
     x: 4170,
-    y: 4100,
+    y: 4200,
     w: 1000,
     h: 750,
     floorColor: '#bbf7d0',
@@ -367,7 +376,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     label: 'Sadarghat Launch Terminal',
     banglaLabel: 'সদরঘাট লঞ্চ টার্মিনাল',
     x: 2840,
-    y: 4970,
+    y: 5070,
     w: 1600,
     h: 680,
     floorColor: '#fed7aa',
@@ -375,7 +384,7 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
 ] as const;
 
 /**
- * 25 typed connectors (7 core doorway seams + 18 outer bridges/gates/alleys/roads/turnstiles/piers)
+ * 26 typed connectors (7 core doorway seams + 19 outer bridges/gates/alleys/roads/turnstiles/piers)
  * connecting all 18 zones into a single graph. `rooppur_atomic` is a degree-1 spur linked only to `smuct_campus`.
  */
 export const CONNECTORS: readonly MapConnector[] = [
@@ -488,9 +497,14 @@ export const CONNECTORS: readonly MapConnector[] = [
     x: 2298,
     y: 900,
     w: 130,
-    h: 120,
+    h: 72,
     orientation: 'vertical',
     style: 'gate',
+    segments: [
+      { x: 2298, y: 900, w: 130, h: 72, orientation: 'vertical' },
+      { x: 2298, y: 972, w: 1092, h: 100, orientation: 'horizontal' },
+      { x: 3260, y: 1072, w: 130, h: 72, orientation: 'vertical' },
+    ],
   },
   {
     id: 'conn_smuct_ward',
@@ -499,17 +513,28 @@ export const CONNECTORS: readonly MapConnector[] = [
     x: 1748,
     y: 1740,
     w: 116,
-    h: 524,
+    h: 624,
     orientation: 'vertical',
     style: 'road',
+  },
+  {
+    id: 'conn_cantonment_karwan',
+    fromZone: 'army_cantonment',
+    toZone: 'karwan_bazar',
+    x: 3260,
+    y: 2244,
+    w: 130,
+    h: 120,
+    orientation: 'vertical',
+    style: 'gate',
   },
   {
     id: 'conn_cantonment_khilkhet',
     fromZone: 'army_cantonment',
     toZone: 'khilkhet_lake_city',
-    x: 2880,
-    y: 1720,
-    w: 1380,
+    x: 3645,
+    y: 1777,
+    w: 615,
     h: 76,
     orientation: 'horizontal',
     style: 'alley',
@@ -519,7 +544,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'khilkhet_lake_city',
     toZone: 'gulshan_circle',
     x: 4510,
-    y: 2040,
+    y: 2140,
     w: 140,
     h: 144,
     orientation: 'vertical',
@@ -530,7 +555,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'karwan_bazar',
     toZone: 'gulshan_circle',
     x: 3736,
-    y: 2504,
+    y: 2604,
     w: 344,
     h: 108,
     orientation: 'horizontal',
@@ -541,7 +566,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'gulshan_circle',
     toZone: 'hatirjheel',
     x: 4525,
-    y: 2934,
+    y: 3034,
     w: 110,
     h: 406,
     orientation: 'vertical',
@@ -552,7 +577,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'bus_stand',
     toZone: 'hatirjheel',
     x: 3736,
-    y: 3508,
+    y: 3608,
     w: 124,
     h: 100,
     orientation: 'horizontal',
@@ -563,7 +588,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'hatirjheel',
     toZone: 'national_stadium',
     x: 4520,
-    y: 3980,
+    y: 4080,
     w: 120,
     h: 120,
     orientation: 'vertical',
@@ -574,7 +599,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'local_thana',
     toZone: 'wasa_hq',
     x: 1736,
-    y: 3716,
+    y: 3816,
     w: 76,
     h: 124,
     orientation: 'vertical',
@@ -585,7 +610,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'wasa_hq',
     toZone: 'high_court',
     x: 2100,
-    y: 4132,
+    y: 4232,
     w: 120,
     h: 76,
     orientation: 'horizontal',
@@ -596,7 +621,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'shahbagh',
     toZone: 'high_court',
     x: 2480,
-    y: 3716,
+    y: 3816,
     w: 160,
     h: 124,
     orientation: 'vertical',
@@ -607,7 +632,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'bus_stand',
     toZone: 'desco_hq',
     x: 3520,
-    y: 3716,
+    y: 3816,
     w: 76,
     h: 384,
     orientation: 'vertical',
@@ -618,7 +643,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'high_court',
     toZone: 'desco_hq',
     x: 3270,
-    y: 4240,
+    y: 4340,
     w: 120,
     h: 120,
     orientation: 'horizontal',
@@ -629,7 +654,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'desco_hq',
     toZone: 'national_stadium',
     x: 4050,
-    y: 4392,
+    y: 4492,
     w: 120,
     h: 76,
     orientation: 'horizontal',
@@ -640,7 +665,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'high_court',
     toZone: 'sadarghat',
     x: 3000,
-    y: 4540,
+    y: 4640,
     w: 120,
     h: 430,
     orientation: 'vertical',
@@ -651,7 +676,7 @@ export const CONNECTORS: readonly MapConnector[] = [
     fromZone: 'national_stadium',
     toZone: 'sadarghat',
     x: 4240,
-    y: 4850,
+    y: 4950,
     w: 120,
     h: 120,
     orientation: 'vertical',
@@ -731,22 +756,25 @@ export function buildPerimeterWalls(
     const rightCuts: Interval[] = [];
 
     for (const c of connectors) {
-      if (c.orientation === 'vertical') {
-        if (c.x >= z.x && c.x + c.w <= z.x + z.w) {
-          if (Math.abs(c.y + c.h - z.y) <= 1) {
-            topCuts.push([c.x, c.x + c.w]);
+      const segs = c.segments ?? [c];
+      for (const s of segs) {
+        if (s.orientation === 'vertical') {
+          if (s.x >= z.x && s.x + s.w <= z.x + z.w) {
+            if (Math.abs(s.y + s.h - z.y) <= 1) {
+              topCuts.push([s.x, s.x + s.w]);
+            }
+            if (Math.abs(s.y - (z.y + z.h)) <= 1) {
+              bottomCuts.push([s.x, s.x + s.w]);
+            }
           }
-          if (Math.abs(c.y - (z.y + z.h)) <= 1) {
-            bottomCuts.push([c.x, c.x + c.w]);
-          }
-        }
-      } else {
-        if (c.y >= z.y && c.y + c.h <= z.y + z.h) {
-          if (Math.abs(c.x + c.w - z.x) <= 1) {
-            leftCuts.push([c.y, c.y + c.h]);
-          }
-          if (Math.abs(c.x - (z.x + z.w)) <= 1) {
-            rightCuts.push([c.y, c.y + c.h]);
+        } else {
+          if (s.y >= z.y && s.y + s.h <= z.y + z.h) {
+            if (Math.abs(s.x + s.w - z.x) <= 1) {
+              leftCuts.push([s.y, s.y + s.h]);
+            }
+            if (Math.abs(s.x - (z.x + z.w)) <= 1) {
+              rightCuts.push([s.y, s.y + s.h]);
+            }
           }
         }
       }
@@ -766,9 +794,60 @@ export function buildPerimeterWalls(
     }
   }
 
-  // Side flank walls along inter-zone connectors wider/taller than shared divider thickness
+  // Side flank walls along inter-zone connectors (and elbow sealing for multi-segment connectors)
   for (const c of connectors) {
-    if (c.orientation === 'horizontal' && c.w > T) {
+    if (c.segments && c.segments.length >= 2) {
+      const segs = c.segments;
+      for (const s of segs) {
+        const topCuts: Interval[] = [];
+        const bottomCuts: Interval[] = [];
+        const leftCuts: Interval[] = [];
+        const rightCuts: Interval[] = [];
+
+        for (const z of zones) {
+          if (Math.abs(z.y + z.h - s.y) <= 1 && z.x < s.x + s.w && z.x + z.w > s.x) {
+            topCuts.push([z.x, z.x + z.w]);
+          }
+          if (Math.abs(z.y - (s.y + s.h)) <= 1 && z.x < s.x + s.w && z.x + z.w > s.x) {
+            bottomCuts.push([z.x, z.x + z.w]);
+          }
+          if (Math.abs(z.x + z.w - s.x) <= 1 && z.y < s.y + s.h && z.y + z.h > s.y) {
+            leftCuts.push([z.y, z.y + z.h]);
+          }
+          if (Math.abs(z.x - (s.x + s.w)) <= 1 && z.y < s.y + s.h && z.y + z.h > s.y) {
+            rightCuts.push([z.y, z.y + z.h]);
+          }
+        }
+        for (const o of segs) {
+          if (o === s) continue;
+          if (Math.abs(o.y + o.h - s.y) <= 1 && o.x < s.x + s.w && o.x + o.w > s.x) {
+            topCuts.push([o.x, o.x + o.w]);
+          }
+          if (Math.abs(o.y - (s.y + s.h)) <= 1 && o.x < s.x + s.w && o.x + o.w > s.x) {
+            bottomCuts.push([o.x, o.x + o.w]);
+          }
+          if (Math.abs(o.x + o.w - s.x) <= 1 && o.y < s.y + s.h && o.y + o.h > s.y) {
+            leftCuts.push([o.y, o.y + o.h]);
+          }
+          if (Math.abs(o.x - (s.x + s.w)) <= 1 && o.y < s.y + s.h && o.y + o.h > s.y) {
+            rightCuts.push([o.y, o.y + o.h]);
+          }
+        }
+
+        for (const [a, b] of subtractIntervals(s.x - T, s.x + s.w + T, topCuts)) {
+          pushWall(a, s.y - T, b - a, T);
+        }
+        for (const [a, b] of subtractIntervals(s.x - T, s.x + s.w + T, bottomCuts)) {
+          pushWall(a, s.y + s.h, b - a, T);
+        }
+        for (const [a, b] of subtractIntervals(s.y, s.y + s.h, leftCuts)) {
+          pushWall(s.x - T, a, T, b - a);
+        }
+        for (const [a, b] of subtractIntervals(s.y, s.y + s.h, rightCuts)) {
+          pushWall(s.x + s.w, a, T, b - a);
+        }
+      }
+    } else if (c.orientation === 'horizontal' && c.w > T) {
       pushWall(c.x, c.y - T, c.w, T);
       pushWall(c.x, c.y + c.h, c.w, T);
     } else if (c.orientation === 'vertical' && c.h > T) {
@@ -884,32 +963,45 @@ export const OBSTACLE_RECTS: readonly ObstacleRect[] = [
   { id: 'smuct_south_gate_pillar_right', zoneId: 'smuct_campus', x: 1886, y: 1610, w: 58, h: 101 },
   { id: 'rooppur_cooling_tower_west', zoneId: 'rooppur_atomic', x: 180, y: 1140, w: 180, h: 180 },
   { id: 'rooppur_cooling_tower_south', zoneId: 'rooppur_atomic', x: 180, y: 1420, w: 180, h: 180 },
-  { id: 'cantonment_hq_block', zoneId: 'army_cantonment', x: 2360, y: 1400, w: 280, h: 200 },
-  { id: 'khilkhet_tea_row', zoneId: 'khilkhet_lake_city', x: 4320, y: 1040, w: 140, h: 240 },
+  // Dhaka Army Cantonment (art-aligned to army_cantonment_bg.webp & _overhead.webp)
+  { id: 'cant_motor_pool_jeeps', zoneId: 'army_cantonment', x: 3024, y: 1265, w: 138, h: 231 },
+  { id: 'cant_north_watchtower', zoneId: 'army_cantonment', x: 3421, y: 1144, w: 224, h: 226 },
+  { id: 'cant_bunker_north_wall', zoneId: 'army_cantonment', x: 3027, y: 1524, w: 192, h: 121 },
+  { id: 'cant_bunker_west_wall', zoneId: 'army_cantonment', x: 3027, y: 1645, w: 51, h: 148 },
+  { id: 'cant_bunker_south_wall', zoneId: 'army_cantonment', x: 3027, y: 1738, w: 189, h: 55 },
+  { id: 'cant_barracks_building', zoneId: 'army_cantonment', x: 3421, y: 1447, w: 224, h: 236 },
+  { id: 'cant_logistics_truck', zoneId: 'army_cantonment', x: 3434, y: 1639, w: 115, h: 105 },
+  { id: 'cant_parade_hedges_north', zoneId: 'army_cantonment', x: 3005, y: 1826, w: 221, h: 55 },
+  { id: 'cant_parade_flag_pedestal', zoneId: 'army_cantonment', x: 3040, y: 1914, w: 45, h: 55 },
+  { id: 'cant_parade_hedges_south', zoneId: 'army_cantonment', x: 3005, y: 2002, w: 221, h: 61 },
+  { id: 'cant_south_sentry_wall', zoneId: 'army_cantonment', x: 3440, y: 1854, w: 205, h: 77 },
+  { id: 'cant_arch_pier_left', zoneId: 'army_cantonment', x: 3184, y: 2079, w: 67, h: 138 },
+  { id: 'cant_arch_pier_right', zoneId: 'army_cantonment', x: 3399, y: 2079, w: 67, h: 138 },
+  { id: 'khilkhet_tea_row', zoneId: 'khilkhet_lake_city', x: 4320, y: 1140, w: 140, h: 240 },
   // Gulshan-2 Circle & VIP Night Club (art-aligned to twilight gulshan_circle_bg.webp)
-  { id: 'gulshan_fountain_core', zoneId: 'gulshan_circle', x: 4470, y: 2477, w: 220, h: 150 },
-  { id: 'gulshan_office_tower', zoneId: 'gulshan_circle', x: 4110, y: 2184, w: 360, h: 225 },
-  { id: 'gulshan_diplomatic_fence', zoneId: 'gulshan_circle', x: 4680, y: 2184, w: 360, h: 75 },
-  { id: 'gulshan_shuttle_shelter', zoneId: 'gulshan_circle', x: 4865, y: 2252, w: 150, h: 112 },
-  { id: 'gulshan_black_sedan', zoneId: 'gulshan_circle', x: 4850, y: 2439, w: 110, h: 75 },
-  { id: 'gulshan_shopping_plaza', zoneId: 'gulshan_circle', x: 4080, y: 2619, w: 240, h: 225 },
-  { id: 'gulshan_atm_kiosk', zoneId: 'gulshan_circle', x: 4375, y: 2705, w: 87, h: 101 },
-  { id: 'gulshan_club_back_wall', zoneId: 'gulshan_circle', x: 4930, y: 2522, w: 150, h: 240 },
-  { id: 'gulshan_club_dj_booth', zoneId: 'gulshan_circle', x: 4930, y: 2769, w: 120, h: 98 },
-  { id: 'gulshan_club_bouncer', zoneId: 'gulshan_circle', x: 4685, y: 2807, w: 35, h: 52 },
+  { id: 'gulshan_fountain_core', zoneId: 'gulshan_circle', x: 4470, y: 2577, w: 220, h: 150 },
+  { id: 'gulshan_office_tower', zoneId: 'gulshan_circle', x: 4110, y: 2284, w: 360, h: 225 },
+  { id: 'gulshan_diplomatic_fence', zoneId: 'gulshan_circle', x: 4680, y: 2284, w: 360, h: 75 },
+  { id: 'gulshan_shuttle_shelter', zoneId: 'gulshan_circle', x: 4865, y: 2352, w: 150, h: 112 },
+  { id: 'gulshan_black_sedan', zoneId: 'gulshan_circle', x: 4850, y: 2539, w: 110, h: 75 },
+  { id: 'gulshan_shopping_plaza', zoneId: 'gulshan_circle', x: 4080, y: 2719, w: 240, h: 225 },
+  { id: 'gulshan_atm_kiosk', zoneId: 'gulshan_circle', x: 4375, y: 2805, w: 87, h: 101 },
+  { id: 'gulshan_club_back_wall', zoneId: 'gulshan_circle', x: 4930, y: 2622, w: 150, h: 240 },
+  { id: 'gulshan_club_dj_booth', zoneId: 'gulshan_circle', x: 4930, y: 2869, w: 120, h: 98 },
+  { id: 'gulshan_club_bouncer', zoneId: 'gulshan_circle', x: 4685, y: 2907, w: 35, h: 52 },
   // Hatirjheel Lakefront (art-aligned to hatirjheel_bg.webp)
-  { id: 'hj_lake_west_upper', zoneId: 'hatirjheel', x: 3860, y: 3622, w: 612, h: 128 },
-  { id: 'hj_lake_west_lower', zoneId: 'hatirjheel', x: 4206, y: 3750, w: 266, h: 96 },
-  { id: 'hj_lake_east_main', zoneId: 'hatirjheel', x: 4688, y: 3622, w: 612, h: 179 },
-  { id: 'hj_lake_east_upper_left', zoneId: 'hatirjheel', x: 4688, y: 3526, w: 166, h: 96 },
-  { id: 'hj_lake_east_upper_right', zoneId: 'hatirjheel', x: 5055, y: 3570, w: 245, h: 52 },
-  { id: 'hj_public_toilet_booth', zoneId: 'hatirjheel', x: 3920, y: 3794, w: 55, h: 64 },
-  { id: 'hj_tea_stall', zoneId: 'hatirjheel', x: 4126, y: 3903, w: 80, h: 51 },
-  { id: 'wasa_pump_tank', zoneId: 'wasa_hq', x: 1520, y: 4220, w: 200, h: 180 },
-  { id: 'high_court_dome_block', zoneId: 'high_court', x: 2700, y: 4080, w: 260, h: 180 },
-  { id: 'desco_substation_core', zoneId: 'desco_hq', x: 3700, y: 4480, w: 220, h: 180 },
-  { id: 'stadium_vip_pavilion', zoneId: 'national_stadium', x: 4940, y: 4300, w: 150, h: 260 },
-  { id: 'sadarghat_terminal_shed', zoneId: 'sadarghat', x: 3380, y: 5080, w: 460, h: 140 },
+  { id: 'hj_lake_west_upper', zoneId: 'hatirjheel', x: 3860, y: 3722, w: 612, h: 128 },
+  { id: 'hj_lake_west_lower', zoneId: 'hatirjheel', x: 4206, y: 3850, w: 266, h: 96 },
+  { id: 'hj_lake_east_main', zoneId: 'hatirjheel', x: 4688, y: 3722, w: 612, h: 179 },
+  { id: 'hj_lake_east_upper_left', zoneId: 'hatirjheel', x: 4688, y: 3626, w: 166, h: 96 },
+  { id: 'hj_lake_east_upper_right', zoneId: 'hatirjheel', x: 5055, y: 3670, w: 245, h: 52 },
+  { id: 'hj_public_toilet_booth', zoneId: 'hatirjheel', x: 3920, y: 3894, w: 55, h: 64 },
+  { id: 'hj_tea_stall', zoneId: 'hatirjheel', x: 4126, y: 4003, w: 80, h: 51 },
+  { id: 'wasa_pump_tank', zoneId: 'wasa_hq', x: 1520, y: 4320, w: 200, h: 180 },
+  { id: 'high_court_dome_block', zoneId: 'high_court', x: 2700, y: 4180, w: 260, h: 180 },
+  { id: 'desco_substation_core', zoneId: 'desco_hq', x: 3700, y: 4580, w: 220, h: 180 },
+  { id: 'stadium_vip_pavilion', zoneId: 'national_stadium', x: 4940, y: 4400, w: 150, h: 260 },
+  { id: 'sadarghat_terminal_shed', zoneId: 'sadarghat', x: 3380, y: 5180, w: 460, h: 140 },
 ] as const;
 
 export const COLLISION_RECTS: readonly WallRect[] = [
@@ -972,7 +1064,7 @@ export const TRANSIT_STATIONS: readonly TransitStationDef[] = [
     label: 'MRT-6 High Court',
     bnLabel: 'মেট্রো — হাইকোর্ট',
     x: 2400,
-    y: 4020,
+    y: 4120,
     disabledDuringBlackout: true,
   },
 
@@ -984,7 +1076,7 @@ export const TRANSIT_STATIONS: readonly TransitStationDef[] = [
     label: 'Lake City Ghat',
     bnLabel: 'লেক সিটি ঘাট',
     x: 4720,
-    y: 1840,
+    y: 1940,
     disabledDuringBlackout: false,
   },
   {
@@ -994,7 +1086,7 @@ export const TRANSIT_STATIONS: readonly TransitStationDef[] = [
     label: 'Hatirjheel Water Taxi',
     bnLabel: 'হাতিরঝিল ওয়াটার ট্যাক্সি',
     x: 4148,
-    y: 3775,
+    y: 3875,
     disabledDuringBlackout: false,
   },
   {
@@ -1004,7 +1096,7 @@ export const TRANSIT_STATIONS: readonly TransitStationDef[] = [
     label: 'Sadarghat Pontoon',
     bnLabel: 'সদরঘাট পন্টুন',
     x: 3640,
-    y: 5480,
+    y: 5580,
     disabledDuringBlackout: false,
   },
 
@@ -1016,7 +1108,7 @@ export const TRANSIT_STATIONS: readonly TransitStationDef[] = [
     label: 'Gulshan-2 Shuttle',
     bnLabel: 'গুলশান-২ শাটল',
     x: 4890,
-    y: 2387,
+    y: 2487,
     disabledDuringBlackout: false,
   },
   {
@@ -1026,7 +1118,7 @@ export const TRANSIT_STATIONS: readonly TransitStationDef[] = [
     label: 'DESCO HQ Shuttle',
     bnLabel: 'ডেসকো শাটল',
     x: 3820,
-    y: 4260,
+    y: 4360,
     disabledDuringBlackout: false,
   },
   {
@@ -1059,7 +1151,7 @@ export const PUBLIC_TOILETS: readonly PublicToiletDef[] = [
     label: 'Sulabh Toilet (Sadarghat)',
     bnLabel: 'সুলভ শৌচাগার',
     x: 3040,
-    y: 5380,
+    y: 5480,
   },
   {
     id: 'toilet_stadium',
@@ -1067,7 +1159,7 @@ export const PUBLIC_TOILETS: readonly PublicToiletDef[] = [
     label: 'Sulabh Toilet (Stadium)',
     bnLabel: 'সুলভ শৌচাগার',
     x: 4360,
-    y: 4660,
+    y: 4760,
   },
   {
     id: 'toilet_khilkhet',
@@ -1075,7 +1167,7 @@ export const PUBLIC_TOILETS: readonly PublicToiletDef[] = [
     label: 'Sulabh Toilet (Lake City)',
     bnLabel: 'সুলভ শৌচাগার',
     x: 4440,
-    y: 1880,
+    y: 1980,
   },
   {
     id: 'toilet_hatirjheel',
@@ -1083,7 +1175,7 @@ export const PUBLIC_TOILETS: readonly PublicToiletDef[] = [
     label: 'Sulabh Toilet (Hatirjheel)',
     bnLabel: 'সুলভ শৌচাগার',
     x: 4000,
-    y: 3833,
+    y: 3933,
   },
 ] as const;
 
@@ -1194,7 +1286,7 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     label: 'Gulshan bKash ATM',
     kind: 'task',
     x: 4486,
-    y: 2769,
+    y: 2869,
     radius: 90,
   },
   {
@@ -1204,6 +1296,15 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     kind: 'task',
     x: 1763,
     y: 551,
+    radius: 90,
+  },
+  {
+    id: 'cant_radar_console',
+    zoneId: 'army_cantonment',
+    label: 'Military Radar Check',
+    kind: 'task',
+    x: 3107,
+    y: 1670,
     radius: 90,
   },
   // Fast Transit stations
@@ -1314,6 +1415,15 @@ export function getZoneAtPosition(x: number, y: number): ZoneId {
     }
   }
   for (const conn of CONNECTORS) {
+    if (conn.segments && conn.segments.length > 0) {
+      for (let i = 0; i < conn.segments.length; i += 1) {
+        const s = conn.segments[i];
+        if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) {
+          return i < conn.segments.length / 2 ? conn.fromZone : conn.toZone;
+        }
+      }
+      continue;
+    }
     if (
       x >= conn.x &&
       x <= conn.x + conn.w &&
