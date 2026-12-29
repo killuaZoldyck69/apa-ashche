@@ -125,15 +125,29 @@ test('Every CONNECTOR bridges its two zones cleanly with unobstructed centerline
       }
       const first = c.segments[0];
       const last = c.segments[c.segments.length - 1];
-      assert.equal(first.y, from.y + from.h, `${c.id} first segment top mismatch`);
-      assert.equal(last.y + last.h, to.y, `${c.id} last segment bottom mismatch`);
-
-      const pts: Array<{ x: number; y: number }> = [
-        { x: first.x + first.w / 2, y: first.y - 30 },
-        { x: first.x + first.w / 2, y: c.segments[1].y + c.segments[1].h / 2 },
-        { x: last.x + last.w / 2, y: c.segments[1].y + c.segments[1].h / 2 },
-        { x: last.x + last.w / 2, y: last.y + last.h + 30 },
-      ];
+      let pts: Array<{ x: number; y: number }>;
+      if (c.orientation === 'horizontal') {
+        assert.equal(first.x, from.x + from.w, `${c.id} first segment left mismatch`);
+        assert.equal(last.x + last.w, to.x, `${c.id} last segment right mismatch`);
+        const firstCy = first.y + first.h / 2;
+        const lastCy = last.y + last.h / 2;
+        const midCx = c.segments[1].x + c.segments[1].w / 2;
+        pts = [
+          { x: first.x - 30, y: firstCy },
+          { x: midCx, y: firstCy },
+          { x: midCx, y: lastCy },
+          { x: last.x + last.w + 30, y: lastCy },
+        ];
+      } else {
+        assert.equal(first.y, from.y + from.h, `${c.id} first segment top mismatch`);
+        assert.equal(last.y + last.h, to.y, `${c.id} last segment bottom mismatch`);
+        pts = [
+          { x: first.x + first.w / 2, y: first.y - 30 },
+          { x: first.x + first.w / 2, y: c.segments[1].y + c.segments[1].h / 2 },
+          { x: last.x + last.w / 2, y: c.segments[1].y + c.segments[1].h / 2 },
+          { x: last.x + last.w / 2, y: last.y + last.h + 30 },
+        ];
+      }
       for (let i = 0; i < pts.length - 1; i += 1) {
         walkLine(c.id, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
       }
@@ -252,7 +266,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 170);
+  assert.equal(OBSTACLE_RECTS.length, 183);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -1119,6 +1133,90 @@ test('wasa_hq 2 L-shaped exits, 15 art-aligned obstacles, gantry, storm grate, a
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `WASA point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('national_stadium (Sanoar Tong) 3 doorways, 14 interior obstacles, cross-aisles, and interactables align', () => {
+  const z = getZoneMeta('national_stadium');
+  assert.equal(z.banglaLabel, 'সানোয়ার চাচার চায়ের টং');
+
+  const tongIds = [
+    'tong_wall_north_left',
+    'tong_wall_north_right',
+    'tong_wall_west_top',
+    'tong_wall_west_bottom',
+    'tong_wall_south_left',
+    'tong_wall_south_right',
+    'tong_wall_east',
+    'tong_tea_counter',
+    'tong_east_cooler_storage',
+    'tong_sw_sink_paan',
+    'tong_sw_bench',
+    'tong_left_tea_table',
+    'tong_carrom_table',
+    'tong_se_tea_cluster',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of tongIds) {
+    assert.ok(allObsIds.has(id), `Missing Sanoar Tong obstacle ${id}`);
+  }
+
+  // Exactly 3 connectors attached (North rx ≈ 0.50, West ry ≈ 0.485, South rx ≈ 0.50); East wall closed
+  const attached = CONNECTORS.filter(
+    (c) => c.fromZone === 'national_stadium' || c.toZone === 'national_stadium',
+  );
+  assert.equal(attached.length, 3);
+  const nConn = attached.find((c) => c.id === 'conn_hatirjheel_stadium')!;
+  const wConn = attached.find((c) => c.id === 'conn_desco_stadium')!;
+  const sConn = attached.find((c) => c.id === 'conn_stadium_sadarghat')!;
+  const wLast = wConn.segments?.[wConn.segments.length - 1] ?? wConn;
+  const sFirst = sConn.segments?.[0] ?? sConn;
+  assert.ok(Math.abs((nConn.x + nConn.w / 2 - z.x) / z.w - 0.5) < 0.015);
+  assert.ok(Math.abs((wLast.y + wLast.h / 2 - z.y) / z.h - 0.485) < 0.02);
+  assert.ok(Math.abs((sFirst.x + sFirst.w / 2 - z.x) / z.w - 0.5) < 0.015);
+
+  // Interactables & toilet strictly clear of COLLISION_RECTS
+  for (const id of ['tong_brew_tea', 'tong_carrom_board', 'toilet_stadium']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'national_stadium');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Solid interior furniture & East wall block walking
+  for (const [rx, ry, name] of [
+    [0.24, 0.3, 'tea counter'],
+    [0.29, 0.59, 'left tea table'],
+    [0.7, 0.41, 'carrom table'],
+    [0.71, 0.69, 'SE tea cluster'],
+    [0.89, 0.55, 'east cooler storage'],
+    [0.97, 0.5, 'solid East wall'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Sanoar Tong solid did not block at ${name}`);
+  }
+
+  // Walkable doorways, cross-aisles & interactable stand spots
+  const walkPts = [
+    { name: 'North doorway', x: z.x + z.w * 0.5, y: z.y + z.h * 0.08 },
+    { name: 'South doorway', x: z.x + z.w * 0.5, y: z.y + z.h * 0.92 },
+    { name: 'West doorway', x: z.x + z.w * 0.08, y: z.y + z.h * 0.485 },
+    { name: 'west-to-center lane', x: z.x + z.w * 0.3, y: z.y + z.h * 0.485 },
+    { name: 'central cross-aisle', x: z.x + z.w * 0.5, y: z.y + z.h * 0.5 },
+    { name: 'Brew Tea stand spot', x: z.x + z.w * 0.435, y: z.y + z.h * 0.39 },
+    { name: 'Carrom Adda stand spot', x: z.x + z.w * 0.58, y: z.y + z.h * 0.41 },
+    { name: 'east aisle between carrom and cooler', x: z.x + z.w * 0.8, y: z.y + z.h * 0.415 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Sanoar Tong point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

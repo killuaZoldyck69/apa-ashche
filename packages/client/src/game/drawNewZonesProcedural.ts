@@ -262,7 +262,7 @@ export function drawNewZoneProcedural(
       g.lineStyle(4, 0x090d16, 1);
       g.fillRoundedRect(zx + 770, zy + 200, 150, 260, 14);
       g.strokeRoundedRect(zx + 770, zy + 200, 150, 260, 14);
-      addZoneSign(scene, zx + 400, zy + 375, 'NATIONAL STADIUM', 'জাতীয় স্টেডিয়াম', '#ffffff');
+      addZoneSign(scene, zx + 400, zy + 375, "SANOAR CHACHA'S TONG", 'সানোয়ার চাচার চায়ের টং', '#ffffff');
       break;
     }
     case 'sadarghat': {

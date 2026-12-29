@@ -91,6 +91,14 @@ import {
   type SadarghatWaterController,
 } from './zones/createSadarghatWater';
 import {
+  createSanoarTongAmbienceController,
+  type SanoarTongAmbienceController,
+} from './zones/createSanoarTongAmbience';
+import {
+  createSanoarTongLivingController,
+  type SanoarTongLivingController,
+} from './zones/createSanoarTongLiving';
+import {
   createThanaPrisonerController,
   type ThanaPrisonerController,
 } from './zones/createThanaPrisoner';
@@ -109,6 +117,7 @@ import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawRooppurSignboards } from './zones/rooppurSignboards';
 import { drawSadarghatSignboards } from './zones/sadarghatSignboards';
+import { drawSanoarTongSignboards } from './zones/sanoarTongSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
 import { drawSmuctSignboards } from './zones/smuctSignboards';
@@ -215,6 +224,8 @@ export class CourtyardScene extends Phaser.Scene {
   private cantonmentAmbientController: CantonmentAmbientController | null = null;
   private rooppurAmbienceController: RooppurAmbienceController | null = null;
   private sadarghatWaterController: SadarghatWaterController | null = null;
+  private sanoarTongAmbienceController: SanoarTongAmbienceController | null = null;
+  private sanoarTongLivingController: SanoarTongLivingController | null = null;
   private highCourtAmbienceController: HighCourtAmbienceController | null = null;
   private descoAmbienceController: DescoAmbienceController | null = null;
   private wasaAmbienceController: WasaAmbienceController | null = null;
@@ -238,10 +249,14 @@ export class CourtyardScene extends Phaser.Scene {
     };
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
     for (const entry of ZONE_ART_LIST) {
-      if (!this.textures.exists(entry.bgKey)) {
+      if (entry.bgKey && entry.bgUrl && !this.textures.exists(entry.bgKey)) {
         this.load.image(entry.bgKey, entry.bgUrl);
       }
-      if (!this.textures.exists(entry.overheadKey)) {
+      if (
+        entry.overheadKey &&
+        entry.overheadUrl &&
+        !this.textures.exists(entry.overheadKey)
+      ) {
         this.load.image(entry.overheadKey, entry.overheadUrl);
       }
     }
@@ -266,6 +281,21 @@ export class CourtyardScene extends Phaser.Scene {
       'club_server_b',
     ] as const;
     for (const key of clubPropKeys) {
+      if (!this.textures.exists(key)) {
+        this.load.image(key, `/assets/props/${key}.webp`);
+      }
+    }
+    const tongPropKeys = [
+      'tong_sanoar_b',
+      'tong_adda_glasses_b',
+      'tong_carrom_polo_b',
+      'tong_cricket_kurta_b',
+      'tong_sanoar_a',
+      'tong_adda_glasses_a',
+      'tong_carrom_polo_a',
+      'tong_cricket_kurta_a',
+    ] as const;
+    for (const key of tongPropKeys) {
       if (!this.textures.exists(key)) {
         this.load.image(key, `/assets/props/${key}.webp`);
       }
@@ -333,6 +363,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.highCourtArchHeaderText = drawHighCourtSignboards(this).archHeaderText;
     this.descoGateHeaderText = drawDescoSignboards(this).gateHeaderText;
     this.wasaGateHeaderText = drawWasaSignboards(this).gateHeaderText;
+    drawSanoarTongSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -393,6 +424,15 @@ export class CourtyardScene extends Phaser.Scene {
     this.wasaAmbienceController = createWasaAmbienceController(
       this,
       getZoneMeta('wasa_hq'),
+    );
+    this.sanoarTongAmbienceController = createSanoarTongAmbienceController(
+      this,
+      getZoneMeta('national_stadium'),
+    );
+    this.sanoarTongLivingController = createSanoarTongLivingController(
+      this,
+      getZoneMeta('national_stadium'),
+      this.failedZoneAssets,
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -738,7 +778,10 @@ export class CourtyardScene extends Phaser.Scene {
   private drawOverheadLayers(): void {
     for (const zone of ZONE_RECTS) {
       const art = ZONE_ART_CONFIG[zone.id];
-      if (hasLoadedZoneTexture(this, art.overheadKey, this.failedZoneAssets)) {
+      if (
+        art.overheadKey &&
+        hasLoadedZoneTexture(this, art.overheadKey, this.failedZoneAssets)
+      ) {
         const img = this.add
           .image(zone.x, zone.y, art.overheadKey)
           .setOrigin(0, 0)
@@ -2794,6 +2837,19 @@ export class CourtyardScene extends Phaser.Scene {
       this.wasaGateHeaderText?.setAlpha(nextAlpha);
     }
 
+    // Live interior ambience, 4 NPCs & CRT Cricket TV for সানোয়ার চাচার চায়ের টং
+    const tongZ = getZoneMeta('national_stadium');
+    const tongVisible = isRectInView(tongZ);
+    this.sanoarTongAmbienceController?.update(nowMs, tongVisible, isBlackout);
+    this.sanoarTongLivingController?.update(
+      nowMs,
+      delta,
+      isBlackout,
+      tongVisible,
+      localAv?.container.x ?? -9999,
+      localAv?.container.y ?? -9999,
+    );
+
     // Smart walk-under fade for Hatirjheel crimson steel arch bridge trusses & animated water/boats
     const hjz = getZoneMeta('hatirjheel');
     const hjVisible = isRectInView(hjz);
@@ -2922,6 +2978,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.descoAmbienceController = null;
     this.wasaAmbienceController?.destroy();
     this.wasaAmbienceController = null;
+    this.sanoarTongAmbienceController?.destroy();
+    this.sanoarTongAmbienceController = null;
+    this.sanoarTongLivingController?.destroy();
+    this.sanoarTongLivingController = null;
     this.boomGateController?.destroy();
     this.boomGateController = null;
     this.transitToiletController?.destroy();

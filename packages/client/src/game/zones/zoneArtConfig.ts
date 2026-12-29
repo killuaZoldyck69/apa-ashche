@@ -13,6 +13,16 @@ const ZONE_IDS: readonly ZoneId[] = ZONE_RECTS.map((z) => z.id);
 
 export const ZONE_ART_CONFIG: Record<ZoneId, ZoneArtAsset> = ZONE_IDS.reduce(
   (acc, id) => {
+    if (id === 'national_stadium') {
+      acc[id] = {
+        zoneId: id,
+        bgKey: `zone_${id}_bg`,
+        bgUrl: '/assets/zones/sanoar_tong_bg.webp',
+        overheadKey: '',
+        overheadUrl: '',
+      };
+      return acc;
+    }
     acc[id] = {
       zoneId: id,
       bgKey: `zone_${id}_bg`,
