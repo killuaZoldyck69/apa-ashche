@@ -116,16 +116,47 @@ export function drawTypedConnectors(scene: Phaser.Scene): BoomGateController {
         const sHoriz = s.orientation === 'horizontal';
         const scx = s.x + s.w / 2;
         const scy = s.y + s.h / 2;
-        floorG.fillStyle(0x334155, 1);
-        floorG.fillRect(s.x - 2, s.y - 2, s.w + 4, s.h + 4);
-        floorG.fillStyle(0xfacc15, 0.78);
-        if (sHoriz) {
-          for (let sx = s.x + 12; sx < s.x + s.w - 12; sx += 30) {
-            floorG.fillRect(sx, scy - 2.5, 16, 5);
+        if (c.style === 'pier') {
+          floorG.fillStyle(0x0284c7, 0.95);
+          floorG.fillRect(s.x - 10, s.y - 10, s.w + 20, s.h + 20);
+          floorG.fillStyle(0x78350f, 1);
+          floorG.fillRect(s.x, s.y, s.w, s.h);
+          floorG.fillStyle(0xb45309, 1);
+          if (sHoriz) {
+            for (let px = s.x + 4; px < s.x + s.w - 4; px += 16) {
+              floorG.fillRect(px, s.y + 6, 12, s.h - 12);
+            }
+            floorG.lineStyle(3, 0xfef3c7, 0.55);
+            floorG.beginPath();
+            floorG.moveTo(s.x, s.y + 8);
+            floorG.lineTo(s.x + s.w, s.y + 8);
+            floorG.moveTo(s.x, s.y + s.h - 8);
+            floorG.lineTo(s.x + s.w, s.y + s.h - 8);
+            floorG.strokePath();
+          } else {
+            for (let py = s.y + 4; py < s.y + s.h - 4; py += 16) {
+              floorG.fillRect(s.x + 6, py, s.w - 12, 12);
+            }
+            floorG.lineStyle(3, 0xfef3c7, 0.55);
+            floorG.beginPath();
+            floorG.moveTo(s.x + 8, s.y);
+            floorG.lineTo(s.x + 8, s.y + s.h);
+            floorG.moveTo(s.x + s.w - 8, s.y);
+            floorG.lineTo(s.x + s.w - 8, s.y + s.h);
+            floorG.strokePath();
           }
         } else {
-          for (let sy = s.y + 10; sy < s.y + s.h - 10; sy += 26) {
-            floorG.fillRect(scx - 2.5, sy, 5, 14);
+          floorG.fillStyle(0x334155, 1);
+          floorG.fillRect(s.x - 2, s.y - 2, s.w + 4, s.h + 4);
+          floorG.fillStyle(0xfacc15, 0.78);
+          if (sHoriz) {
+            for (let sx = s.x + 12; sx < s.x + s.w - 12; sx += 30) {
+              floorG.fillRect(sx, scy - 2.5, 16, 5);
+            }
+          } else {
+            for (let sy = s.y + 10; sy < s.y + s.h - 10; sy += 26) {
+              floorG.fillRect(scx - 2.5, sy, 5, 14);
+            }
           }
         }
       }

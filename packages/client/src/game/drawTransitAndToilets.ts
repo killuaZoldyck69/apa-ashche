@@ -72,6 +72,11 @@ export function createTransitAndToiletController(
     ZONE_ART_CONFIG.hatirjheel.bgKey,
     failedZoneAssets,
   );
+  const hasSadarghatBg = hasLoadedZoneTexture(
+    scene,
+    ZONE_ART_CONFIG.sadarghat.bgKey,
+    failedZoneAssets,
+  );
 
   // 1. Render all 11 Fast Transit Station kiosks
   for (const st of TRANSIT_STATIONS) {
@@ -96,7 +101,8 @@ export function createTransitAndToiletController(
       (st.id === 'transit_shuttle_rooppur' && hasRooppurBg) ||
       (st.id === 'transit_mrt_airport' && hasHsiaBg) ||
       (st.id === 'transit_shuttle_gulshan' && hasGulshanBg) ||
-      (st.id === 'transit_water_hatirjheel' && hasHatirjheelBg)
+      (st.id === 'transit_water_hatirjheel' && hasHatirjheelBg) ||
+      (st.id === 'transit_water_sadarghat' && hasSadarghatBg)
     ) {
       continue;
     }
@@ -140,9 +146,15 @@ export function createTransitAndToiletController(
 
   // 2. Render all 5 `সুলভ শৌচাগার` Public Toilet street booths
   for (const t of PUBLIC_TOILETS) {
-    const useIllustratedBooth = t.id === 'toilet_hatirjheel' && hasHatirjheelBg;
-    const badgeX = useIllustratedBooth ? t.x - 52 : t.x;
-    const badgeY = useIllustratedBooth ? t.y + 34 : t.y + 39;
+    const isHatirjheelBooth = t.id === 'toilet_hatirjheel' && hasHatirjheelBg;
+    const isSadarghatBooth = t.id === 'toilet_sadarghat' && hasSadarghatBg;
+    const useIllustratedBooth = isHatirjheelBooth || isSadarghatBooth;
+    const badgeX = isHatirjheelBooth ? t.x - 52 : t.x;
+    const badgeY = isHatirjheelBooth
+      ? t.y + 34
+      : isSadarghatBooth
+        ? t.y - 18
+        : t.y + 39;
 
     if (!useIllustratedBooth) {
       const g = scene.add.graphics();

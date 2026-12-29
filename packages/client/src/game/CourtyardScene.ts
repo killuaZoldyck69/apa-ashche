@@ -79,6 +79,10 @@ import {
   type RooppurAmbienceController,
 } from './zones/createRooppurAmbience';
 import {
+  createSadarghatWaterController,
+  type SadarghatWaterController,
+} from './zones/createSadarghatWater';
+import {
   createThanaPrisonerController,
   type ThanaPrisonerController,
 } from './zones/createThanaPrisoner';
@@ -90,6 +94,7 @@ import { drawHsiaSignboards } from './zones/hsiaSignboards';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
 import { drawRooppurSignboards } from './zones/rooppurSignboards';
+import { drawSadarghatSignboards } from './zones/sadarghatSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
 import { drawSmuctSignboards } from './zones/smuctSignboards';
@@ -173,6 +178,9 @@ export class CourtyardScene extends Phaser.Scene {
   private cantonmentGateHeaderText: Phaser.GameObjects.Text | null = null;
   private rooppurOverheadImage: Phaser.GameObjects.Image | null = null;
   private rooppurGateHeaderText: Phaser.GameObjects.Text | null = null;
+  private sadarghatOverheadImage: Phaser.GameObjects.Image | null = null;
+  private sadarghatShedLeftText: Phaser.GameObjects.Text | null = null;
+  private sadarghatShedRightText: Phaser.GameObjects.Text | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
@@ -185,6 +193,7 @@ export class CourtyardScene extends Phaser.Scene {
   private hsiaAmbientController: HsiaAmbientController | null = null;
   private cantonmentAmbientController: CantonmentAmbientController | null = null;
   private rooppurAmbienceController: RooppurAmbienceController | null = null;
+  private sadarghatWaterController: SadarghatWaterController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
@@ -261,6 +270,9 @@ export class CourtyardScene extends Phaser.Scene {
     this.cantonmentGateHeaderText = null;
     this.rooppurOverheadImage = null;
     this.rooppurGateHeaderText = null;
+    this.sadarghatOverheadImage = null;
+    this.sadarghatShedLeftText = null;
+    this.sadarghatShedRightText = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -285,6 +297,9 @@ export class CourtyardScene extends Phaser.Scene {
     drawHsiaSignboards(this);
     this.cantonmentGateHeaderText = drawCantonmentSignboards(this).gateHeaderText;
     this.rooppurGateHeaderText = drawRooppurSignboards(this).gateHeaderText;
+    const sadarSigns = drawSadarghatSignboards(this);
+    this.sadarghatShedLeftText = sadarSigns.shedLeftText;
+    this.sadarghatShedRightText = sadarSigns.shedRightText;
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -329,6 +344,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.rooppurAmbienceController = createRooppurAmbienceController(
       this,
       getZoneMeta('rooppur_atomic'),
+    );
+    this.sadarghatWaterController = createSadarghatWaterController(
+      this,
+      getZoneMeta('sadarghat'),
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -686,7 +705,8 @@ export class CourtyardScene extends Phaser.Scene {
               zone.id === 'hatirjheel' ||
               zone.id === 'hsia_airport' ||
               zone.id === 'army_cantonment' ||
-              zone.id === 'rooppur_atomic'
+              zone.id === 'rooppur_atomic' ||
+              zone.id === 'sadarghat'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -722,6 +742,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.cantonmentOverheadImage = img;
         } else if (zone.id === 'rooppur_atomic') {
           this.rooppurOverheadImage = img;
+        } else if (zone.id === 'sadarghat') {
+          this.sadarghatOverheadImage = img;
         }
         continue;
       }
@@ -2575,6 +2597,47 @@ export class CourtyardScene extends Phaser.Scene {
       this.rooppurGateHeaderText?.setAlpha(nextAlpha);
     }
 
+    // Smart walk-under fade + Buriganga river ripples for Sadarghat Launch Terminal
+    const sadarZ = getZoneMeta('sadarghat');
+    const sadarVisible = isRectInView(sadarZ);
+    this.sadarghatWaterController?.update(
+      nowMs,
+      localAv?.player.currentZone ?? null,
+      isBlackout,
+      sadarVisible,
+    );
+    if (sadarVisible && this.sadarghatOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inSadar =
+          px >= sadarZ.x &&
+          px <= sadarZ.x + sadarZ.w &&
+          py >= sadarZ.y &&
+          py <= sadarZ.y + sadarZ.h;
+        if (inSadar) {
+          const rx = (px - sadarZ.x) / sadarZ.w;
+          const ry = (py - sadarZ.y) / sadarZ.h;
+          const underLeftShed =
+            rx >= 0.28 && rx <= 0.47 && ry >= 0.5 && ry <= 0.67;
+          const underRightShed =
+            rx >= 0.53 && rx <= 0.72 && ry >= 0.5 && ry <= 0.67;
+          if (underLeftShed || underRightShed) {
+            targetAlpha = 0.4;
+          }
+        }
+      }
+      const nextAlpha = Phaser.Math.Linear(
+        this.sadarghatOverheadImage.alpha,
+        targetAlpha,
+        Math.min(1, dtSec * 8),
+      );
+      this.sadarghatOverheadImage.setAlpha(nextAlpha);
+      this.sadarghatShedLeftText?.setAlpha(nextAlpha);
+      this.sadarghatShedRightText?.setAlpha(nextAlpha);
+    }
+
     // Smart walk-under fade for Hatirjheel crimson steel arch bridge trusses & animated water/boats
     const hjz = getZoneMeta('hatirjheel');
     const hjVisible = isRectInView(hjz);
@@ -2695,6 +2758,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.cantonmentAmbientController = null;
     this.rooppurAmbienceController?.destroy();
     this.rooppurAmbienceController = null;
+    this.sadarghatWaterController?.destroy();
+    this.sadarghatWaterController = null;
     this.boomGateController?.destroy();
     this.boomGateController = null;
     this.transitToiletController?.destroy();
@@ -2713,6 +2778,9 @@ export class CourtyardScene extends Phaser.Scene {
     this.cantonmentGateHeaderText = null;
     this.rooppurOverheadImage = null;
     this.rooppurGateHeaderText = null;
+    this.sadarghatOverheadImage = null;
+    this.sadarghatShedLeftText = null;
+    this.sadarghatShedRightText = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();

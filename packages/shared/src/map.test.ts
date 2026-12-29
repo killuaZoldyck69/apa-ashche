@@ -252,7 +252,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 109);
+  assert.equal(OBSTACLE_RECTS.length, 125);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -793,6 +793,88 @@ test('rooppur_atomic dead-end exit, 15 art-aligned obstacles, shuttle, and dual 
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `Rooppur point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('sadarghat northern pier exits, 17 art-aligned obstacles, pontoons, toilet, and cargo hall align', () => {
+  const z = getZoneMeta('sadarghat');
+  const sadarIds = [
+    'sadar_market_left_stalls',
+    'sadar_market_south_wall_left',
+    'sadar_market_south_wall_right',
+    'sadar_market_east_wall',
+    'sadar_public_toilet_booth',
+    'sadar_biwta_building',
+    'sadar_cargo_north_wall',
+    'sadar_cargo_east_crates',
+    'sadar_cargo_south_wall_left',
+    'sadar_cargo_south_wall_right',
+    'sadar_harbor_yard',
+    'sadar_river_far_left',
+    'sadar_water_taxi_kiosk',
+    'sadar_river_water_taxi_south',
+    'sadar_river_center',
+    'sadar_river_launches_south',
+    'sadar_river_far_right',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of sadarIds) {
+    assert.ok(allObsIds.has(id), `Missing Sadarghat obstacle ${id}`);
+  }
+
+  // Only 2 northern exits attached (NW rx ≈ 0.27, NE rx ≈ 0.73)
+  const attached = CONNECTORS.filter(
+    (c) => c.fromZone === 'sadarghat' || c.toZone === 'sadarghat',
+  );
+  assert.equal(attached.length, 2);
+  const nwConn = attached.find((c) => c.id === 'conn_highcourt_sadarghat')!;
+  const neConn = attached.find((c) => c.id === 'conn_stadium_sadarghat')!;
+  const neSeg = neConn.segments?.[neConn.segments.length - 1] ?? neConn;
+  const nwRx = (nwConn.x + nwConn.w / 2 - z.x) / z.w;
+  const neRx = (neSeg.x + neSeg.w / 2 - z.x) / z.w;
+  assert.ok(Math.abs(nwRx - 0.27) < 0.015, `NW rx=${nwRx.toFixed(3)}`);
+  assert.ok(Math.abs(neRx - 0.73) < 0.015, `NE rx=${neRx.toFixed(3)}`);
+
+  // Transit, toilet, and cargo manifest interactables strictly clear of COLLISION_RECTS
+  for (const id of ['transit_water_sadarghat', 'toilet_sadarghat', 'sadar_cargo_manifest']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'sadarghat');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // River water & buildings block walking
+  for (const [rx, ry, name] of [
+    [0.38, 0.82, 'river center'],
+    [0.7, 0.9, 'river south of launches'],
+    [0.41, 0.24, 'BIWTA building'],
+    [0.88, 0.28, 'Harbor Master yard'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Sadarghat solid did not block at ${name}`);
+  }
+
+  // Walkable yard archway, toilet door, cargo doorway/desk, storm vent, and pontoons
+  const walkPts = [
+    { name: 'Badamtoli yard archway', x: z.x + z.w * 0.106, y: z.y + z.h * 0.48 },
+    { name: 'courtyard up to toilet', x: z.x + z.w * 0.165, y: z.y + z.h * 0.287 },
+    { name: 'Cargo Manifest doorway', x: z.x + z.w * 0.59, y: z.y + z.h * 0.38 },
+    { name: 'Cargo Manifest desk', x: z.x + z.w * 0.545, y: z.y + z.h * 0.291 },
+    { name: 'central Storm Vent grate', x: z.x + z.w * 0.5, y: z.y + z.h * 0.61 },
+    { name: 'Water Taxi pontoon deck', x: z.x + z.w * 0.165, y: z.y + z.h * 0.76 },
+    { name: 'Launch Pontoon 1', x: z.x + z.w * 0.62, y: z.y + z.h * 0.73 },
+    { name: 'Launch Pontoon 2', x: z.x + z.w * 0.84, y: z.y + z.h * 0.73 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Sadarghat point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

@@ -34,7 +34,7 @@ function shiftCore(x: number, y: number): { x: number; y: number } {
 
 export const MAP_BOUNDS = {
   WIDTH: 5400,
-  HEIGHT: 5840,
+  HEIGHT: 5980,
   PADDING: 36,
 } as const;
 
@@ -375,8 +375,8 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     id: 'sadarghat',
     label: 'Sadarghat Launch Terminal',
     banglaLabel: 'সদরঘাট লঞ্চ টার্মিনাল',
-    x: 2840,
-    y: 5070,
+    x: 2740,
+    y: 5210,
     w: 1600,
     h: 680,
     floorColor: '#fed7aa',
@@ -664,10 +664,10 @@ export const CONNECTORS: readonly MapConnector[] = [
     id: 'conn_highcourt_sadarghat',
     fromZone: 'high_court',
     toZone: 'sadarghat',
-    x: 3000,
+    x: 3112,
     y: 4640,
     w: 120,
-    h: 430,
+    h: 570,
     orientation: 'vertical',
     style: 'pier',
   },
@@ -675,12 +675,17 @@ export const CONNECTORS: readonly MapConnector[] = [
     id: 'conn_stadium_sadarghat',
     fromZone: 'national_stadium',
     toZone: 'sadarghat',
-    x: 4240,
+    x: 4230,
     y: 4950,
     w: 120,
-    h: 120,
+    h: 80,
     orientation: 'vertical',
     style: 'pier',
+    segments: [
+      { x: 4230, y: 4950, w: 120, h: 80, orientation: 'vertical' },
+      { x: 3848, y: 5030, w: 502, h: 100, orientation: 'horizontal' },
+      { x: 3848, y: 5130, w: 120, h: 80, orientation: 'vertical' },
+    ],
   },
 ] as const;
 
@@ -1015,7 +1020,24 @@ export const OBSTACLE_RECTS: readonly ObstacleRect[] = [
   { id: 'high_court_dome_block', zoneId: 'high_court', x: 2700, y: 4180, w: 260, h: 180 },
   { id: 'desco_substation_core', zoneId: 'desco_hq', x: 3700, y: 4580, w: 220, h: 180 },
   { id: 'stadium_vip_pavilion', zoneId: 'national_stadium', x: 4940, y: 4400, w: 150, h: 260 },
-  { id: 'sadarghat_terminal_shed', zoneId: 'sadarghat', x: 3380, y: 5180, w: 460, h: 140 },
+  // Sadarghat Launch Terminal (art-aligned to sadarghat_bg.webp & _overhead.webp)
+  { id: 'sadar_market_left_stalls', zoneId: 'sadarghat', x: 2740, y: 5278, w: 141, h: 231 },
+  { id: 'sadar_market_south_wall_left', zoneId: 'sadarghat', x: 2740, y: 5509, w: 131, h: 55 },
+  { id: 'sadar_market_south_wall_right', zoneId: 'sadarghat', x: 2948, y: 5482, w: 120, h: 82 },
+  { id: 'sadar_market_east_wall', zoneId: 'sadarghat', x: 3044, y: 5278, w: 40, h: 286 },
+  { id: 'sadar_public_toilet_booth', zoneId: 'sadarghat', x: 2956, y: 5278, w: 88, h: 102 },
+  { id: 'sadar_biwta_building', zoneId: 'sadarghat', x: 3236, y: 5244, w: 312, h: 252 },
+  { id: 'sadar_cargo_north_wall', zoneId: 'sadarghat', x: 3548, y: 5278, w: 280, h: 102 },
+  { id: 'sadar_cargo_east_crates', zoneId: 'sadarghat', x: 3740, y: 5380, w: 88, h: 88 },
+  { id: 'sadar_cargo_south_wall_left', zoneId: 'sadarghat', x: 3548, y: 5441, w: 96, h: 48 },
+  { id: 'sadar_cargo_south_wall_right', zoneId: 'sadarghat', x: 3729, y: 5441, w: 99, h: 48 },
+  { id: 'sadar_harbor_yard', zoneId: 'sadarghat', x: 3996, y: 5278, w: 344, h: 252 },
+  { id: 'sadar_river_far_left', zoneId: 'sadarghat', x: 2740, y: 5652, w: 128, h: 238 },
+  { id: 'sadar_water_taxi_kiosk', zoneId: 'sadarghat', x: 2868, y: 5672, w: 88, h: 89 },
+  { id: 'sadar_river_water_taxi_south', zoneId: 'sadarghat', x: 2868, y: 5761, w: 280, h: 129 },
+  { id: 'sadar_river_center', zoneId: 'sadarghat', x: 3148, y: 5652, w: 408, h: 238 },
+  { id: 'sadar_river_launches_south', zoneId: 'sadarghat', x: 3556, y: 5740, w: 720, h: 150 },
+  { id: 'sadar_river_far_right', zoneId: 'sadarghat', x: 4268, y: 5652, w: 72, h: 238 },
 ] as const;
 
 export const COLLISION_RECTS: readonly WallRect[] = [
@@ -1109,8 +1131,8 @@ export const TRANSIT_STATIONS: readonly TransitStationDef[] = [
     zoneId: 'sadarghat',
     label: 'Sadarghat Pontoon',
     bnLabel: 'সদরঘাট পন্টুন',
-    x: 3640,
-    y: 5580,
+    x: 3004,
+    y: 5727,
     disabledDuringBlackout: false,
   },
 
@@ -1164,8 +1186,8 @@ export const PUBLIC_TOILETS: readonly PublicToiletDef[] = [
     zoneId: 'sadarghat',
     label: 'Sulabh Toilet (Sadarghat)',
     bnLabel: 'সুলভ শৌচাগার',
-    x: 3040,
-    y: 5480,
+    x: 3004,
+    y: 5405,
   },
   {
     id: 'toilet_stadium',
@@ -1337,6 +1359,15 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     kind: 'task',
     x: 452,
     y: 1490,
+    radius: 90,
+  },
+  {
+    id: 'sadar_cargo_manifest',
+    zoneId: 'sadarghat',
+    label: 'Cargo Manifest Desk',
+    kind: 'task',
+    x: 3612,
+    y: 5408,
     radius: 90,
   },
   // Fast Transit stations

@@ -442,3 +442,51 @@ export function playWaterTaxiHorn(): void {
     // Ignore locked audio context errors.
   }
 }
+
+/**
+ * Warm distant two-blast Dhaka river launch foghorn (~138Hz + 174Hz low-pass
+ * filtered triangle/sawtooth chord: 0.45s then 0.70s soft fade).
+ */
+export function playLaunchHorn(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const blasts: Array<{ startOff: number; dur: number }> = [
+      { startOff: 0.05, dur: 0.45 },
+      { startOff: 0.68, dur: 0.7 },
+    ];
+
+    for (const b of blasts) {
+      const start = now + b.startOff;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(380, start);
+
+      const gain = ctx.createGain();
+      const peak = Math.max(0.001, 0.032 * prefs.volume);
+      gain.gain.setValueAtTime(0.0005, start);
+      gain.gain.linearRampToValueAtTime(peak, start + 0.08);
+      gain.gain.setValueAtTime(peak * 0.82, start + b.dur - 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.0005, start + b.dur);
+
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      const tones: Array<{ hz: number; type: OscillatorType }> = [
+        { hz: 138, type: 'triangle' },
+        { hz: 174, type: 'sawtooth' },
+      ];
+      for (const t of tones) {
+        const osc = ctx.createOscillator();
+        osc.type = t.type;
+        osc.frequency.setValueAtTime(t.hz, start);
+        osc.connect(filter);
+        osc.start(start);
+        osc.stop(start + b.dur + 0.04);
+      }
+    }
+  } catch {
+    // Ignore locked audio context errors.
+  }
+}
