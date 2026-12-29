@@ -252,7 +252,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 125);
+  assert.equal(OBSTACLE_RECTS.length, 135);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -830,8 +830,9 @@ test('sadarghat northern pier exits, 17 art-aligned obstacles, pontoons, toilet,
   assert.equal(attached.length, 2);
   const nwConn = attached.find((c) => c.id === 'conn_highcourt_sadarghat')!;
   const neConn = attached.find((c) => c.id === 'conn_stadium_sadarghat')!;
+  const nwSeg = nwConn.segments?.[nwConn.segments.length - 1] ?? nwConn;
   const neSeg = neConn.segments?.[neConn.segments.length - 1] ?? neConn;
-  const nwRx = (nwConn.x + nwConn.w / 2 - z.x) / z.w;
+  const nwRx = (nwSeg.x + nwSeg.w / 2 - z.x) / z.w;
   const neRx = (neSeg.x + neSeg.w / 2 - z.x) / z.w;
   assert.ok(Math.abs(nwRx - 0.27) < 0.015, `NW rx=${nwRx.toFixed(3)}`);
   assert.ok(Math.abs(neRx - 0.73) < 0.015, `NE rx=${neRx.toFixed(3)}`);
@@ -875,6 +876,82 @@ test('sadarghat northern pier exits, 17 art-aligned obstacles, pontoons, toilet,
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `Sadarghat point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('high_court 4 exits, 11 art-aligned obstacles, Kadam Foara, MRT-6, and chamber align', () => {
+  const z = getZoneMeta('high_court');
+  const hcIds = [
+    'hc_main_building',
+    'hc_annex_building',
+    'hc_parked_sedan',
+    'hc_mrt_kiosk',
+    'hc_kadam_foara',
+    'hc_chamber_west_desk',
+    'hc_chamber_west_wall',
+    'hc_chamber_north_corner',
+    'hc_park_sentry_booth',
+    'hc_south_arch_pier_left',
+    'hc_south_arch_pier_right',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of hcIds) {
+    assert.ok(allObsIds.has(id), `Missing High Court obstacle ${id}`);
+  }
+
+  // Exit alignments
+  const nConn = CONNECTORS.find((c) => c.id === 'conn_shahbagh_highcourt')!;
+  const sConn = CONNECTORS.find((c) => c.id === 'conn_highcourt_sadarghat')!;
+  const sSeg = sConn.segments?.[0] ?? sConn;
+  const wConn = CONNECTORS.find((c) => c.id === 'conn_wasa_highcourt')!;
+  const eConn = CONNECTORS.find((c) => c.id === 'conn_highcourt_desco')!;
+  assert.ok(Math.abs((nConn.x + nConn.w / 2 - z.x) / z.w - 0.5) < 0.015);
+  assert.ok(Math.abs((sSeg.x + sSeg.w / 2 - z.x) / z.w - 0.5) < 0.015);
+  assert.ok(Math.abs((wConn.y + wConn.h / 2 - z.y) / z.h - 0.546) < 0.015);
+  assert.ok(Math.abs((eConn.y + eConn.h / 2 - z.y) / z.h - 0.55) < 0.015);
+
+  // MRT-6 & case file desk strictly clear of COLLISION_RECTS
+  for (const id of ['transit_mrt_highcourt', 'hc_case_file_desk']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'high_court');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Solid structures block walking
+  for (const [rx, ry, name] of [
+    [0.22, 0.22, 'main domed building'],
+    [0.5, 0.53, 'Kadam Foara fountain'],
+    [0.65, 0.25, 'MRT-6 shell'],
+    [0.39, 0.92, 'left arch pier'],
+    [0.61, 0.92, 'right arch pier'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `High Court solid did not block at ${name}`);
+  }
+
+  // Walkable corridors remain unobstructed
+  const walkPts = [
+    { name: 'north road', x: z.x + z.w * 0.5, y: z.y + z.h * 0.15 },
+    { name: 'roundabout north', x: z.x + z.w * 0.5, y: z.y + z.h * 0.37 },
+    { name: 'roundabout south', x: z.x + z.w * 0.5, y: z.y + z.h * 0.73 },
+    { name: 'west lawyers footpath', x: z.x + z.w * 0.15, y: z.y + z.h * 0.545 },
+    { name: 'east road', x: z.x + z.w * 0.85, y: z.y + z.h * 0.55 },
+    { name: 'MRT-6 SE escalator entry', x: z.x + z.w * 0.745, y: z.y + z.h * 0.375 },
+    { name: 'cutaway chamber doorway', x: z.x + z.w * 0.29, y: z.y + z.h * 0.78 },
+    { name: 'case file desk', x: z.x + z.w * 0.238, y: z.y + z.h * 0.795 },
+    { name: 'south archway road', x: z.x + z.w * 0.5, y: z.y + z.h * 0.92 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `High Court point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });
