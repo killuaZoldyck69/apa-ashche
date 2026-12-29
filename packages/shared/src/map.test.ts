@@ -252,7 +252,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 156);
+  assert.equal(OBSTACLE_RECTS.length, 170);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -1041,6 +1041,84 @@ test('desco_hq 3 T-shaped exits, 22 art-aligned obstacles, control room, substat
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `DESCO point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('wasa_hq 2 L-shaped exits, 15 art-aligned obstacles, gantry, storm grate, and pump room align', () => {
+  const z = getZoneMeta('wasa_hq');
+  const wasaIds = [
+    'wasa_bhaban_building',
+    'wasa_water_tanker',
+    'wasa_gantry_pier_left',
+    'wasa_gantry_pier_right',
+    'wasa_guard_booth',
+    'wasa_ne_perimeter_wall',
+    'wasa_clarifier_tank',
+    'wasa_west_wall_lower',
+    'wasa_south_wall_west',
+    'wasa_sw_hedge',
+    'wasa_pump_nw_pipes',
+    'wasa_pump_west_wall',
+    'wasa_pump_south_pipes',
+    'wasa_pump_se_motor',
+    'wasa_storage_tanks_yard',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of wasaIds) {
+    assert.ok(allObsIds.has(id), `Missing WASA obstacle ${id}`);
+  }
+
+  // Only 2 connectors attach (North rx ≈ 0.50, East ry ≈ 0.50)
+  const attached = CONNECTORS.filter(
+    (c) => c.fromZone === 'wasa_hq' || c.toZone === 'wasa_hq',
+  );
+  assert.equal(attached.length, 2);
+  const nConn = attached.find((c) => c.id === 'conn_thana_wasa')!;
+  const eConn = attached.find((c) => c.id === 'conn_wasa_highcourt')!;
+  const nSeg = nConn.segments?.[nConn.segments.length - 1] ?? nConn;
+  assert.ok(Math.abs((nSeg.x + nSeg.w / 2 - z.x) / z.w - 0.5) < 0.015);
+  assert.ok(Math.abs((eConn.y + eConn.h / 2 - z.y) / z.h - 0.5) < 0.015);
+
+  // Pressure valve interactable strictly clear of COLLISION_RECTS
+  const valve = INTERACTABLES.find((i) => i.id === 'wasa_pressure_valve')!;
+  assert.ok(valve, 'Missing wasa_pressure_valve');
+  assert.equal(getZoneAtPosition(valve.x, valve.y), 'wasa_hq');
+  const valveRes = resolveCircleWallCollisions(valve.x, valve.y, PLAYER_RADIUS, COLLISION_RECTS);
+  assert.equal(valveRes.x, valve.x, 'wasa_pressure_valve collided on X');
+  assert.equal(valveRes.y, valve.y, 'wasa_pressure_valve collided on Y');
+
+  // Solid props block walking
+  for (const [rx, ry, name] of [
+    [0.2, 0.19, 'WASA Bhaban building'],
+    [0.2, 0.44, 'water tanker'],
+    [0.36, 0.35, 'left gantry pier'],
+    [0.64, 0.35, 'right gantry pier'],
+    [0.82, 0.25, 'clarifier tank'],
+    [0.75, 0.78, 'storage tanks yard'],
+    [0.4, 0.8, 'pump SE motor'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `WASA solid did not block at ${name}`);
+  }
+
+  // Walkable roads, gantry span, storm drain grate, and cutaway Pump Room
+  const walkPts = [
+    { name: 'north road under portal gantry', x: z.x + z.w * 0.5, y: z.y + z.h * 0.28 },
+    { name: 'L-road curve', x: z.x + z.w * 0.5, y: z.y + z.h * 0.45 },
+    { name: 'east exit road', x: z.x + z.w * 0.85, y: z.y + z.h * 0.5 },
+    { name: 'courtyard storm drain grate', x: z.x + z.w * 0.428, y: z.y + z.h * 0.585 },
+    { name: 'Pump Room NE doorway', x: z.x + z.w * 0.335, y: z.y + z.h * 0.675 },
+    { name: 'Pump Room checkered floor', x: z.x + z.w * 0.265, y: z.y + z.h * 0.755 },
+    { name: 'Pressure Valve stand spot', x: z.x + z.w * 0.215, y: z.y + z.h * 0.745 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `WASA point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });
