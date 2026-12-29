@@ -1,4 +1,5 @@
 import {
+  ALL_PHASE1_TASKS,
   BAZAAR_CONFIG,
   BAZAAR_EVENTS,
   COALITION_ABILITY_CONFIG,
@@ -440,7 +441,7 @@ export function WardHud() {
   const checklistTasks =
     phase === 'street' && assignedTasks.length > 0
       ? assignedTasks
-      : (['swipe_family_card', 'desco_recharge', 'deliver_tcb_oil'] as const);
+      : ALL_PHASE1_TASKS;
 
   const actionBtnSize =
     isCompact || isTouch ? 'h-[64px] w-[66px] min-h-[44px]' : 'h-[78px] w-[84px]';

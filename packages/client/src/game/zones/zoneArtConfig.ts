@@ -23,6 +23,16 @@ export const ZONE_ART_CONFIG: Record<ZoneId, ZoneArtAsset> = ZONE_IDS.reduce(
       };
       return acc;
     }
+    if (id === 'khilkhet_lake_city') {
+      acc[id] = {
+        zoneId: id,
+        bgKey: `zone_${id}_bg`,
+        bgUrl: '/assets/zones/milon_football_ground_bg.webp',
+        overheadKey: `zone_${id}_overhead`,
+        overheadUrl: '/assets/zones/milon_football_ground_overhead.webp',
+      };
+      return acc;
+    }
     acc[id] = {
       zoneId: id,
       bgKey: `zone_${id}_bg`,

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ALL_PHASE1_TASKS,
   INTERACT_GRACE_PX,
+  TASK_DEFINITIONS,
   calculateCivicStability,
+  getInteractableById,
   getNextVentId,
+  getTaskByInteractableId,
   isWithinInteractRange,
 } from '@apa-ashche/shared';
 
@@ -36,4 +40,22 @@ test('isWithinInteractRange applies +24px network latency grace buffer', () => {
     false,
   );
   assert.equal(isWithinInteractRange(Number.NaN, 100, 100, 100, 90), false);
+});
+
+test('Milon Football Ground registers all 3 football tasks in shared pool and catalog', () => {
+  const milonTasks = [
+    'milon_penalty_kick',
+    'milon_pump_football',
+    'milon_cone_drill',
+  ] as const;
+
+  for (const id of milonTasks) {
+    assert.ok(ALL_PHASE1_TASKS.includes(id), `Missing ${id} in ALL_PHASE1_TASKS`);
+    const def = TASK_DEFINITIONS[id];
+    assert.ok(def, `Missing ${id} in TASK_DEFINITIONS`);
+    assert.equal(def.zoneId, 'khilkhet_lake_city');
+    const inter = getInteractableById(def.interactableId);
+    assert.ok(inter, `Missing interactable ${def.interactableId}`);
+    assert.equal(getTaskByInteractableId(def.interactableId)?.id, id);
+  }
 });

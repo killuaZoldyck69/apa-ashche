@@ -7,8 +7,11 @@ import { SabotageMenu } from '../SabotageMenu';
 import { TransitModal } from '../TransitModal';
 import { WardrobeModal } from '../WardrobeModal';
 import { BusArsonDefuseModal } from './BusArsonDefuseModal';
+import { ConeDrillModal } from './ConeDrillModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
+import { PenaltyKickModal } from './PenaltyKickModal';
+import { PumpFootballModal } from './PumpFootballModal';
 import { TcbOilModal } from './TcbOilModal';
 
 export function TaskModalHost() {
@@ -34,6 +37,12 @@ export function TaskModalHost() {
       return <DescoKeypadModal />;
     case 'deliver_tcb_oil':
       return <TcbOilModal />;
+    case 'milon_penalty_kick':
+      return <PenaltyKickModal />;
+    case 'milon_pump_football':
+      return <PumpFootballModal />;
+    case 'milon_cone_drill':
+      return <ConeDrillModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'sabotage_menu':

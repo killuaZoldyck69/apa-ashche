@@ -4,7 +4,13 @@ import {
   type ZoneId,
 } from './map.js';
 
-export type TaskId = 'swipe_family_card' | 'desco_recharge' | 'deliver_tcb_oil';
+export type TaskId =
+  | 'swipe_family_card'
+  | 'desco_recharge'
+  | 'deliver_tcb_oil'
+  | 'milon_penalty_kick'
+  | 'milon_pump_football'
+  | 'milon_cone_drill';
 export type SabotageKind = 'desco_blackout' | 'bus_arson';
 export type ActiveSabotage = '' | SabotageKind;
 export type ActionToastTone = 'success' | 'warning' | 'danger' | 'info';
@@ -13,6 +19,9 @@ export const ALL_PHASE1_TASKS: readonly TaskId[] = [
   'swipe_family_card',
   'desco_recharge',
   'deliver_tcb_oil',
+  'milon_penalty_kick',
+  'milon_pump_football',
+  'milon_cone_drill',
 ] as const;
 
 export interface TaskDefinition {
@@ -52,6 +61,33 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     zoneId: 'karwan_bazar',
     rewardTk: 300,
     inflationDelta: -0.1,
+  },
+  milon_penalty_kick: {
+    id: 'milon_penalty_kick',
+    label: 'Penalty Shootout',
+    banglaLabel: 'পেনাল্টি কিক',
+    interactableId: 'milon_penalty_kick',
+    zoneId: 'khilkhet_lake_city',
+    rewardTk: 250,
+    inflationDelta: -0.05,
+  },
+  milon_pump_football: {
+    id: 'milon_pump_football',
+    label: 'Inflate Match Footballs',
+    banglaLabel: 'বল পাম্প করা',
+    interactableId: 'milon_pump_football',
+    zoneId: 'khilkhet_lake_city',
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+  milon_cone_drill: {
+    id: 'milon_cone_drill',
+    label: 'Cone & Chalk Line Prep',
+    banglaLabel: 'কোণ ড্রিল ও চুন মার্কিং',
+    interactableId: 'milon_cone_drill',
+    zoneId: 'khilkhet_lake_city',
+    rewardTk: 250,
+    inflationDelta: -0.05,
   },
 };
 

@@ -75,6 +75,10 @@ import {
   type KarwanTrainController,
 } from './zones/createKarwanTrain';
 import {
+  createMilonGroundAmbienceController,
+  type MilonGroundAmbienceController,
+} from './zones/createMilonGroundAmbience';
+import {
   createShahbaghMetroController,
   type ShahbaghMetroController,
 } from './zones/createMetroTrain';
@@ -115,6 +119,7 @@ import { drawHighCourtSignboards } from './zones/highCourtSignboards';
 import { drawHsiaSignboards } from './zones/hsiaSignboards';
 import { drawKarwanBazarSignboards } from './zones/karwanBazarSignboards';
 import { drawLocalThanaSignboards } from './zones/localThanaSignboards';
+import { drawMilonGroundSignboards } from './zones/milonGroundSignboards';
 import { drawRooppurSignboards } from './zones/rooppurSignboards';
 import { drawSadarghatSignboards } from './zones/sadarghatSignboards';
 import { drawSanoarTongSignboards } from './zones/sanoarTongSignboards';
@@ -211,6 +216,8 @@ export class CourtyardScene extends Phaser.Scene {
   private descoGateHeaderText: Phaser.GameObjects.Text | null = null;
   private wasaOverheadImage: Phaser.GameObjects.Image | null = null;
   private wasaGateHeaderText: Phaser.GameObjects.Text | null = null;
+  private milonOverheadImage: Phaser.GameObjects.Image | null = null;
+  private milonDugoutHeaderText: Phaser.GameObjects.Text | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
@@ -229,6 +236,7 @@ export class CourtyardScene extends Phaser.Scene {
   private highCourtAmbienceController: HighCourtAmbienceController | null = null;
   private descoAmbienceController: DescoAmbienceController | null = null;
   private wasaAmbienceController: WasaAmbienceController | null = null;
+  private milonAmbienceController: MilonGroundAmbienceController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
@@ -333,6 +341,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.descoGateHeaderText = null;
     this.wasaOverheadImage = null;
     this.wasaGateHeaderText = null;
+    this.milonOverheadImage = null;
+    this.milonDugoutHeaderText = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -363,6 +373,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.highCourtArchHeaderText = drawHighCourtSignboards(this).archHeaderText;
     this.descoGateHeaderText = drawDescoSignboards(this).gateHeaderText;
     this.wasaGateHeaderText = drawWasaSignboards(this).gateHeaderText;
+    this.milonDugoutHeaderText = drawMilonGroundSignboards(this).dugoutHeaderText;
     drawSanoarTongSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
@@ -424,6 +435,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.wasaAmbienceController = createWasaAmbienceController(
       this,
       getZoneMeta('wasa_hq'),
+    );
+    this.milonAmbienceController = createMilonGroundAmbienceController(
+      this,
+      getZoneMeta('khilkhet_lake_city'),
     );
     this.sanoarTongAmbienceController = createSanoarTongAmbienceController(
       this,
@@ -797,7 +812,8 @@ export class CourtyardScene extends Phaser.Scene {
               zone.id === 'sadarghat' ||
               zone.id === 'high_court' ||
               zone.id === 'desco_hq' ||
-              zone.id === 'wasa_hq'
+              zone.id === 'wasa_hq' ||
+              zone.id === 'khilkhet_lake_city'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -841,6 +857,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.descoOverheadImage = img;
         } else if (zone.id === 'wasa_hq') {
           this.wasaOverheadImage = img;
+        } else if (zone.id === 'khilkhet_lake_city') {
+          this.milonOverheadImage = img;
         }
         continue;
       }
@@ -2837,6 +2855,43 @@ export class CourtyardScene extends Phaser.Scene {
       this.wasaGateHeaderText?.setAlpha(nextAlpha);
     }
 
+    // Smart walk-under dugout fade + Khilkhet Lake ripples & flags for Milon Football Ground
+    const milonZ = getZoneMeta('khilkhet_lake_city');
+    const milonVisible = isRectInView(milonZ);
+    this.milonAmbienceController?.update(
+      nowMs,
+      milonVisible,
+      isBlackout,
+      localAv?.container.x ?? -9999,
+      localAv?.container.y ?? -9999,
+    );
+    if (milonVisible && this.milonOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inMilon =
+          px >= milonZ.x &&
+          px <= milonZ.x + milonZ.w &&
+          py >= milonZ.y &&
+          py <= milonZ.y + milonZ.h;
+        if (inMilon) {
+          const rx = (px - milonZ.x) / milonZ.w;
+          const ry = (py - milonZ.y) / milonZ.h;
+          if (rx >= 0.58 && rx <= 0.9 && ry >= 0.77 && ry <= 0.97) {
+            targetAlpha = 0.4;
+          }
+        }
+      }
+      const nextAlpha = Phaser.Math.Linear(
+        this.milonOverheadImage.alpha,
+        targetAlpha,
+        Math.min(1, dtSec * 8),
+      );
+      this.milonOverheadImage.setAlpha(nextAlpha);
+      this.milonDugoutHeaderText?.setAlpha(nextAlpha);
+    }
+
     // Live interior ambience, 4 NPCs & CRT Cricket TV for সানোয়ার চাচার চায়ের টং
     const tongZ = getZoneMeta('national_stadium');
     const tongVisible = isRectInView(tongZ);
@@ -2978,6 +3033,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.descoAmbienceController = null;
     this.wasaAmbienceController?.destroy();
     this.wasaAmbienceController = null;
+    this.milonAmbienceController?.destroy();
+    this.milonAmbienceController = null;
     this.sanoarTongAmbienceController?.destroy();
     this.sanoarTongAmbienceController = null;
     this.sanoarTongLivingController?.destroy();
@@ -3009,6 +3066,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.descoGateHeaderText = null;
     this.wasaOverheadImage = null;
     this.wasaGateHeaderText = null;
+    this.milonOverheadImage = null;
+    this.milonDugoutHeaderText = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();

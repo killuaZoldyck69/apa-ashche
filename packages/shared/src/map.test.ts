@@ -126,7 +126,17 @@ test('Every CONNECTOR bridges its two zones cleanly with unobstructed centerline
       const first = c.segments[0];
       const last = c.segments[c.segments.length - 1];
       let pts: Array<{ x: number; y: number }>;
-      if (c.orientation === 'horizontal') {
+      if (c.segments.length === 2 && first.orientation === 'horizontal' && last.orientation === 'vertical') {
+        assert.equal(first.x, from.x + from.w, `${c.id} first segment left mismatch`);
+        assert.equal(last.y + last.h, to.y, `${c.id} last segment bottom mismatch`);
+        const firstCy = first.y + first.h / 2;
+        const lastCx = last.x + last.w / 2;
+        pts = [
+          { x: first.x - 30, y: firstCy },
+          { x: lastCx, y: firstCy },
+          { x: lastCx, y: last.y + last.h + 30 },
+        ];
+      } else if (c.orientation === 'horizontal') {
         assert.equal(first.x, from.x + from.w, `${c.id} first segment left mismatch`);
         assert.equal(last.x + last.w, to.x, `${c.id} last segment right mismatch`);
         const firstCy = first.y + first.h / 2;
@@ -266,7 +276,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 183);
+  assert.equal(OBSTACLE_RECTS.length, 200);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -529,10 +539,11 @@ test('gulshan_circle exits, 10 art-aligned obstacles, cafe terrace, VIP club, an
   }
 
   // Connector exit alignments (North rx ≈ 0.50, West ry ≈ 0.50, South rx ≈ 0.50)
-  const northConn = CONNECTORS.find((c) => c.id === 'conn_khilkhet_gulshan')!;
+  const northConn = CONNECTORS.find((c) => c.id === 'conn_cantonment_gulshan')!;
+  const northSeg = northConn.segments?.[northConn.segments.length - 1] ?? northConn;
   const westConn = CONNECTORS.find((c) => c.id === 'conn_karwan_gulshan')!;
   const southConn = CONNECTORS.find((c) => c.id === 'conn_gulshan_hatirjheel')!;
-  const northRx = (northConn.x + northConn.w / 2 - z.x) / z.w;
+  const northRx = (northSeg.x + northSeg.w / 2 - z.x) / z.w;
   const westRy = (westConn.y + westConn.h / 2 - z.y) / z.h;
   const southRx = (southConn.x + southConn.w / 2 - z.x) / z.w;
   assert.ok(Math.abs(northRx - 0.5) < 0.015, `North rx=${northRx.toFixed(3)}`);
@@ -683,10 +694,11 @@ test('army_cantonment exits, 13 art-aligned obstacles, radar bunker, parade squa
   // Exit alignments (North rx ≈ 0.50, East ry ≈ 0.61, South rx ≈ 0.50)
   const northConn = CONNECTORS.find((c) => c.id === 'conn_airport_cantonment')!;
   const northSeg = northConn.segments?.[northConn.segments.length - 1] ?? northConn;
-  const eastConn = CONNECTORS.find((c) => c.id === 'conn_cantonment_khilkhet')!;
+  const eastConn = CONNECTORS.find((c) => c.id === 'conn_cantonment_gulshan')!;
+  const eastSeg = eastConn.segments?.[0] ?? eastConn;
   const southConn = CONNECTORS.find((c) => c.id === 'conn_cantonment_karwan')!;
   const northRx = (northSeg.x + northSeg.w / 2 - z.x) / z.w;
-  const eastRy = (eastConn.y + eastConn.h / 2 - z.y) / z.h;
+  const eastRy = (eastSeg.y + eastSeg.h / 2 - z.y) / z.h;
   const southRx = (southConn.x + southConn.w / 2 - z.x) / z.w;
   assert.ok(Math.abs(northRx - 0.5) < 0.015, `North rx=${northRx.toFixed(3)}`);
   assert.ok(Math.abs(eastRy - 0.61) < 0.015, `East ry=${eastRy.toFixed(3)}`);
@@ -1004,7 +1016,7 @@ test('desco_hq 3 T-shaped exits, 22 art-aligned obstacles, control room, substat
   // Exit alignments (North rx ≈ 0.50, West ry ≈ 0.50, East ry ≈ 0.50)
   const nConn = CONNECTORS.find((c) => c.id === 'conn_bus_desco')!;
   const wConn = CONNECTORS.find((c) => c.id === 'conn_highcourt_desco')!;
-  const eConn = CONNECTORS.find((c) => c.id === 'conn_desco_stadium')!;
+  const eConn = CONNECTORS.find((c) => c.id === 'conn_desco_milon')!;
   assert.ok(Math.abs((nConn.x + nConn.w / 2 - z.x) / z.w - 0.5) < 0.015);
   assert.ok(Math.abs((wConn.y + wConn.h / 2 - z.y) / z.h - 0.5) < 0.015);
   assert.ok(Math.abs((eConn.y + eConn.h / 2 - z.y) / z.h - 0.5) < 0.015);
@@ -1162,18 +1174,18 @@ test('national_stadium (Sanoar Tong) 3 doorways, 14 interior obstacles, cross-ai
     assert.ok(allObsIds.has(id), `Missing Sanoar Tong obstacle ${id}`);
   }
 
-  // Exactly 3 connectors attached (North rx ≈ 0.50, West ry ≈ 0.485, South rx ≈ 0.50); East wall closed
+  // Exactly 3 connectors attached (North rx ≈ 0.50, West ry ≈ 0.486, South rx ≈ 0.50); East wall closed
   const attached = CONNECTORS.filter(
     (c) => c.fromZone === 'national_stadium' || c.toZone === 'national_stadium',
   );
   assert.equal(attached.length, 3);
   const nConn = attached.find((c) => c.id === 'conn_hatirjheel_stadium')!;
-  const wConn = attached.find((c) => c.id === 'conn_desco_stadium')!;
+  const nLast = nConn.segments?.[nConn.segments.length - 1] ?? nConn;
+  const wConn = attached.find((c) => c.id === 'conn_milon_tong')!;
   const sConn = attached.find((c) => c.id === 'conn_stadium_sadarghat')!;
-  const wLast = wConn.segments?.[wConn.segments.length - 1] ?? wConn;
   const sFirst = sConn.segments?.[0] ?? sConn;
-  assert.ok(Math.abs((nConn.x + nConn.w / 2 - z.x) / z.w - 0.5) < 0.015);
-  assert.ok(Math.abs((wLast.y + wLast.h / 2 - z.y) / z.h - 0.485) < 0.02);
+  assert.ok(Math.abs((nLast.x + nLast.w / 2 - z.x) / z.w - 0.5) < 0.015);
+  assert.ok(Math.abs((wConn.y + wConn.h / 2 - z.y) / z.h - 0.486) < 0.02);
   assert.ok(Math.abs((sFirst.x + sFirst.w / 2 - z.x) / z.w - 0.5) < 0.015);
 
   // Interactables & toilet strictly clear of COLLISION_RECTS
@@ -1217,6 +1229,99 @@ test('national_stadium (Sanoar Tong) 3 doorways, 14 interior obstacles, cross-ai
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `Sanoar Tong point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('khilkhet_lake_city (Milon Football Ground) sits side-by-side with Sanoar Tong with 18 obstacles, pier, dugout, and 3 tasks', () => {
+  const milon = getZoneMeta('khilkhet_lake_city');
+  const tong = getZoneMeta('national_stadium');
+  assert.equal(milon.banglaLabel, 'মিলন ফুটবল মাঠ');
+  assert.equal(milon.w, 960);
+  assert.equal(milon.h, 720);
+  assert.equal(tong.w, 960);
+  assert.equal(tong.h, 720);
+  assert.equal(milon.y, tong.y);
+  assert.equal(tong.x, milon.x + milon.w + 72);
+
+  const milonIds = [
+    'milon_west_trees_upper',
+    'milon_west_tree_lower',
+    'milon_east_tree_mid',
+    'milon_east_tree_bottom',
+    'milon_clubhouse_north_lockers',
+    'milon_clubhouse_west_wall',
+    'milon_clubhouse_east_wall',
+    'milon_clubhouse_south_left',
+    'milon_clubhouse_south_right',
+    'milon_bleachers',
+    'milon_lake_water_north',
+    'milon_lake_water_east',
+    'milon_lake_ticket_kiosk',
+    'milon_goal_west',
+    'milon_goal_east',
+    'milon_chalk_cart_cones',
+    'milon_shorbot_stall',
+    'milon_dugout_benches',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of milonIds) {
+    assert.ok(allObsIds.has(id), `Missing Milon obstacle ${id}`);
+  }
+
+  // Direct side-by-side bridge unobstructed
+  const bridge = CONNECTORS.find((c) => c.id === 'conn_milon_tong')!;
+  assert.ok(bridge);
+  assert.equal(bridge.x, milon.x + milon.w);
+  assert.equal(bridge.x + bridge.w, tong.x);
+
+  // All 3 football tasks, Water Taxi Ghat & Public Toilet reachable inside Milon Ground
+  for (const id of [
+    'milon_penalty_kick',
+    'milon_pump_football',
+    'milon_cone_drill',
+    'transit_water_khilkhet',
+    'toilet_khilkhet',
+  ]) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'khilkhet_lake_city');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Solid props block walking
+  for (const [rx, ry, name] of [
+    [0.17, 0.52, 'west goal'],
+    [0.825, 0.52, 'east goal'],
+    [0.54, 0.12, 'bleachers'],
+    [0.86, 0.06, 'lake north water'],
+    [0.74, 0.935, 'dugout rear benches'],
+    [0.09, 0.9, 'shorbot stall'],
+  ] as const) {
+    const px = milon.x + milon.w * rx;
+    const py = milon.y + milon.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Milon solid did not block at ${name}`);
+  }
+
+  // Walkable pitch, clubhouse doorway/floor, pier, dugout apron & south avenue drop
+  const walkPts = [
+    { name: 'center kickoff spot', x: milon.x + milon.w * 0.5, y: milon.y + milon.h * 0.545 },
+    { name: 'clubhouse doorway', x: milon.x + milon.w * 0.236, y: milon.y + milon.h * 0.27 },
+    { name: 'clubhouse interior', x: milon.x + milon.w * 0.215, y: milon.y + milon.h * 0.211 },
+    { name: 'Water Taxi pier deck', x: milon.x + milon.w * 0.835, y: milon.y + milon.h * 0.18 },
+    { name: 'dugout front walkway', x: milon.x + milon.w * 0.74, y: milon.y + milon.h * 0.86 },
+    { name: 'west road entry', x: milon.x + milon.w * 0.05, y: milon.y + milon.h * 0.517 },
+    { name: 'east road exit to Tong', x: milon.x + milon.w * 0.95, y: milon.y + milon.h * 0.486 },
+    { name: 'south exit to shared avenue', x: milon.x + milon.w * 0.5, y: milon.y + milon.h * 0.96 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Milon point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });
