@@ -252,7 +252,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 135);
+  assert.equal(OBSTACLE_RECTS.length, 156);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -952,6 +952,95 @@ test('high_court 4 exits, 11 art-aligned obstacles, Kadam Foara, MRT-6, and cham
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `High Court point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('desco_hq 3 T-shaped exits, 22 art-aligned obstacles, control room, substation gate, and interactables align', () => {
+  const z = getZoneMeta('desco_hq');
+  const descoIds = [
+    'desco_hq_building',
+    'desco_maintenance_truck',
+    'desco_north_gantry_left',
+    'desco_north_gantry_right',
+    'desco_guard_booth',
+    'desco_north_east_wall',
+    'desco_far_east_wall',
+    'desco_shuttle_shelter',
+    'desco_control_north_left',
+    'desco_control_north_right',
+    'desco_control_west_wall',
+    'desco_control_east_wall',
+    'desco_control_south_wall',
+    'desco_master_console',
+    'desco_substation_north_left',
+    'desco_substation_north_right',
+    'desco_substation_west_fence',
+    'desco_substation_east_fence',
+    'desco_substation_south_fence',
+    'desco_transformer_ne',
+    'desco_transformer_sw',
+    'desco_transformer_se',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of descoIds) {
+    assert.ok(allObsIds.has(id), `Missing DESCO obstacle ${id}`);
+  }
+
+  // Exit alignments (North rx ≈ 0.50, West ry ≈ 0.50, East ry ≈ 0.50)
+  const nConn = CONNECTORS.find((c) => c.id === 'conn_bus_desco')!;
+  const wConn = CONNECTORS.find((c) => c.id === 'conn_highcourt_desco')!;
+  const eConn = CONNECTORS.find((c) => c.id === 'conn_desco_stadium')!;
+  assert.ok(Math.abs((nConn.x + nConn.w / 2 - z.x) / z.w - 0.5) < 0.015);
+  assert.ok(Math.abs((wConn.y + wConn.h / 2 - z.y) / z.h - 0.5) < 0.015);
+  assert.ok(Math.abs((eConn.y + eConn.h / 2 - z.y) / z.h - 0.5) < 0.015);
+
+  // Grid Shuttle & Master Breaker strictly clear of COLLISION_RECTS
+  for (const id of ['transit_shuttle_desco', 'desco_master_breaker']) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'desco_hq');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Solid props block walking
+  for (const [rx, ry, name] of [
+    [0.19, 0.2, 'DESCO HQ building'],
+    [0.22, 0.785, 'Master SCADA console'],
+    [0.835, 0.71, 'NE transformer'],
+    [0.625, 0.845, 'SW transformer'],
+    [0.835, 0.845, 'SE transformer'],
+    [0.79, 0.325, 'Grid Shuttle shelter'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `DESCO solid did not block at ${name}`);
+  }
+
+  // Walkable roads, pull-in apron, cutaway room corridors & substation swing gate
+  const walkPts = [
+    { name: 'north entrance under gantry', x: z.x + z.w * 0.5, y: z.y + z.h * 0.22 },
+    { name: 'T-intersection center', x: z.x + z.w * 0.5, y: z.y + z.h * 0.5 },
+    { name: 'west road', x: z.x + z.w * 0.15, y: z.y + z.h * 0.5 },
+    { name: 'east road', x: z.x + z.w * 0.85, y: z.y + z.h * 0.5 },
+    { name: 'Grid Shuttle pull-in apron', x: z.x + z.w * 0.79, y: z.y + z.h * 0.412 },
+    { name: 'cutaway north double doorway', x: z.x + z.w * 0.265, y: z.y + z.h * 0.64 },
+    { name: 'cutaway north foyer', x: z.x + z.w * 0.265, y: z.y + z.h * 0.71 },
+    { name: 'cutaway left aisle', x: z.x + z.w * 0.12, y: z.y + z.h * 0.785 },
+    { name: 'cutaway right aisle', x: z.x + z.w * 0.317, y: z.y + z.h * 0.785 },
+    { name: 'Master Breaker stand spot', x: z.x + z.w * 0.22, y: z.y + z.h * 0.861 },
+    { name: 'substation swing gate', x: z.x + z.w * 0.611, y: z.y + z.h * 0.62 },
+    { name: 'open substation courtyard', x: z.x + z.w * 0.611, y: z.y + z.h * 0.71 },
+    { name: 'between bottom transformers', x: z.x + z.w * 0.73, y: z.y + z.h * 0.845 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `DESCO point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

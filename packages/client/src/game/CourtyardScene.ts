@@ -47,6 +47,10 @@ import {
   type CantonmentAmbientController,
 } from './zones/createCantonmentAmbient';
 import {
+  createDescoAmbienceController,
+  type DescoAmbienceController,
+} from './zones/createDescoAmbience';
+import {
   createGulshanAmbientController,
   type GulshanAmbientController,
 } from './zones/createGulshanAmbient';
@@ -92,6 +96,7 @@ import {
 } from './zones/createThanaPrisoner';
 import { drawBusStandSignboards } from './zones/busStandSignboards';
 import { drawCantonmentSignboards } from './zones/cantonmentSignboards';
+import { drawDescoSignboards } from './zones/descoSignboards';
 import { drawGulshanSignboards } from './zones/gulshanSignboards';
 import { drawHatirjheelSignboards } from './zones/hatirjheelSignboards';
 import { drawHighCourtSignboards } from './zones/highCourtSignboards';
@@ -188,6 +193,8 @@ export class CourtyardScene extends Phaser.Scene {
   private sadarghatShedRightText: Phaser.GameObjects.Text | null = null;
   private highCourtOverheadImage: Phaser.GameObjects.Image | null = null;
   private highCourtArchHeaderText: Phaser.GameObjects.Text | null = null;
+  private descoOverheadImage: Phaser.GameObjects.Image | null = null;
+  private descoGateHeaderText: Phaser.GameObjects.Text | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
@@ -202,6 +209,7 @@ export class CourtyardScene extends Phaser.Scene {
   private rooppurAmbienceController: RooppurAmbienceController | null = null;
   private sadarghatWaterController: SadarghatWaterController | null = null;
   private highCourtAmbienceController: HighCourtAmbienceController | null = null;
+  private descoAmbienceController: DescoAmbienceController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
@@ -283,6 +291,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.sadarghatShedRightText = null;
     this.highCourtOverheadImage = null;
     this.highCourtArchHeaderText = null;
+    this.descoOverheadImage = null;
+    this.descoGateHeaderText = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -311,6 +321,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.sadarghatShedLeftText = sadarSigns.shedLeftText;
     this.sadarghatShedRightText = sadarSigns.shedRightText;
     this.highCourtArchHeaderText = drawHighCourtSignboards(this).archHeaderText;
+    this.descoGateHeaderText = drawDescoSignboards(this).gateHeaderText;
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -363,6 +374,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.highCourtAmbienceController = createHighCourtAmbienceController(
       this,
       getZoneMeta('high_court'),
+    );
+    this.descoAmbienceController = createDescoAmbienceController(
+      this,
+      getZoneMeta('desco_hq'),
     );
 
     this.highlightGraphics = this.add.graphics();
@@ -722,7 +737,8 @@ export class CourtyardScene extends Phaser.Scene {
               zone.id === 'army_cantonment' ||
               zone.id === 'rooppur_atomic' ||
               zone.id === 'sadarghat' ||
-              zone.id === 'high_court'
+              zone.id === 'high_court' ||
+              zone.id === 'desco_hq'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -762,6 +778,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.sadarghatOverheadImage = img;
         } else if (zone.id === 'high_court') {
           this.highCourtOverheadImage = img;
+        } else if (zone.id === 'desco_hq') {
+          this.descoOverheadImage = img;
         }
         continue;
       }
@@ -2687,6 +2705,41 @@ export class CourtyardScene extends Phaser.Scene {
       this.highCourtArchHeaderText?.setAlpha(nextAlpha);
     }
 
+    // Smart walk-under fade + SCADA glow & transformer micro-arcs for DESCO Main Office
+    const descoZ = getZoneMeta('desco_hq');
+    const descoVisible = isRectInView(descoZ);
+    this.descoAmbienceController?.update(nowMs, descoVisible, isBlackout);
+    if (descoVisible && this.descoOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inDesco =
+          px >= descoZ.x &&
+          px <= descoZ.x + descoZ.w &&
+          py >= descoZ.y &&
+          py <= descoZ.y + descoZ.h;
+        if (inDesco) {
+          const rx = (px - descoZ.x) / descoZ.w;
+          const ry = (py - descoZ.y) / descoZ.h;
+          const underNorthGantry =
+            rx >= 0.36 && rx <= 0.64 && ry >= 0.14 && ry <= 0.32;
+          const underSubstationGantries =
+            rx >= 0.51 && rx <= 0.95 && ry >= 0.58 && ry <= 0.91;
+          if (underNorthGantry || underSubstationGantries) {
+            targetAlpha = 0.4;
+          }
+        }
+      }
+      const nextAlpha = Phaser.Math.Linear(
+        this.descoOverheadImage.alpha,
+        targetAlpha,
+        Math.min(1, dtSec * 8),
+      );
+      this.descoOverheadImage.setAlpha(nextAlpha);
+      this.descoGateHeaderText?.setAlpha(nextAlpha);
+    }
+
     // Smart walk-under fade for Hatirjheel crimson steel arch bridge trusses & animated water/boats
     const hjz = getZoneMeta('hatirjheel');
     const hjVisible = isRectInView(hjz);
@@ -2811,6 +2864,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.sadarghatWaterController = null;
     this.highCourtAmbienceController?.destroy();
     this.highCourtAmbienceController = null;
+    this.descoAmbienceController?.destroy();
+    this.descoAmbienceController = null;
     this.boomGateController?.destroy();
     this.boomGateController = null;
     this.transitToiletController?.destroy();
@@ -2834,6 +2889,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.sadarghatShedRightText = null;
     this.highCourtOverheadImage = null;
     this.highCourtArchHeaderText = null;
+    this.descoOverheadImage = null;
+    this.descoGateHeaderText = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();

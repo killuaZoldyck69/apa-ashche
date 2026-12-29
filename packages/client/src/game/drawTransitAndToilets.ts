@@ -82,6 +82,11 @@ export function createTransitAndToiletController(
     ZONE_ART_CONFIG.high_court.bgKey,
     failedZoneAssets,
   );
+  const hasDescoBg = hasLoadedZoneTexture(
+    scene,
+    ZONE_ART_CONFIG.desco_hq.bgKey,
+    failedZoneAssets,
+  );
 
   // 1. Render all 11 Fast Transit Station kiosks
   for (const st of TRANSIT_STATIONS) {
@@ -106,6 +111,7 @@ export function createTransitAndToiletController(
       (st.id === 'transit_shuttle_rooppur' && hasRooppurBg) ||
       (st.id === 'transit_mrt_airport' && hasHsiaBg) ||
       (st.id === 'transit_mrt_highcourt' && hasHighCourtBg) ||
+      (st.id === 'transit_shuttle_desco' && hasDescoBg) ||
       (st.id === 'transit_shuttle_gulshan' && hasGulshanBg) ||
       (st.id === 'transit_water_hatirjheel' && hasHatirjheelBg) ||
       (st.id === 'transit_water_sadarghat' && hasSadarghatBg)
