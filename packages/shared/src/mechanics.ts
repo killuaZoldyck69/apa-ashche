@@ -10,7 +10,10 @@ export type TaskId =
   | 'deliver_tcb_oil'
   | 'milon_penalty_kick'
   | 'milon_pump_football'
-  | 'milon_cone_drill';
+  | 'milon_cone_drill'
+  | 'tongi_raid_evidence'
+  | 'tongi_informant_tip'
+  | 'tongi_mazar_candle';
 export type SabotageKind = 'desco_blackout' | 'bus_arson';
 export type ActiveSabotage = '' | SabotageKind;
 export type ActionToastTone = 'success' | 'warning' | 'danger' | 'info';
@@ -22,6 +25,9 @@ export const ALL_PHASE1_TASKS: readonly TaskId[] = [
   'milon_penalty_kick',
   'milon_pump_football',
   'milon_cone_drill',
+  'tongi_raid_evidence',
+  'tongi_informant_tip',
+  'tongi_mazar_candle',
 ] as const;
 
 export interface TaskDefinition {
@@ -89,12 +95,40 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     rewardTk: 250,
     inflationDelta: -0.05,
   },
+  tongi_raid_evidence: {
+    id: 'tongi_raid_evidence',
+    label: 'Collect Stash Evidence',
+    banglaLabel: 'গোপন প্রমাণ সংগ্রহ',
+    interactableId: 'tongi_raid_evidence',
+    zoneId: 'tongi_mazar_bosti',
+    rewardTk: 250,
+    inflationDelta: -0.08,
+  },
+  tongi_informant_tip: {
+    id: 'tongi_informant_tip',
+    label: 'Gather Street Intel',
+    banglaLabel: 'বস্তির গোপন তথ্য',
+    interactableId: 'tongi_informant_tip',
+    zoneId: 'tongi_mazar_bosti',
+    rewardTk: 250,
+    inflationDelta: -0.05,
+  },
+  tongi_mazar_candle: {
+    id: 'tongi_mazar_candle',
+    label: 'Light Mazar Lamps',
+    banglaLabel: 'মাজারে মোমবাতি জ্বালানো',
+    interactableId: 'tongi_mazar_candle',
+    zoneId: 'tongi_mazar_bosti',
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
 };
 
 export const VENT_CYCLE = [
   'vent_karwan',
   'vent_bus',
   'vent_thana',
+  'vent_tongi',
 ] as const;
 
 export const ACTION_COOLDOWNS_MS = {

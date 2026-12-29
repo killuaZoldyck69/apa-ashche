@@ -92,6 +92,11 @@ export function createTransitAndToiletController(
     ZONE_ART_CONFIG.khilkhet_lake_city.bgKey,
     failedZoneAssets,
   );
+  const hasTongiBg = hasLoadedZoneTexture(
+    scene,
+    ZONE_ART_CONFIG.tongi_mazar_bosti.bgKey,
+    failedZoneAssets,
+  );
 
   // 1. Render all 11 Fast Transit Station kiosks
   for (const st of TRANSIT_STATIONS) {
@@ -166,13 +171,16 @@ export function createTransitAndToiletController(
   for (const t of PUBLIC_TOILETS) {
     const isHatirjheelBooth = t.id === 'toilet_hatirjheel' && hasHatirjheelBg;
     const isSadarghatBooth = t.id === 'toilet_sadarghat' && hasSadarghatBg;
-    const useIllustratedBooth = isHatirjheelBooth || isSadarghatBooth;
+    const isTongiBooth = t.id === 'toilet_tongi' && hasTongiBg;
+    const useIllustratedBooth = isHatirjheelBooth || isSadarghatBooth || isTongiBooth;
     const badgeX = isHatirjheelBooth ? t.x - 52 : t.x;
     const badgeY = isHatirjheelBooth
       ? t.y + 34
       : isSadarghatBooth
         ? t.y - 18
-        : t.y + 39;
+        : isTongiBooth
+          ? t.y - 10
+          : t.y + 39;
 
     if (!useIllustratedBooth) {
       const g = scene.add.graphics();

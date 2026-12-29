@@ -107,6 +107,14 @@ import {
   type ThanaPrisonerController,
 } from './zones/createThanaPrisoner';
 import {
+  createTongiBostiAmbienceController,
+  type TongiBostiAmbienceController,
+} from './zones/createTongiBostiAmbience';
+import {
+  createTongiBostiNpcsController,
+  type TongiBostiNpcsController,
+} from './zones/createTongiBostiNpcs';
+import {
   createWasaAmbienceController,
   type WasaAmbienceController,
 } from './zones/createWasaAmbience';
@@ -123,6 +131,7 @@ import { drawMilonGroundSignboards } from './zones/milonGroundSignboards';
 import { drawRooppurSignboards } from './zones/rooppurSignboards';
 import { drawSadarghatSignboards } from './zones/sadarghatSignboards';
 import { drawSanoarTongSignboards } from './zones/sanoarTongSignboards';
+import { drawTongiBostiSignboards } from './zones/tongiBostiSignboards';
 import { drawSecretariatSignboards } from './zones/secretariatSignboards';
 import { drawShahbaghSignboards } from './zones/shahbaghSignboards';
 import { drawSmuctSignboards } from './zones/smuctSignboards';
@@ -218,6 +227,7 @@ export class CourtyardScene extends Phaser.Scene {
   private wasaGateHeaderText: Phaser.GameObjects.Text | null = null;
   private milonOverheadImage: Phaser.GameObjects.Image | null = null;
   private milonDugoutHeaderText: Phaser.GameObjects.Text | null = null;
+  private tongiOverheadImage: Phaser.GameObjects.Image | null = null;
   private thanaAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private wardOfficeAmbientGraphics: Phaser.GameObjects.Graphics | null = null;
   private metroController: ShahbaghMetroController | null = null;
@@ -237,6 +247,8 @@ export class CourtyardScene extends Phaser.Scene {
   private descoAmbienceController: DescoAmbienceController | null = null;
   private wasaAmbienceController: WasaAmbienceController | null = null;
   private milonAmbienceController: MilonGroundAmbienceController | null = null;
+  private tongiAmbienceController: TongiBostiAmbienceController | null = null;
+  private tongiNpcsController: TongiBostiNpcsController | null = null;
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
@@ -308,6 +320,21 @@ export class CourtyardScene extends Phaser.Scene {
         this.load.image(key, `/assets/props/${key}.webp`);
       }
     }
+    const tongiPropKeys = [
+      'tongi_lookout_a',
+      'tongi_lookout_b',
+      'tongi_paan_vendor_a',
+      'tongi_paan_vendor_b',
+      'tongi_parlor_woman_a',
+      'tongi_parlor_woman_b',
+      'tongi_mazar_khadim_a',
+      'tongi_mazar_khadim_b',
+    ] as const;
+    for (const key of tongiPropKeys) {
+      if (!this.textures.exists(key)) {
+        this.load.image(key, `/assets/props/${key}.webp`);
+      }
+    }
     this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
     });
@@ -343,6 +370,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.wasaGateHeaderText = null;
     this.milonOverheadImage = null;
     this.milonDugoutHeaderText = null;
+    this.tongiOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
 
@@ -375,6 +403,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.wasaGateHeaderText = drawWasaSignboards(this).gateHeaderText;
     this.milonDugoutHeaderText = drawMilonGroundSignboards(this).dugoutHeaderText;
     drawSanoarTongSignboards(this);
+    drawTongiBostiSignboards(this);
     this.thanaAmbientGraphics = this.add.graphics().setDepth(5);
     this.wardOfficeAmbientGraphics = this.add.graphics().setDepth(5);
     this.drawOverheadLayers();
@@ -439,6 +468,15 @@ export class CourtyardScene extends Phaser.Scene {
     this.milonAmbienceController = createMilonGroundAmbienceController(
       this,
       getZoneMeta('khilkhet_lake_city'),
+    );
+    this.tongiAmbienceController = createTongiBostiAmbienceController(
+      this,
+      getZoneMeta('tongi_mazar_bosti'),
+    );
+    this.tongiNpcsController = createTongiBostiNpcsController(
+      this,
+      getZoneMeta('tongi_mazar_bosti'),
+      this.failedZoneAssets,
     );
     this.sanoarTongAmbienceController = createSanoarTongAmbienceController(
       this,
@@ -813,7 +851,8 @@ export class CourtyardScene extends Phaser.Scene {
               zone.id === 'high_court' ||
               zone.id === 'desco_hq' ||
               zone.id === 'wasa_hq' ||
-              zone.id === 'khilkhet_lake_city'
+              zone.id === 'khilkhet_lake_city' ||
+              zone.id === 'tongi_mazar_bosti'
               ? 0.94
               : zone.id === 'shahbagh' ||
                   zone.id === 'secretariat' ||
@@ -859,6 +898,8 @@ export class CourtyardScene extends Phaser.Scene {
           this.wasaOverheadImage = img;
         } else if (zone.id === 'khilkhet_lake_city') {
           this.milonOverheadImage = img;
+        } else if (zone.id === 'tongi_mazar_bosti') {
+          this.tongiOverheadImage = img;
         }
         continue;
       }
@@ -2892,6 +2933,48 @@ export class CourtyardScene extends Phaser.Scene {
       this.milonDugoutHeaderText?.setAlpha(nextAlpha);
     }
 
+    // Smart 3-region walk-under fade + Turag River / red-light / stash lamp ambience for Tongi Mazar Bosti
+    const tongiZ = getZoneMeta('tongi_mazar_bosti');
+    const tongiVisible = isRectInView(tongiZ);
+    this.tongiAmbienceController?.update(nowMs, tongiVisible, isBlackout);
+    this.tongiNpcsController?.update(
+      nowMs,
+      delta,
+      isBlackout,
+      tongiVisible,
+      localAv?.container.x ?? -9999,
+      localAv?.container.y ?? -9999,
+    );
+    if (tongiVisible && this.tongiOverheadImage) {
+      let targetAlpha = 0.94;
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const inTongi =
+          px >= tongiZ.x &&
+          px <= tongiZ.x + tongiZ.w &&
+          py >= tongiZ.y &&
+          py <= tongiZ.y + tongiZ.h;
+        if (inTongi) {
+          const rx = (px - tongiZ.x) / tongiZ.w;
+          const ry = (py - tongiZ.y) / tongiZ.h;
+          const underBanyan = rx >= 0.48 && rx <= 0.74 && ry >= 0.18 && ry <= 0.46;
+          const underNwTirpal = rx >= 0.21 && rx <= 0.36 && ry >= 0.12 && ry <= 0.31;
+          const underStallTirpal = rx >= 0.61 && rx <= 0.78 && ry >= 0.5 && ry <= 0.68;
+          if (underBanyan || underNwTirpal || underStallTirpal) {
+            targetAlpha = 0.4;
+          }
+        }
+      }
+      this.tongiOverheadImage.setAlpha(
+        Phaser.Math.Linear(
+          this.tongiOverheadImage.alpha,
+          targetAlpha,
+          Math.min(1, dtSec * 8),
+        ),
+      );
+    }
+
     // Live interior ambience, 4 NPCs & CRT Cricket TV for সানোয়ার চাচার চায়ের টং
     const tongZ = getZoneMeta('national_stadium');
     const tongVisible = isRectInView(tongZ);
@@ -3035,6 +3118,10 @@ export class CourtyardScene extends Phaser.Scene {
     this.wasaAmbienceController = null;
     this.milonAmbienceController?.destroy();
     this.milonAmbienceController = null;
+    this.tongiAmbienceController?.destroy();
+    this.tongiAmbienceController = null;
+    this.tongiNpcsController?.destroy();
+    this.tongiNpcsController = null;
     this.sanoarTongAmbienceController?.destroy();
     this.sanoarTongAmbienceController = null;
     this.sanoarTongLivingController?.destroy();
@@ -3068,6 +3155,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.wasaGateHeaderText = null;
     this.milonOverheadImage = null;
     this.milonDugoutHeaderText = null;
+    this.tongiOverheadImage = null;
     this.thanaAmbientGraphics?.destroy();
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();

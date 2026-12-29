@@ -21,10 +21,11 @@ test('calculateCivicStability computes clamped integer percentages', () => {
   assert.equal(calculateCivicStability(-2, 3), 0);
 });
 
-test('getNextVentId cycles through all 3 Storm Vents and rejects unknown IDs', () => {
+test('getNextVentId cycles through all 4 Storm Vents and rejects unknown IDs', () => {
   assert.equal(getNextVentId('vent_karwan'), 'vent_bus');
   assert.equal(getNextVentId('vent_bus'), 'vent_thana');
-  assert.equal(getNextVentId('vent_thana'), 'vent_karwan');
+  assert.equal(getNextVentId('vent_thana'), 'vent_tongi');
+  assert.equal(getNextVentId('vent_tongi'), 'vent_karwan');
   assert.equal(getNextVentId('unknown_vent'), null);
 });
 
@@ -54,6 +55,24 @@ test('Milon Football Ground registers all 3 football tasks in shared pool and ca
     const def = TASK_DEFINITIONS[id];
     assert.ok(def, `Missing ${id} in TASK_DEFINITIONS`);
     assert.equal(def.zoneId, 'khilkhet_lake_city');
+    const inter = getInteractableById(def.interactableId);
+    assert.ok(inter, `Missing interactable ${def.interactableId}`);
+    assert.equal(getTaskByInteractableId(def.interactableId)?.id, id);
+  }
+});
+
+test('Tongi Shona Banu Mazar Bosti registers all 3 tasks in shared pool and catalog', () => {
+  const tongiTasks = [
+    'tongi_raid_evidence',
+    'tongi_informant_tip',
+    'tongi_mazar_candle',
+  ] as const;
+
+  for (const id of tongiTasks) {
+    assert.ok(ALL_PHASE1_TASKS.includes(id), `Missing ${id} in ALL_PHASE1_TASKS`);
+    const def = TASK_DEFINITIONS[id];
+    assert.ok(def, `Missing ${id} in TASK_DEFINITIONS`);
+    assert.equal(def.zoneId, 'tongi_mazar_bosti');
     const inter = getInteractableById(def.interactableId);
     assert.ok(inter, `Missing interactable ${def.interactableId}`);
     assert.equal(getTaskByInteractableId(def.interactableId)?.id, id);

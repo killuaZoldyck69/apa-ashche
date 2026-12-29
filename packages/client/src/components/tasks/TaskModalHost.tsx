@@ -13,6 +13,9 @@ import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
 import { TcbOilModal } from './TcbOilModal';
+import { TongiEvidenceModal } from './TongiEvidenceModal';
+import { TongiInformantModal } from './TongiInformantModal';
+import { TongiMazarCandleModal } from './TongiMazarCandleModal';
 
 export function TaskModalHost() {
   const activeModal = useGameStore((s) => s.activeModal);
@@ -43,6 +46,12 @@ export function TaskModalHost() {
       return <PumpFootballModal />;
     case 'milon_cone_drill':
       return <ConeDrillModal />;
+    case 'tongi_raid_evidence':
+      return <TongiEvidenceModal />;
+    case 'tongi_informant_tip':
+      return <TongiInformantModal />;
+    case 'tongi_mazar_candle':
+      return <TongiMazarCandleModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'sabotage_menu':

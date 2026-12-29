@@ -30,10 +30,10 @@ function sy(y: number): number {
   return y + CORE_OFFSET_Y;
 }
 
-test('ZONE_RECTS defines all 18 zones with zero overlaps inside MAP_BOUNDS', () => {
-  assert.equal(ZONE_RECTS.length, 18);
+test('ZONE_RECTS defines all 19 zones with zero overlaps inside MAP_BOUNDS', () => {
+  assert.equal(ZONE_RECTS.length, 19);
   const ids = new Set(ZONE_RECTS.map((z) => z.id));
-  assert.equal(ids.size, 18);
+  assert.equal(ids.size, 19);
 
   for (const z of ZONE_RECTS) {
     assert.ok(z.w > 0 && z.h > 0);
@@ -60,7 +60,7 @@ test('ZONE_RECTS defines all 18 zones with zero overlaps inside MAP_BOUNDS', () 
   }
 });
 
-test('BFS over CONNECTORS reaches all 18 zones from shahbagh and rooppur_atomic is a degree-1 spur', () => {
+test('BFS over CONNECTORS reaches all 19 zones from shahbagh and rooppur_atomic is a degree-1 spur', () => {
   const adj = new Map<ZoneId, Set<ZoneId>>();
   for (const z of ZONE_RECTS) {
     adj.set(z.id, new Set());
@@ -81,7 +81,7 @@ test('BFS over CONNECTORS reaches all 18 zones from shahbagh and rooppur_atomic 
       }
     }
   }
-  assert.equal(visited.size, 18, `BFS only reached ${visited.size}/18 zones`);
+  assert.equal(visited.size, 19, `BFS only reached ${visited.size}/19 zones`);
 
   const rooppurNeighbors = Array.from(adj.get('rooppur_atomic') ?? []);
   assert.deepEqual(rooppurNeighbors, ['smuct_campus']);
@@ -276,7 +276,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
   for (const id of coreIds) {
     assert.ok(ids.has(id), `Missing core obstacle ${id}`);
   }
-  assert.equal(OBSTACLE_RECTS.length, 200);
+  assert.equal(OBSTACLE_RECTS.length, 231);
   assert.equal(COLLISION_RECTS.length, WALL_RECTS.length + OBSTACLE_RECTS.length);
 
   for (const obs of OBSTACLE_RECTS) {
@@ -294,7 +294,7 @@ test('OBSTACLE_RECTS preserves all 36 core boxes + 15 outer zone boxes and stays
 
 test('All TRANSIT_STATIONS, PUBLIC_TOILETS, and INTERACTABLES lie inside their zone and are reachable', () => {
   assert.equal(TRANSIT_STATIONS.length, 11);
-  assert.equal(PUBLIC_TOILETS.length, 5);
+  assert.equal(PUBLIC_TOILETS.length, 6);
 
   for (const s of TRANSIT_STATIONS) {
     const z = getZoneMeta(s.zoneId);
@@ -1322,6 +1322,107 @@ test('khilkhet_lake_city (Milon Football Ground) sits side-by-side with Sanoar T
     assert.ok(
       Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
       `Milon point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
+    );
+  }
+});
+
+test('tongi_mazar_bosti 19th zone exits, 31 obstacles, alleys, stash den, parlor, shrine, toilet, vent, and 3 tasks align', () => {
+  const z = getZoneMeta('tongi_mazar_bosti');
+  assert.equal(z.banglaLabel, 'টঙ্গী সোনা বানু মাজার বস্তি');
+  assert.equal(z.w, 960);
+  assert.equal(z.h, 720);
+
+  const tongiIds = [
+    'tongi_turag_river',
+    'tongi_shanty_nw_west',
+    'tongi_shanty_nw_east',
+    'tongi_shanty_ne',
+    'tongi_mazar_dome_building',
+    'tongi_mazar_wall_west',
+    'tongi_mazar_wall_north',
+    'tongi_mazar_wall_east_top',
+    'tongi_mazar_wall_south_left',
+    'tongi_mazar_wall_south_right',
+    'tongi_banyan_platform',
+    'tongi_stash_north_wall',
+    'tongi_stash_east_wall',
+    'tongi_stash_south_wall',
+    'tongi_stash_table',
+    'tongi_east_shanty_mid',
+    'tongi_pan_stall',
+    'tongi_east_shanties_lower',
+    'tongi_parlor_north_wall',
+    'tongi_parlor_ne_room',
+    'tongi_parlor_east_wall',
+    'tongi_parlor_south_wall',
+    'tongi_parlor_div_1',
+    'tongi_parlor_div_2',
+    'tongi_parlor_bed_1',
+    'tongi_parlor_bed_2',
+    'tongi_parlor_bed_3',
+    'tongi_public_toilet',
+    'tongi_sw_bench',
+    'tongi_parked_motorbike',
+    'tongi_parked_rickshaw',
+  ];
+  const allObsIds = new Set(OBSTACLE_RECTS.map((o) => o.id));
+  for (const id of tongiIds) {
+    assert.ok(allObsIds.has(id), `Missing Tongi obstacle ${id}`);
+  }
+
+  // East escape connector to HSIA Airport exists
+  const eastConn = CONNECTORS.find((c) => c.id === 'conn_tongi_airport')!;
+  assert.ok(eastConn);
+
+  // Toilet, Storm Vent, and all 3 task interactables strictly clear of COLLISION_RECTS
+  for (const id of [
+    'toilet_tongi',
+    'vent_tongi',
+    'tongi_raid_evidence',
+    'tongi_informant_tip',
+    'tongi_mazar_candle',
+  ]) {
+    const item = INTERACTABLES.find((i) => i.id === id)!;
+    assert.ok(item, `Missing interactable ${id}`);
+    assert.equal(getZoneAtPosition(item.x, item.y), 'tongi_mazar_bosti');
+    const res = resolveCircleWallCollisions(item.x, item.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.equal(res.x, item.x, `${id} collided on X`);
+    assert.equal(res.y, item.y, `${id} collided on Y`);
+  }
+
+  // Solid props block walking
+  for (const [rx, ry, name] of [
+    [0.06, 0.5, 'Turag River'],
+    [0.34, 0.52, 'Mazar dome'],
+    [0.84, 0.25, 'drug stash table'],
+    [0.68, 0.6, 'pan stall'],
+    [0.25, 0.85, 'public toilet shell'],
+    [0.82, 0.91, 'parlor bed 2'],
+  ] as const) {
+    const px = z.x + z.w * rx;
+    const py = z.y + z.h * ry;
+    const res = resolveCircleWallCollisions(px, py, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(Math.hypot(res.x - px, res.y - py) > 1, `Tongi solid did not block at ${name}`);
+  }
+
+  // Walkable alleys, shrine gates/courtyard, stash doorway, parlor corridor, south road
+  const walkPts = [
+    { name: 'upper-left tirpal alley', x: z.x + z.w * 0.277, y: z.y + z.h * 0.2 },
+    { name: 'top-center vent road', x: z.x + z.w * 0.543, y: z.y + z.h * 0.153 },
+    { name: 'shrine south gate', x: z.x + z.w * 0.372, y: z.y + z.h * 0.72 },
+    { name: 'shrine courtyard candle spot', x: z.x + z.w * 0.415, y: z.y + z.h * 0.669 },
+    { name: 'stash den west entrance', x: z.x + z.w * 0.72, y: z.y + z.h * 0.285 },
+    { name: 'stash den evidence spot', x: z.x + z.w * 0.775, y: z.y + z.h * 0.285 },
+    { name: 'parlor west corridor', x: z.x + z.w * 0.68, y: z.y + z.h * 0.743 },
+    { name: 'east road exit to HSIA', x: z.x + z.w * 0.95, y: z.y + z.h * 0.544 },
+    { name: 'south exit between motorbike and rickshaw', x: z.x + z.w * 0.515, y: z.y + z.h * 0.92 },
+    { name: 'toilet booth door', x: z.x + z.w * 0.275, y: z.y + z.h * 0.942 },
+  ];
+  for (const pt of walkPts) {
+    const res = resolveCircleWallCollisions(pt.x, pt.y, PLAYER_RADIUS, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(res.x - pt.x, res.y - pt.y) < 1e-6,
+      `Tongi point blocked: ${pt.name} at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) -> (${res.x.toFixed(1)},${res.y.toFixed(1)})`,
     );
   }
 });

@@ -16,7 +16,8 @@ export type ZoneId =
   | 'high_court'
   | 'desco_hq'
   | 'national_stadium'
-  | 'sadarghat';
+  | 'sadarghat'
+  | 'tongi_mazar_bosti';
 
 /**
  * Rigid block offset applied to the 6 original illustrated core zones so every
@@ -260,7 +261,17 @@ export const ZONE_RECTS: readonly ZoneRect[] = [
     floorColor: '#dcfce7',
   },
 
-  // 12 New Non-Uniform Zones
+  // 13 New Non-Uniform Zones
+  {
+    id: 'tongi_mazar_bosti',
+    label: 'Tongi Shona Banu Mazar Bosti',
+    banglaLabel: 'টঙ্গী সোনা বানু মাজার বস্তি',
+    x: 100,
+    y: 60,
+    w: 960,
+    h: 720,
+    floorColor: '#cbd5e1',
+  },
   {
     id: 'hsia_airport',
     label: 'HSIA Airport Terminal',
@@ -480,15 +491,37 @@ export const CONNECTORS: readonly MapConnector[] = [
     style: 'bridge',
   },
   {
+    id: 'conn_tongi_airport',
+    fromZone: 'tongi_mazar_bosti',
+    toZone: 'hsia_airport',
+    x: 1060,
+    y: 412,
+    w: 54,
+    h: 80,
+    orientation: 'horizontal',
+    style: 'road',
+    segments: [
+      { x: 1060, y: 412, w: 54, h: 80, orientation: 'horizontal' },
+      { x: 1114, y: 412, w: 100, h: 326, orientation: 'vertical' },
+      { x: 1214, y: 658, w: 54, h: 80, orientation: 'horizontal' },
+    ],
+  },
+  {
     id: 'conn_airport_smuct',
     fromZone: 'hsia_airport',
     toZone: 'smuct_campus',
     x: 1615,
     y: 900,
     w: 130,
-    h: 120,
+    h: 24,
     orientation: 'vertical',
     style: 'gate',
+    segments: [
+      { x: 1615, y: 900, w: 130, h: 24, orientation: 'vertical' },
+      { x: 544, y: 924, w: 1201, h: 72, orientation: 'horizontal' },
+      { x: 544, y: 780, w: 100, h: 144, orientation: 'vertical' },
+      { x: 1615, y: 996, w: 130, h: 24, orientation: 'vertical' },
+    ],
   },
   {
     id: 'conn_airport_cantonment',
@@ -968,6 +1001,38 @@ export const OBSTACLE_RECTS: readonly ObstacleRect[] = [
   coreObs('ward_courtyard_benches', 'ward_office', 24, 510, 214, 228),
   coreObs('ward_corner_planter', 'ward_office', 574, 538, 214, 200),
 
+  // Tongi Shona Banu Mazar Bosti (19th zone, art-aligned to tongi_mazar_bosti_bg.webp & _overhead.webp)
+  { id: 'tongi_turag_river', zoneId: 'tongi_mazar_bosti', x: 100, y: 60, w: 120, h: 720 },
+  { id: 'tongi_shanty_nw_west', zoneId: 'tongi_mazar_bosti', x: 201, y: 60, w: 139, h: 259 },
+  { id: 'tongi_shanty_nw_east', zoneId: 'tongi_mazar_bosti', x: 392, y: 60, w: 154, h: 227 },
+  { id: 'tongi_shanty_ne', zoneId: 'tongi_mazar_bosti', x: 695, y: 60, w: 125, h: 162 },
+  { id: 'tongi_mazar_dome_building', zoneId: 'tongi_mazar_bosti', x: 345, y: 362, w: 163, h: 152 },
+  { id: 'tongi_mazar_wall_west', zoneId: 'tongi_mazar_bosti', x: 319, y: 362, w: 23, h: 229 },
+  { id: 'tongi_mazar_wall_north', zoneId: 'tongi_mazar_bosti', x: 319, y: 362, w: 253, h: 18 },
+  { id: 'tongi_mazar_wall_east_top', zoneId: 'tongi_mazar_bosti', x: 553, y: 362, w: 22, h: 112 },
+  { id: 'tongi_mazar_wall_south_left', zoneId: 'tongi_mazar_bosti', x: 319, y: 570, w: 103, h: 23 },
+  { id: 'tongi_mazar_wall_south_right', zoneId: 'tongi_mazar_bosti', x: 489, y: 570, w: 86, h: 23 },
+  { id: 'tongi_banyan_platform', zoneId: 'tongi_mazar_bosti', x: 636, y: 344, w: 115, h: 76 },
+  { id: 'tongi_stash_north_wall', zoneId: 'tongi_mazar_bosti', x: 755, y: 96, w: 291, h: 119 },
+  { id: 'tongi_stash_east_wall', zoneId: 'tongi_mazar_bosti', x: 978, y: 215, w: 68, h: 119 },
+  { id: 'tongi_stash_south_wall', zoneId: 'tongi_mazar_bosti', x: 815, y: 305, w: 207, h: 47 },
+  { id: 'tongi_stash_table', zoneId: 'tongi_mazar_bosti', x: 878, y: 222, w: 78, h: 50 },
+  { id: 'tongi_east_shanty_mid', zoneId: 'tongi_mazar_bosti', x: 966, y: 287, w: 94, h: 108 },
+  { id: 'tongi_pan_stall', zoneId: 'tongi_mazar_bosti', x: 710, y: 452, w: 83, h: 87 },
+  { id: 'tongi_east_shanties_lower', zoneId: 'tongi_mazar_bosti', x: 828, y: 478, w: 232, h: 75 },
+  { id: 'tongi_parlor_north_wall', zoneId: 'tongi_mazar_bosti', x: 700, y: 550, w: 307, h: 18 },
+  { id: 'tongi_parlor_ne_room', zoneId: 'tongi_mazar_bosti', x: 854, y: 568, w: 153, h: 48 },
+  { id: 'tongi_parlor_east_wall', zoneId: 'tongi_mazar_bosti', x: 1002, y: 568, w: 44, h: 208 },
+  { id: 'tongi_parlor_south_wall', zoneId: 'tongi_mazar_bosti', x: 705, y: 748, w: 341, h: 28 },
+  { id: 'tongi_parlor_div_1', zoneId: 'tongi_mazar_bosti', x: 801, y: 622, w: 24, h: 126 },
+  { id: 'tongi_parlor_div_2', zoneId: 'tongi_mazar_bosti', x: 908, y: 622, w: 25, h: 126 },
+  { id: 'tongi_parlor_bed_1', zoneId: 'tongi_mazar_bosti', x: 752, y: 682, w: 49, h: 66 },
+  { id: 'tongi_parlor_bed_2', zoneId: 'tongi_mazar_bosti', x: 858, y: 682, w: 50, h: 66 },
+  { id: 'tongi_parlor_bed_3', zoneId: 'tongi_mazar_bosti', x: 954, y: 682, w: 48, h: 66 },
+  { id: 'tongi_public_toilet', zoneId: 'tongi_mazar_bosti', x: 302, y: 614, w: 86, h: 98 },
+  { id: 'tongi_sw_bench', zoneId: 'tongi_mazar_bosti', x: 407, y: 665, w: 65, h: 32 },
+  { id: 'tongi_parked_motorbike', zoneId: 'tongi_mazar_bosti', x: 522, y: 679, w: 37, h: 69 },
+  { id: 'tongi_parked_rickshaw', zoneId: 'tongi_mazar_bosti', x: 623, y: 668, w: 39, h: 101 },
   // HSIA Airport Terminal 3 (art-aligned to hsia_airport_bg.webp)
   { id: 'hsia_runway_tarmac', zoneId: 'hsia_airport', x: 1268, y: 60, w: 1500, h: 319 },
   { id: 'hsia_west_lawn', zoneId: 'hsia_airport', x: 1268, y: 379, w: 120, h: 244 },
@@ -1318,6 +1383,14 @@ export const PUBLIC_TOILETS: readonly PublicToiletDef[] = [
     x: 4000,
     y: 3933,
   },
+  {
+    id: 'toilet_tongi',
+    zoneId: 'tongi_mazar_bosti',
+    label: 'Sulabh Toilet (Tongi Bosti)',
+    bnLabel: 'সুলভ শৌচাগার',
+    x: 364,
+    y: 738,
+  },
 ] as const;
 
 export const INTERACTABLES: readonly InteractableDef[] = [
@@ -1546,6 +1619,42 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     x: 4354,
     y: 4847,
     radius: 95,
+  },
+  {
+    id: 'vent_tongi',
+    zoneId: 'tongi_mazar_bosti',
+    label: 'Storm Vent (Tongi Bosti)',
+    kind: 'vent',
+    x: 621,
+    y: 170,
+    radius: 90,
+  },
+  {
+    id: 'tongi_raid_evidence',
+    zoneId: 'tongi_mazar_bosti',
+    label: 'Collect Stash Evidence (গোপন প্রমাণ সংগ্রহ)',
+    kind: 'task',
+    x: 844,
+    y: 265,
+    radius: 90,
+  },
+  {
+    id: 'tongi_informant_tip',
+    zoneId: 'tongi_mazar_bosti',
+    label: 'Gather Street Intel (বস্তির গোপন তথ্য)',
+    kind: 'task',
+    x: 753,
+    y: 595,
+    radius: 90,
+  },
+  {
+    id: 'tongi_mazar_candle',
+    zoneId: 'tongi_mazar_bosti',
+    label: 'Light Mazar Lamps (মাজারে মোমবাতি জ্বালানো)',
+    kind: 'task',
+    x: 498,
+    y: 542,
+    radius: 90,
   },
   // Fast Transit stations
   ...TRANSIT_STATIONS.map(

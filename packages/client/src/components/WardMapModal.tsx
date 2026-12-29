@@ -110,7 +110,7 @@ export function WardMapModal() {
             </div>
             <div>
               <h2 className="font-display text-base font-bold leading-none text-outline sm:text-xl">
-                Mega-Dhaka Map (18 Zones)
+                Mega-Dhaka Map (19 Zones)
               </h2>
               <p className="font-bangla text-xs font-bold text-slate-700 sm:text-sm">
                 মেগা-ঢাকা মানচিত্র ও ট্রানজিট রুট

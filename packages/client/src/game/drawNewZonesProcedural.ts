@@ -285,6 +285,17 @@ export function drawNewZoneProcedural(
       addZoneSign(scene, zx + 770, zy + 180, 'SADARGHAT TERMINAL', 'সদরঘাট লঞ্চ টার্মিনাল', '#fef3c7');
       break;
     }
+    case 'tongi_mazar_bosti': {
+      // Turag River edge + Shona Banu shrine + gritty alley blocks
+      g.fillStyle(0x0f766e, 0.72);
+      g.fillRect(zx, zy, 120, zone.h);
+      g.fillStyle(0x16a34a, 1);
+      g.lineStyle(4, 0x090d16, 1);
+      g.fillCircle(zx + 330, zy + 380, 72);
+      g.strokeCircle(zx + 330, zy + 380, 72);
+      addZoneSign(scene, cx + 60, cy, 'TONGI MAZAR BOSTI', 'টঙ্গী সোনা বানু মাজার বস্তি', '#fef3c7');
+      break;
+    }
     default: {
       addZoneSign(scene, cx, cy, zone.label.toUpperCase(), zone.banglaLabel);
     }

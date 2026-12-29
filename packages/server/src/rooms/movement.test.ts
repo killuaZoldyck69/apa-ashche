@@ -124,7 +124,7 @@ test('SHAHBAGH_SPAWN and worst-case jitter never overlap any wall', () => {
   }
 });
 
-test('getZoneAtPosition returns all 18 zones accurately and resolves connector seams', () => {
+test('getZoneAtPosition returns all 19 zones accurately and resolves connector seams', () => {
   for (const zone of ZONE_RECTS) {
     assert.equal(getZoneAtPosition(zone.x + zone.w / 2, zone.y + zone.h / 2), zone.id);
   }
