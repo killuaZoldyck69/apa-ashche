@@ -36,6 +36,7 @@ import {
   VENT_ADJACENCY,
   assignMatchRoles,
   assignMatchTasks,
+  buildRoleRevealPayload,
   buildSuspectVoiceprintPool,
   calculateCivicStability,
   computeStaggeredKillReadyAt,
@@ -90,6 +91,7 @@ import {
   type FactionId,
   type GamePhase,
   type HatId,
+  type ImpostorRoleId,
   type InspectObrodhSlipPayload,
   type JoinRoomOptions,
   type KillCommotionPayload,
@@ -136,6 +138,7 @@ import {
   type VentPuffPayload,
   type VerifyAudioTapePayload,
   type WinReason,
+  type YouWereKilledPayload,
   type ZoneId,
 } from '@apa-ashche/shared';
 import {
@@ -2319,6 +2322,7 @@ export class WardRoom extends Room<{
 
     this.state.phase = 'role_reveal';
     this.state.phaseEndsAt = Date.now() + ROLE_REVEAL_DURATION_MS;
+    const revealRoster = this.buildMatchRevealRoster();
 
     for (const c of this.clients) {
       const role = this.playerRoles.get(c.sessionId);
@@ -2335,6 +2339,10 @@ export class WardRoom extends Room<{
         muscleCount,
       };
       c.send(SERVER_MESSAGES.ROLE_ASSIGNED, payload);
+      c.send(
+        SERVER_MESSAGES.ROLE_REVEAL_PAYLOAD,
+        buildRoleRevealPayload(c.sessionId, revealRoster, ROLE_REVEAL_DURATION_MS),
+      );
       this.sendTaskSync(c);
       this.sendCooldownSync(c);
       this.sendEvidenceLogToClient(c);
@@ -3196,6 +3204,20 @@ export class WardRoom extends Room<{
     body.y = target.y;
     body.createdAtMs = now;
     this.state.bodies.set(bodyId, body);
+
+    // Strictly private victim-only kill cutscene payload (never broadcast killer info)
+    const killedVictimClient = this.clients.find((c) => c.sessionId === targetSessionId);
+    if (killedVictimClient) {
+      const killedPayload: YouWereKilledPayload = {
+        killerName: killer.name,
+        killerColor: killer.color,
+        killerRole: killerRole as ImpostorRoleId,
+        victimName: target.name,
+        victimColor: target.color,
+        zoneId: target.currentZone,
+      };
+      killedVictimClient.send(SERVER_MESSAGES.YOU_WERE_KILLED, killedPayload);
+    }
 
     const scaling = getKillScaling(this.matchPlayerCount);
     this.playerKillReadyAt.set(
@@ -4767,6 +4789,36 @@ export class WardRoom extends Room<{
     }
   }
 
+  private buildMatchRevealRoster(): Array<{
+    sessionId: string;
+    name: string;
+    color: string;
+    hatId?: string;
+    role: RoleId;
+  }> {
+    const list: Array<{
+      sessionId: string;
+      name: string;
+      color: string;
+      hatId?: string;
+      role: RoleId;
+    }> = [];
+    this.playerRoles.forEach((role, sid) => {
+      const p = this.state.players.get(sid);
+      const rosterEntry = this.matchRoster.get(sid);
+      const name = p?.name ?? rosterEntry?.name;
+      if (!name) return;
+      list.push({
+        sessionId: sid,
+        name,
+        color: p?.color ?? rosterEntry?.color ?? BEAN_COLORS[0],
+        hatId: p?.hat ?? rosterEntry?.hat ?? 'none',
+        role,
+      });
+    });
+    return list;
+  }
+
   private resyncPrivateState(client: Client): void {
     const phase = this.state.phase;
     if (
@@ -4803,6 +4855,16 @@ export class WardRoom extends Room<{
           muscleCount,
         };
         client.send(SERVER_MESSAGES.ROLE_ASSIGNED, payload);
+        if (phase === 'role_reveal') {
+          client.send(
+            SERVER_MESSAGES.ROLE_REVEAL_PAYLOAD,
+            buildRoleRevealPayload(
+              client.sessionId,
+              this.buildMatchRevealRoster(),
+              ROLE_REVEAL_DURATION_MS,
+            ),
+          );
+        }
       }
 
       this.sendTaskSync(client);

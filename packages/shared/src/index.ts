@@ -52,6 +52,7 @@ export {
   ROLE_REVEAL_DURATION_MS,
   assignMatchRoles,
   assignPhase1Roles,
+  buildRoleRevealPayload,
   evaluateWinCondition,
   isAlive,
   isCoalitionRole,
@@ -59,15 +60,19 @@ export {
   isImpostorRole,
   isUndergroundRole,
   type FactionId,
+  type ImpostorRoleId,
   type MatchEndedPayload,
   type MatchEndedPlayer,
   type MatchErrorPayload,
   type RoleAssignedPayload,
   type RoleMeta,
+  type RoleRevealLineupMember,
+  type RoleRevealPayload,
   type WinCheckInput,
   type WinCheckPlayer,
   type WinReason,
   type WinResult,
+  type YouWereKilledPayload,
 } from './roles.js';
 
 export {
@@ -298,6 +303,8 @@ export const CLIENT_MESSAGES = {
 
 export const SERVER_MESSAGES = {
   ROLE_ASSIGNED: 'role_assigned',
+  ROLE_REVEAL_PAYLOAD: 'ROLE_REVEAL_PAYLOAD',
+  YOU_WERE_KILLED: 'YOU_WERE_KILLED',
   MATCH_ENDED: 'match_ended',
   MATCH_ERROR: 'match_error',
   TASK_SYNC: 'task_sync',

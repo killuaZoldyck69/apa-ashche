@@ -1,8 +1,10 @@
 import type { HatId } from './cosmetics.js';
 import type { GamePhase, RoleId } from './index.js';
+import type { ZoneId } from './map.js';
 import type { MatchPresetId } from './settings.js';
 
 export type FactionId = 'coalition' | 'underground' | 'syndicate';
+export type ImpostorRoleId = 'sheikh_hasina' | 'chhatra_league' | 'pm_modi';
 
 export type WinReason =
   | 'civic_stability'
@@ -120,7 +122,90 @@ export function isAlive(player: {
 }
 
 export const MUSCLE_WEALTH_TARGET_TK = 5000;
-export const ROLE_REVEAL_DURATION_MS = 5000;
+export const ROLE_REVEAL_DURATION_MS = 5_500;
+
+export interface RoleRevealLineupMember {
+  sessionId: string;
+  name: string;
+  color: string;
+  hatId?: string;
+  role?: RoleId;
+}
+
+export interface RoleRevealPayload {
+  myRole: RoleId;
+  myFaction: FactionId;
+  impostorCount: number;
+  durationMs: number;
+  lineup: RoleRevealLineupMember[];
+}
+
+export interface YouWereKilledPayload {
+  killerName: string;
+  killerColor: string;
+  killerRole: ImpostorRoleId;
+  victimName: string;
+  victimColor: string;
+  zoneId: ZoneId;
+}
+
+export function buildRoleRevealPayload(
+  viewerSessionId: string,
+  roster: readonly {
+    sessionId: string;
+    name: string;
+    color: string;
+    hatId?: string;
+    role: RoleId;
+  }[],
+  durationMs: number = ROLE_REVEAL_DURATION_MS,
+): RoleRevealPayload {
+  const viewer = roster.find((p) => p.sessionId === viewerSessionId);
+  if (!viewer) {
+    throw new Error(`Viewer ${viewerSessionId} missing from role reveal roster`);
+  }
+  const myRole = viewer.role;
+  const myFaction = ROLE_METADATA[myRole].faction;
+  const impostorCount = roster.filter((p) => isImpostorRole(p.role)).length;
+
+  let lineup: RoleRevealLineupMember[];
+  if (isImpostorRole(myRole)) {
+    const imps = roster.filter((p) => isImpostorRole(p.role));
+    const ordered = [viewer, ...imps.filter((p) => p.sessionId !== viewerSessionId)];
+    lineup = ordered.map((p) => ({
+      sessionId: p.sessionId,
+      name: p.name,
+      color: p.color,
+      hatId: p.hatId,
+      role: p.role,
+    }));
+  } else if (myRole === 'muscle') {
+    lineup = [
+      {
+        sessionId: viewer.sessionId,
+        name: viewer.name,
+        color: viewer.color,
+        hatId: viewer.hatId,
+      },
+    ];
+  } else {
+    const ordered = [viewer, ...roster.filter((p) => p.sessionId !== viewerSessionId)];
+    lineup = ordered.map((p) => ({
+      sessionId: p.sessionId,
+      name: p.name,
+      color: p.color,
+      hatId: p.hatId,
+    }));
+  }
+
+  return {
+    myRole,
+    myFaction,
+    impostorCount,
+    durationMs,
+    lineup,
+  };
+}
 
 export interface RoleAssignedPayload {
   role: RoleId;

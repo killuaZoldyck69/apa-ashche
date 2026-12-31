@@ -505,3 +505,67 @@ export function playLaunchHorn(): void {
     // Ignore locked audio context errors.
   }
 }
+
+export function playRoleRevealCue(
+  stage: 'curtain' | 'coalition' | 'underground' | 'syndicate',
+): void {
+  if (stage === 'curtain') {
+    playTone(92, 260, 'triangle', 0.14, 0, 54);
+    playTone(440, 220, 'sine', 0.045, 70, 392);
+    return;
+  }
+  if (stage === 'coalition') {
+    playTone(261.63, 280, 'triangle', 0.08, 0);
+    playTone(329.63, 300, 'triangle', 0.08, 70);
+    playTone(392.0, 340, 'sine', 0.09, 140);
+    playTone(523.25, 420, 'sine', 0.085, 210);
+    return;
+  }
+  if (stage === 'underground') {
+    playTone(110, 420, 'sawtooth', 0.075, 0, 98);
+    playTone(130.81, 400, 'sawtooth', 0.065, 60, 123.47);
+    playTone(164.81, 460, 'triangle', 0.08, 120, 155.56);
+    return;
+  }
+  // syndicate
+  playTone(587.33, 140, 'sine', 0.08, 0);
+  playTone(880, 160, 'triangle', 0.09, 85);
+  playTone(1174.66, 260, 'sine', 0.075, 165);
+}
+
+export function playKillCutsceneSfx(
+  killerRole: 'sheikh_hasina' | 'chhatra_league' | 'pm_modi',
+): void {
+  if (killerRole === 'sheikh_hasina') {
+    // Microbus shutter slide + heavy slam at ~600ms
+    playTone(260, 420, 'sawtooth', 0.045, 80, 140);
+    playTone(95, 200, 'square', 0.14, 610, 42);
+    playTone(62, 260, 'triangle', 0.16, 620, 36);
+    return;
+  }
+  if (killerRole === 'chhatra_league') {
+    // Dash whoosh + cartoon bonk + dizzy chimes at ~520ms
+    playTone(320, 320, 'triangle', 0.055, 80, 740);
+    playTone(210, 130, 'square', 0.14, 520, 92);
+    playTone(660, 110, 'sine', 0.06, 690, 520);
+    playTone(784, 110, 'sine', 0.06, 830, 620);
+    return;
+  }
+  // pm_modi: spotlight chime + heavy wax-seal stamp thud at ~620ms
+  playTone(523.25, 220, 'sine', 0.055, 40, 493.88);
+  playTone(88, 240, 'triangle', 0.17, 620, 38);
+  playTone(165, 140, 'sawtooth', 0.09, 625, 72);
+}
+
+export function playKillImpactSfx(loud: boolean, distanceRatio = 0): void {
+  const clamped = Number.isFinite(distanceRatio)
+    ? Math.max(0, Math.min(1, distanceRatio))
+    : 0;
+  const atten = 1 - 0.7 * clamped;
+  const peak = (loud ? 0.14 : 0.085) * atten;
+  playTone(loud ? 115 : 145, loud ? 210 : 135, 'sawtooth', peak, 0, 44);
+  playTone(loud ? 520 : 410, 90, 'square', peak * 0.5, 20, 180);
+  if (loud) {
+    playTone(86, 250, 'triangle', peak * 0.9, 85, 36);
+  }
+}

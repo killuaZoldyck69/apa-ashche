@@ -8,8 +8,6 @@ import {
   JOYSTICK_CONFIG,
   KILL_CONFIG,
   MAP_BOUNDS,
-  PATROL_CONFIG,
-  PATROL_WAYPOINTS,
   SABOTAGE_CONFIG,
   SABOTAGE_DEFINITIONS,
   SHAHBAGH_SPAWN,
@@ -33,7 +31,7 @@ import type {
   WardRoomState,
 } from '../../../server/src/rooms/WardRoom.js';
 import { useGameStore } from '../store/useGameStore';
-import { playKillCommotion, playStep } from '../utils/soundboard';
+import { playKillImpactSfx, playStep } from '../utils/soundboard';
 import {
   attachDebugWallsOverlay,
   isDebugWallsEnabled,
@@ -45,6 +43,15 @@ import {
   type BoundsRect,
 } from './drawConnectorsAndBackdrop';
 import { drawHatGraphics } from './drawHatGraphics';
+import {
+  createArmyPatrolVfx,
+  type ArmyPatrolVfx,
+} from './vfx/createArmyPatrolVfx';
+import {
+  createBusArsonFireVfx,
+  type BusArsonFireVfx,
+} from './vfx/createBusArsonFireVfx';
+import { createRealisticVfxTextures } from './vfx/createRealisticVfxTextures';
 import { drawNewZoneProcedural } from './drawNewZonesProcedural';
 import {
   createTransitAndToiletController,
@@ -225,11 +232,9 @@ export class CourtyardScene extends Phaser.Scene {
     side: number;
   }> = [];
   private lastCommotionSeq = 0;
-  private patrolContainer: Phaser.GameObjects.Container | null = null;
-  private patrolBodyGroup: Phaser.GameObjects.Container | null = null;
-  private patrolSweepGraphics: Phaser.GameObjects.Graphics | null = null;
-  private patrolSirenRed: Phaser.GameObjects.Graphics | null = null;
-  private patrolSirenBlue: Phaser.GameObjects.Graphics | null = null;
+  private lastLocalKillFlashSeq = 0;
+  private busArsonFireVfx: BusArsonFireVfx | null = null;
+  private armyPatrolVfx: ArmyPatrolVfx | null = null;
   private blackoutMaskCitizen: Phaser.GameObjects.Image | null = null;
   private blackoutMaskSleeper: Phaser.GameObjects.Image | null = null;
   private blackoutFill: Phaser.GameObjects.Graphics | null = null;
@@ -566,7 +571,9 @@ export class CourtyardScene extends Phaser.Scene {
     this.cctvLedGraphics = this.add.graphics();
     this.cctvLedGraphics.setDepth(4);
 
-    this.setupPatrolJeep();
+    createRealisticVfxTextures(this);
+    this.busArsonFireVfx = createBusArsonFireVfx(this);
+    this.armyPatrolVfx = createArmyPatrolVfx(this);
     this.setupBlackoutOverlay();
 
     this.cameras.main.setBounds(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
@@ -2148,98 +2155,6 @@ export class CourtyardScene extends Phaser.Scene {
     canvasTex.refresh();
   }
 
-  private setupPatrolJeep(): void {
-    const startWp = PATROL_WAYPOINTS[0];
-    const container = this.add.container(startWp.x, startWp.y);
-    container.setDepth(10 + startWp.y * 0.001 + 0.0005);
-    container.setVisible(false);
-
-    const sweep = this.add.graphics();
-    container.add(sweep);
-
-    const bodyGroup = this.add.container(0, 0);
-
-    // Shadow
-    const shadow = this.add.graphics();
-    shadow.fillStyle(0x090d16, 0.35);
-    shadow.fillEllipse(0, 28, 128, 28);
-    bodyGroup.add(shadow);
-
-    // Olive-green armored jeep body
-    const jeep = this.add.graphics();
-    jeep.fillStyle(0x3f6212, 1);
-    jeep.lineStyle(3.5, 0x090d16, 1);
-    jeep.fillRoundedRect(-54, -22, 108, 44, 12);
-    jeep.strokeRoundedRect(-54, -22, 108, 44, 12);
-
-    // Rear spare wheel
-    jeep.fillStyle(0x1e293b, 1);
-    jeep.fillRoundedRect(-62, -10, 10, 20, 4);
-    jeep.strokeRoundedRect(-62, -10, 10, 20, 4);
-
-    // Lower dark trim
-    jeep.fillStyle(0x365314, 1);
-    jeep.fillRect(-50, 6, 100, 12);
-
-    // Windshield & side window
-    jeep.fillStyle(0x0f172a, 1);
-    jeep.fillRoundedRect(12, -15, 28, 18, 5);
-    jeep.strokeRoundedRect(12, -15, 28, 18, 5);
-    jeep.fillStyle(0x334155, 1);
-    jeep.fillRoundedRect(-36, -15, 42, 18, 5);
-    jeep.strokeRoundedRect(-36, -15, 42, 18, 5);
-
-    // Headlight
-    jeep.fillStyle(0xfef08a, 1);
-    jeep.fillRoundedRect(49, 2, 7, 10, 2);
-
-    // Wheels
-    jeep.fillStyle(0x0f172a, 1);
-    jeep.fillCircle(-32, 22, 11);
-    jeep.strokeCircle(-32, 22, 11);
-    jeep.fillCircle(32, 22, 11);
-    jeep.strokeCircle(32, 22, 11);
-    jeep.fillStyle(0x94a3b8, 1);
-    jeep.fillCircle(-32, 22, 4);
-    jeep.fillCircle(32, 22, 4);
-    bodyGroup.add(jeep);
-
-    // Alternating roof siren lights
-    const sirenRed = this.add.graphics();
-    sirenRed.fillStyle(0xef4444, 1);
-    sirenRed.lineStyle(2, 0x090d16, 1);
-    sirenRed.fillRoundedRect(-12, -31, 13, 9, 3);
-    sirenRed.strokeRoundedRect(-12, -31, 13, 9, 3);
-    bodyGroup.add(sirenRed);
-
-    const sirenBlue = this.add.graphics();
-    sirenBlue.fillStyle(0x3b82f6, 1);
-    sirenBlue.lineStyle(2, 0x090d16, 1);
-    sirenBlue.fillRoundedRect(1, -31, 13, 9, 3);
-    sirenBlue.strokeRoundedRect(1, -31, 13, 9, 3);
-    bodyGroup.add(sirenBlue);
-
-    container.add(bodyGroup);
-
-    const badge = this.add
-      .text(0, -45, 'ARMY PATROL', {
-        fontFamily: 'Space Mono, monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-        backgroundColor: '#090d16',
-        padding: { x: 5, y: 2 },
-      })
-      .setOrigin(0.5);
-    container.add(badge);
-
-    this.patrolContainer = container;
-    this.patrolBodyGroup = bodyGroup;
-    this.patrolSweepGraphics = sweep;
-    this.patrolSirenRed = sirenRed;
-    this.patrolSirenBlue = sirenBlue;
-  }
-
   private setupBlackoutOverlay(): void {
     this.createBlackoutTexture('blackout_220', 220);
     this.createBlackoutTexture('blackout_340', 340);
@@ -2282,33 +2197,11 @@ export class CourtyardScene extends Phaser.Scene {
       }
     }
 
-    // Bus Arson pulsing cartoon flames over the red-and-green BRTC bus roof/hood
+    // Crisis fix console beacons (Bus Arson volumetric fire + petrol slick are rendered by BusArsonFireVfx)
     if (this.arsonGraphics) {
       this.arsonGraphics.clear();
       if (activeSabotage === 'bus_arson') {
         const bz = getZoneMeta('bus_stand');
-        const bx = bz.x + bz.w * 0.69;
-        const by = bz.y + bz.h * 0.29;
-        const flicker = Math.sin(time * 0.015) * 8;
-        const flicker2 = Math.cos(time * 0.021) * 7;
-        const flames = [
-          { x: bx - 36, y: by + 12, r: 28 + flicker },
-          { x: bx, y: by - 4, r: 38 + flicker2 },
-          { x: bx + 34, y: by - 14, r: 26 + flicker },
-        ];
-        for (const f of flames) {
-          this.arsonGraphics.fillStyle(0xef4444, 0.88);
-          this.arsonGraphics.fillCircle(f.x, f.y, f.r);
-          this.arsonGraphics.fillStyle(0xf97316, 0.9);
-          this.arsonGraphics.fillCircle(f.x, f.y - 6, f.r * 0.68);
-          this.arsonGraphics.fillStyle(0xfef08a, 0.95);
-          this.arsonGraphics.fillCircle(f.x, f.y - 10, f.r * 0.36);
-        }
-        // Subtle rising smoke puff
-        const smokeOffset = (time * 0.04) % 40;
-        this.arsonGraphics.fillStyle(0x1e293b, 0.35 * (1 - smokeOffset / 40));
-        this.arsonGraphics.fillCircle(bx - 6, by - 28 - smokeOffset, 18 + smokeOffset * 0.35);
-
         // Pulsing red defuse beacon around bus_arson_spot
         const arsonSpot = getInteractableById('bus_arson_spot');
         const ax = arsonSpot?.x ?? bz.x + 420;
@@ -2406,6 +2299,7 @@ export class CourtyardScene extends Phaser.Scene {
       myHiddenInToiletId,
       lastTransitArrival,
       lastKillCommotion,
+      localKillFlashSeq,
       lastVentPuff,
       activeSabotage,
     } = useGameStore.getState();
@@ -2495,7 +2389,15 @@ export class CourtyardScene extends Phaser.Scene {
       }
     }
 
-    // React to Kill Commotion (spatial SFX + shockwave ring; no killer ID)
+    // Subtle micro-shake when local player triggers a kill
+    if (localKillFlashSeq !== this.lastLocalKillFlashSeq) {
+      this.lastLocalKillFlashSeq = localKillFlashSeq;
+      if (localKillFlashSeq > 0) {
+        this.cameras.main.shake(130, 0.005);
+      }
+    }
+
+    // React to Kill Commotion (distance-attenuated SFX + comic starburst at Depth 22; no killer ID)
     if (lastKillCommotion && lastKillCommotion.seq !== this.lastCommotionSeq) {
       this.lastCommotionSeq = lastKillCommotion.seq;
       const dist = Math.hypot(
@@ -2503,7 +2405,8 @@ export class CourtyardScene extends Phaser.Scene {
         lastKillCommotion.y - (camView.y + camView.height / 2),
       );
       if (dist <= lastKillCommotion.radiusPx) {
-        playKillCommotion(lastKillCommotion.loud);
+        const ratio = Math.min(1, dist / Math.max(1, lastKillCommotion.radiusPx));
+        playKillImpactSfx(lastKillCommotion.loud, ratio);
       }
       if (
         isRectInView({
@@ -2513,18 +2416,66 @@ export class CourtyardScene extends Phaser.Scene {
           h: 200,
         })
       ) {
-        const ring = this.add.graphics();
-        ring.setPosition(lastKillCommotion.x, lastKillCommotion.y);
-        ring.setDepth(19.1);
-        ring.lineStyle(lastKillCommotion.loud ? 7 : 5, 0xef4444, 0.9);
-        ring.strokeCircle(0, 0, 20);
+        const burst = this.add.graphics();
+        burst.setPosition(lastKillCommotion.x, lastKillCommotion.y);
+        burst.setDepth(22);
+
+        // Expanding dust ring
+        burst.lineStyle(lastKillCommotion.loud ? 6 : 4, 0xe9e5da, 0.85);
+        burst.strokeCircle(0, 0, lastKillCommotion.loud ? 54 : 40);
+
+        // 8-point jagged comic starburst polygon (#C84B3B fill, #E9E5DA inner flash, #090d16 stroke)
+        const outerPts: Phaser.Math.Vector2[] = [];
+        const innerPts: Phaser.Math.Vector2[] = [];
+        const outerR = lastKillCommotion.loud ? 58 : 44;
+        const midR = lastKillCommotion.loud ? 30 : 22;
+        for (let i = 0; i < 16; i += 1) {
+          const angle = (i / 16) * Math.PI * 2;
+          const r = i % 2 === 0 ? outerR : midR;
+          outerPts.push(new Phaser.Math.Vector2(Math.cos(angle) * r, Math.sin(angle) * r));
+          innerPts.push(
+            new Phaser.Math.Vector2(
+              Math.cos(angle) * r * 0.56,
+              Math.sin(angle) * r * 0.56,
+            ),
+          );
+        }
+        burst.fillStyle(0xc84b3b, 0.96);
+        burst.fillPoints(outerPts, true);
+        burst.lineStyle(4, 0x090d16, 1);
+        burst.strokePoints(outerPts, true);
+        burst.fillStyle(0xe9e5da, 0.95);
+        burst.fillPoints(innerPts, true);
+
+        burst.setScale(0.3);
         this.tweens.add({
-          targets: ring,
-          scale: lastKillCommotion.loud ? 4.2 : 2.8,
+          targets: burst,
+          scale: 1.25,
           alpha: 0,
-          duration: lastKillCommotion.loud ? 650 : 480,
+          duration: 420,
           ease: 'Cubic.easeOut',
-          onComplete: () => ring.destroy(),
+          onComplete: () => burst.destroy(),
+        });
+
+        const popLabel = lastKillCommotion.loud ? 'গণ্ডগোল!' : 'গুম!';
+        const popText = this.add
+          .text(lastKillCommotion.x, lastKillCommotion.y - 12, popLabel, {
+            fontFamily: 'Hind Siliguri, Fredoka, sans-serif',
+            fontSize: lastKillCommotion.loud ? '28px' : '22px',
+            fontStyle: 'bold',
+            color: lastKillCommotion.loud ? '#fef08a' : '#ffffff',
+            stroke: '#090d16',
+            strokeThickness: 6,
+          })
+          .setOrigin(0.5)
+          .setDepth(24);
+        this.tweens.add({
+          targets: popText,
+          y: lastKillCommotion.y - 38,
+          alpha: 0,
+          duration: 550,
+          ease: 'Cubic.easeOut',
+          onComplete: () => popText.destroy(),
         });
       }
     }
@@ -2878,41 +2829,43 @@ export class CourtyardScene extends Phaser.Scene {
     this.boomGateController?.update(dtSec, alivePlayerPositions, isRectInView);
     this.transitToiletController?.update(time, occupiedToiletIds, isRectInView);
 
-    // Update AI Army Patrol Jeep interpolation & pulsing sweep radius
-    const roomState = useGameStore.getState().room?.state;
-    if (this.patrolContainer && this.patrolBodyGroup && this.patrolSweepGraphics) {
-      const patrolActive = Boolean(roomState?.patrolActive) && phase === 'street';
-      this.patrolContainer.setVisible(patrolActive);
-      if (patrolActive && roomState) {
-        const tx = roomState.patrolX;
-        const ty = roomState.patrolY;
-        const dxp = tx - this.patrolContainer.x;
-        const dyp = ty - this.patrolContainer.y;
-        if (dxp * dxp + dyp * dyp > 300 * 300) {
-          this.patrolContainer.setPosition(tx, ty);
-        } else {
-          this.patrolContainer.setPosition(
-            Phaser.Math.Linear(this.patrolContainer.x, tx, alpha),
-            Phaser.Math.Linear(this.patrolContainer.y, ty, alpha),
-          );
-        }
-        this.patrolContainer.setDepth(
-          10 + this.patrolContainer.y * 0.001 + 0.0005,
-        );
-        this.patrolBodyGroup.setScale(roomState.patrolFacingLeft ? -1 : 1, 1);
+    // Update realistic Bus Arson fire/petrol slick & Army Patrol Jeep VFX (Spec 012 culled)
+    const storeForVfx = useGameStore.getState();
+    const roomState = storeForVfx.room?.state;
+    const camCenterX = camView.x + camView.width / 2;
+    const camCenterY = camView.y + camView.height / 2;
 
-        const pPulse = 0.5 + 0.5 * Math.sin(time * 0.008);
-        this.patrolSweepGraphics.clear();
-        this.patrolSweepGraphics.fillStyle(0xf59e0b, 0.09 + pPulse * 0.05);
-        this.patrolSweepGraphics.fillCircle(0, 4, PATROL_CONFIG.SWEEP_RADIUS);
-        this.patrolSweepGraphics.lineStyle(4, 0xef4444, 0.45 + pPulse * 0.35);
-        this.patrolSweepGraphics.strokeCircle(0, 4, PATROL_CONFIG.SWEEP_RADIUS);
+    this.busArsonFireVfx?.update({
+      active: phase === 'street' && storeForVfx.activeSabotage === 'bus_arson',
+      sabotageEndsAt: storeForVfx.sabotageEndsAt,
+      nowMs,
+      time,
+      deltaMs: delta,
+      viewMinX,
+      viewMaxX,
+      viewMinY,
+      viewMaxY,
+      camCenterX,
+      camCenterY,
+    });
 
-        const flashRed = Math.floor(time / 220) % 2 === 0;
-        this.patrolSirenRed?.setAlpha(flashRed ? 1 : 0.35);
-        this.patrolSirenBlue?.setAlpha(flashRed ? 0.35 : 1);
-      }
-    }
+    this.armyPatrolVfx?.update({
+      active: Boolean(roomState?.patrolActive) && phase === 'street',
+      targetX: roomState?.patrolX ?? 0,
+      targetY: roomState?.patrolY ?? 0,
+      isBlackout: storeForVfx.activeSabotage === 'desco_blackout',
+      lastCurfewStoppedAt: storeForVfx.lastCurfewStoppedAt,
+      nowMs,
+      time,
+      deltaMs: delta,
+      alpha,
+      viewMinX,
+      viewMaxX,
+      viewMinY,
+      viewMaxY,
+      camCenterX,
+      camCenterY,
+    });
 
     if (canMove) {
       this.updateProximityHighlight(time);
@@ -3624,6 +3577,10 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.debugCleanup?.();
     this.debugCleanup = null;
+    this.busArsonFireVfx?.destroy();
+    this.busArsonFireVfx = null;
+    this.armyPatrolVfx?.destroy();
+    this.armyPatrolVfx = null;
     this.metroController?.destroy();
     this.metroController = null;
     this.karwanTrainController?.destroy();

@@ -41,6 +41,7 @@ import {
   type RadarStatePayload,
   type RoleAssignedPayload,
   type RoleId,
+  type RoleRevealPayload,
   type SabotageFixReadyPayload,
   type SabotageKind,
   type SetCosmeticsPayload,
@@ -52,6 +53,7 @@ import {
   type TransitArrivalPayload,
   type TransitLogSummary,
   type VentPuffPayload,
+  type YouWereKilledPayload,
   type ZoneId,
   getTransitStationById,
 } from '@apa-ashche/shared';
@@ -152,6 +154,9 @@ interface GameStoreState {
   isKilled: boolean;
   emergencyCallsLeft: number;
   myRole: RoleId | null;
+  roleRevealPayload: RoleRevealPayload | null;
+  killCutscene: (YouWereKilledPayload & { receivedAt: number }) | null;
+  localKillFlashSeq: number;
   teammates: Array<{ sessionId: string; name: string }>;
   impostorCount: number;
   muscleCount: number;
@@ -172,6 +177,7 @@ interface GameStoreState {
   patrolActive: boolean;
   patrolX: number;
   patrolY: number;
+  lastCurfewStoppedAt: number;
   activeBazaarEvent: BazaarEventKind | '';
   bazaarEventEndsAt: number;
   curfewFrozenUntil: number;
@@ -270,6 +276,9 @@ interface GameStoreState {
   setVentPickerOriginId: (originVentId: string | null) => void;
   skimChada: () => void;
   killPlayer: (targetSessionId: string) => void;
+  clearKillCutscene: () => void;
+  setDevRoleRevealPreview: (payload: RoleRevealPayload | null) => void;
+  setDevKillCutscenePreview: (payload: YouWereKilledPayload | null) => void;
   reportBody: (bodyId: string) => void;
   callBoithok: () => void;
   castVote: (target: string) => void;
@@ -310,6 +319,7 @@ let reconnectEpoch = 0;
 let arrivalSeq = 0;
 let commotionSeq = 0;
 let ventPuffSeq = 0;
+let localKillFlashCounter = 0;
 
 function saveReconnectSession(token: string, roomCode: string, name: string): void {
   if (!token) return;
@@ -452,6 +462,9 @@ const DEFAULT_MATCH_STATE = {
   isKilled: false,
   emergencyCallsLeft: 1,
   myRole: null as RoleId | null,
+  roleRevealPayload: null as RoleRevealPayload | null,
+  killCutscene: null as (YouWereKilledPayload & { receivedAt: number }) | null,
+  localKillFlashSeq: 0,
   teammates: [] as Array<{ sessionId: string; name: string }>,
   impostorCount: 0,
   muscleCount: 0,
@@ -473,6 +486,7 @@ const DEFAULT_MECHANICS_STATE = {
   patrolActive: false,
   patrolX: PATROL_WAYPOINTS[0].x,
   patrolY: PATROL_WAYPOINTS[0].y,
+  lastCurfewStoppedAt: 0,
   activeBazaarEvent: '' as BazaarEventKind | '',
   bazaarEventEndsAt: 0,
   curfewFrozenUntil: 0,
@@ -581,6 +595,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           set({
             phase: nextPhase,
             myRole: null,
+            roleRevealPayload: null,
+            killCutscene: null,
             teammates: [],
             impostorCount: 0,
             muscleCount: 0,
@@ -610,6 +626,12 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         ) {
           set({
             phase: nextPhase,
+            ...(nextPhase !== 'role_reveal' ? { roleRevealPayload: null } : {}),
+            ...(nextPhase === 'boithok' ||
+            nextPhase === 'ejection' ||
+            nextPhase === 'ended'
+              ? { killCutscene: null }
+              : {}),
             isMapOpen: false,
             isCctvOpen: false,
             isRadarOpen: false,
@@ -620,6 +642,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         } else {
           set({
             phase: nextPhase,
+            roleRevealPayload: null,
             myVoteTarget: null,
             myHasVoted: false,
             ejectionResult: null,
@@ -940,6 +963,27 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const offRoleReveal = room.onMessage(
+      SERVER_MESSAGES.ROLE_REVEAL_PAYLOAD,
+      (payload: RoleRevealPayload) => {
+        set({ roleRevealPayload: payload });
+      },
+    );
+
+    const offYouWereKilled = room.onMessage(
+      SERVER_MESSAGES.YOU_WERE_KILLED,
+      (payload: YouWereKilledPayload) => {
+        set({
+          killCutscene: { ...payload, receivedAt: Date.now() },
+          activeModal: null,
+          isMapOpen: false,
+          isCctvOpen: false,
+          isRadarOpen: false,
+          ventPickerOriginId: null,
+        });
+      },
+    );
+
     const offKillCommotion = room.onMessage(
       SERVER_MESSAGES.KILL_COMMOTION,
       (payload: KillCommotionPayload) => {
@@ -1148,6 +1192,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       SERVER_MESSAGES.CURFEW_STOPPED,
       (payload: CurfewStoppedPayload) => {
         playPatrolSiren();
+        set({ lastCurfewStoppedAt: Date.now() });
         if (payload.sessionId === room.sessionId) {
           set({
             curfewFrozenUntil: payload.releasedAt,
@@ -1200,6 +1245,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
     cleanups.push(
       offRole,
+      offRoleReveal,
+      offYouWereKilled,
       offEnded,
       offError,
       offTaskSync,
@@ -1713,9 +1760,25 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     if (!room) return;
     try {
       room.send(CLIENT_MESSAGES.KILL_PLAYER, { targetSessionId });
+      localKillFlashCounter += 1;
+      set({ localKillFlashSeq: localKillFlashCounter });
     } catch {
       get().showToast('Failed to eliminate target.', 'danger');
     }
+  },
+
+  clearKillCutscene: () => {
+    set({ killCutscene: null });
+  },
+
+  setDevRoleRevealPreview: (payload) => {
+    set({ roleRevealPayload: payload });
+  },
+
+  setDevKillCutscenePreview: (payload) => {
+    set({
+      killCutscene: payload ? { ...payload, receivedAt: Date.now() } : null,
+    });
   },
 
   reportBody: (bodyId) => {

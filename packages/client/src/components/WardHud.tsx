@@ -97,6 +97,7 @@ export function WardHud() {
   const ventReadyAt = useGameStore((s) => s.ventReadyAt);
   const chadaReadyAt = useGameStore((s) => s.chadaReadyAt);
   const killReadyAtMs = useGameStore((s) => s.killReadyAtMs);
+  const localKillFlashSeq = useGameStore((s) => s.localKillFlashSeq);
   const secondaryReadyAtMs = useGameStore((s) => s.secondaryReadyAtMs);
   const secondaryUsesLeft = useGameStore((s) => s.secondaryUsesLeft);
   const modiFunds = useGameStore((s) => s.modiFunds);
@@ -150,6 +151,14 @@ export function WardHud() {
   const [tasksExpanded, setTasksExpanded] = useState(() => !isCompactViewport());
   const prevCompactRef = useRef(isCompact);
   const [nowTs, setNowTs] = useState(() => Date.now());
+  const [killFlashActive, setKillFlashActive] = useState(false);
+
+  useEffect(() => {
+    if (localKillFlashSeq === 0) return;
+    setKillFlashActive(true);
+    const id = window.setTimeout(() => setKillFlashActive(false), 320);
+    return () => window.clearTimeout(id);
+  }, [localKillFlashSeq]);
 
   useEffect(() => {
     if (isCompact && !prevCompactRef.current) {
@@ -1322,8 +1331,8 @@ export function WardHud() {
                 disabled={!canKillHere}
                 className={
                   canKillHere
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
-                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/75 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${killFlashActive ? 'ring-4 ring-yellow-300' : ''}`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/75 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16] ${killFlashActive ? 'ring-4 ring-yellow-300' : ''}`
                 }
               >
                 <Skull className={actionIconSize} />

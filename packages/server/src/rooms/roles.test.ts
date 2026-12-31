@@ -5,9 +5,11 @@ import {
   HAT_OPTIONS,
   KILL_CONFIG,
   MUSCLE_WEALTH_TARGET_TK,
+  ROLE_REVEAL_DURATION_MS,
   ROOM_CONSTANTS,
   assignMatchRoles,
   assignPhase1Roles,
+  buildRoleRevealPayload,
   computeStaggeredKillReadyAt,
   evaluateWinCondition,
   getEffectivePlayerSpeed,
@@ -289,4 +291,48 @@ test('KILL_CONFIG lobby scaling, cooldowns, stagger floor, and speed modifiers',
       getEffectivePlayerSpeed(240, 'fuel_hike', { isAdrenaline: true }) - 269 * 0.88,
     ) < 1e-6,
   );
+});
+
+test('ROLE_REVEAL_DURATION_MS is 5500ms and buildRoleRevealPayload never leaks hidden roles', () => {
+  assert.equal(ROLE_REVEAL_DURATION_MS, 5_500);
+
+  const roster = [
+    { sessionId: 'c1', name: 'Rahim', color: '#3b82f6', hatId: 'police_cap', role: 'db_inspector' as RoleId },
+    { sessionId: 'c2', name: 'Karim', color: '#22c55e', hatId: 'none', role: 'citizen' as RoleId },
+    { sessionId: 'i1', name: 'Apa', color: '#ef4444', hatId: 'neta_shades', role: 'sheikh_hasina' as RoleId },
+    { sessionId: 'i2', name: 'BCL', color: '#f97316', hatId: 'none', role: 'chhatra_league' as RoleId },
+    { sessionId: 'm1', name: 'Mastan', color: '#eab308', hatId: 'none', role: 'muscle' as RoleId },
+  ];
+
+  // Coalition viewer: all 5 players, viewer first, ZERO role properties on any entry
+  const coalPayload = buildRoleRevealPayload('c1', roster);
+  assert.equal(coalPayload.myRole, 'db_inspector');
+  assert.equal(coalPayload.myFaction, 'coalition');
+  assert.equal(coalPayload.impostorCount, 2);
+  assert.equal(coalPayload.durationMs, 5_500);
+  assert.equal(coalPayload.lineup.length, 5);
+  assert.equal(coalPayload.lineup[0].sessionId, 'c1');
+  for (const m of coalPayload.lineup) {
+    assert.equal('role' in m, false, `Coalition payload leaked role on ${m.sessionId}`);
+  }
+
+  // Syndicate (muscle) viewer: ONLY self, ZERO role properties
+  const synPayload = buildRoleRevealPayload('m1', roster);
+  assert.equal(synPayload.myRole, 'muscle');
+  assert.equal(synPayload.myFaction, 'syndicate');
+  assert.equal(synPayload.impostorCount, 2);
+  assert.equal(synPayload.lineup.length, 1);
+  assert.equal(synPayload.lineup[0].sessionId, 'm1');
+  assert.equal('role' in synPayload.lineup[0], false);
+
+  // Impostor viewer: ONLY Impostors, viewer first, teammate roles populated
+  const impPayload = buildRoleRevealPayload('i2', roster);
+  assert.equal(impPayload.myRole, 'chhatra_league');
+  assert.equal(impPayload.myFaction, 'underground');
+  assert.equal(impPayload.impostorCount, 2);
+  assert.equal(impPayload.lineup.length, 2);
+  assert.equal(impPayload.lineup[0].sessionId, 'i2');
+  assert.equal(impPayload.lineup[0].role, 'chhatra_league');
+  assert.equal(impPayload.lineup[1].sessionId, 'i1');
+  assert.equal(impPayload.lineup[1].role, 'sheikh_hasina');
 });

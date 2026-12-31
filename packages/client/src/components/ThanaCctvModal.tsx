@@ -242,27 +242,57 @@ function ZoneCameraFeed({
                 </>
               )}
               {activeSabotage === 'bus_arson' && (
-                <g>
+                <g transform={`translate(${zone.x + zone.w * 0.69}, ${zone.y + zone.h * 0.29})`}>
+                  {/* Warm flickering ground glow */}
+                  <ellipse
+                    cx="0"
+                    cy="24"
+                    rx={pulseTick % 2 === 0 ? 116 : 98}
+                    ry={pulseTick % 2 === 0 ? 58 : 48}
+                    fill="#ff7a18"
+                    fillOpacity="0.28"
+                  />
+                  {/* Dark petrol slick */}
+                  <ellipse cx="-6" cy="26" rx="76" ry="26" fill="#121318" fillOpacity="0.78" />
+                  <ellipse cx="-4" cy="26" rx="70" ry="22" fill="none" stroke="#ff7a18" strokeWidth="4" strokeOpacity="0.8" />
+                  {/* Rising smoke puffs */}
                   <circle
-                    cx={zone.x + zone.w * 0.69}
-                    cy={zone.y + zone.h * 0.29}
-                    r={pulseTick % 2 === 0 ? 64 : 54}
+                    cx={pulseTick % 2 === 0 ? 12 : 20}
+                    cy={pulseTick % 2 === 0 ? -48 : -64}
+                    r="28"
+                    fill="#334155"
+                    fillOpacity="0.52"
+                  />
+                  <circle
+                    cx={pulseTick % 2 === 0 ? -18 : -10}
+                    cy={pulseTick % 2 === 0 ? -68 : -84}
+                    r="34"
+                    fill="#475569"
+                    fillOpacity="0.38"
+                  />
+                  {/* Layered flickering SVG flame tongues */}
+                  <path
+                    d={
+                      pulseTick % 2 === 0
+                        ? 'M -46 22 Q -52 -18 -24 -44 Q -10 -12 0 -62 Q 16 -22 28 -48 Q 52 -16 44 22 Z'
+                        : 'M -44 22 Q -46 -26 -20 -52 Q -4 -16 4 -56 Q 22 -24 32 -40 Q 50 -10 42 22 Z'
+                    }
                     fill="#ef4444"
-                    fillOpacity="0.88"
-                  />
-                  <circle
-                    cx={zone.x + zone.w * 0.69 - 32}
-                    cy={zone.y + zone.h * 0.29 + 12}
-                    r="42"
-                    fill="#f97316"
-                    fillOpacity="0.9"
-                  />
-                  <circle
-                    cx={zone.x + zone.w * 0.69 + 28}
-                    cy={zone.y + zone.h * 0.29 - 10}
-                    r="38"
-                    fill="#fef08a"
                     fillOpacity="0.92"
+                  />
+                  <path
+                    d={
+                      pulseTick % 2 === 0
+                        ? 'M -30 22 Q -32 -8 -14 -28 Q 0 -4 8 -40 Q 20 -12 28 22 Z'
+                        : 'M -28 22 Q -24 -14 -10 -34 Q 2 -8 12 -32 Q 22 -8 26 22 Z'
+                    }
+                    fill="#f97316"
+                    fillOpacity="0.95"
+                  />
+                  <path
+                    d="M -16 22 Q -12 0 0 -18 Q 12 -2 16 22 Z"
+                    fill="#fef08a"
+                    fillOpacity="0.96"
                   />
                 </g>
               )}

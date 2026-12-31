@@ -1,0 +1,132 @@
+.kc-speedlines {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.14) 0deg 6deg,
+    transparent 6deg 18deg
+  );
+  animation: kc-spin 1.8s linear infinite;
+}
+
+@keyframes kc-spin {
+  from { transform: rotate(0deg) scale(1.3); }
+  to { transform: rotate(360deg) scale(1.3); }
+}
+
+@keyframes kc-letterbox-top {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes kc-letterbox-bottom {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes kc-flash {
+  0%, 48% { opacity: 0; }
+  58% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+@keyframes kc-door-left {
+  0%, 15% { transform: translateX(-110%); }
+  65% { transform: translateX(-2%); }
+  75% { transform: translateX(0%); }
+  100% { transform: translateX(0%); }
+}
+
+@keyframes kc-door-right {
+  0%, 15% { transform: translateX(110%); }
+  65% { transform: translateX(2%); }
+  75% { transform: translateX(0%); }
+  100% { transform: translateX(0%); }
+}
+
+@keyframes kc-sandal-spin {
+  0%, 55% { opacity: 0; transform: translate(0, -10px) rotate(0deg) scale(0.5); }
+  68% { opacity: 1; transform: translate(0, 12px) rotate(160deg) scale(1.1); }
+  100% { opacity: 1; transform: translate(8px, 34px) rotate(340deg) scale(1); }
+}
+
+@keyframes kc-dash-in {
+  0% { transform: translateX(-220px) skewX(-16deg); opacity: 0; }
+  30% { opacity: 1; }
+  55% { transform: translateX(-12px) skewX(-8deg); opacity: 1; }
+  72% { transform: translateX(8px) skewX(6deg); }
+  100% { transform: translateX(48px) skewX(0deg); opacity: 1; }
+}
+
+@keyframes kc-victim-bonk {
+  0%, 50% { transform: translateX(0) rotate(0deg); }
+  62% { transform: translateX(34px) rotate(16deg) scale(0.96, 1.06); }
+  80% { transform: translateX(22px) rotate(10deg); }
+  100% { transform: translateX(26px) rotate(14deg); }
+}
+
+@keyframes kc-star-orbit {
+  0%, 52% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  66% { opacity: 1; transform: scale(1) rotate(90deg); }
+  100% { opacity: 1; transform: scale(1) rotate(360deg); }
+}
+
+@keyframes kc-stamp-slam {
+  0%, 40% { opacity: 0; transform: translateY(-220px) scale(2.2) rotate(-18deg); }
+  64% { opacity: 1; transform: translateY(0) scale(0.95) rotate(-8deg); }
+  76% { opacity: 1; transform: translateY(-6px) scale(1.04) rotate(-8deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(-8deg); }
+}
+
+@keyframes kc-victim-flatten {
+  0%, 60% { opacity: 1; filter: none; transform: scale(1); }
+  72% { opacity: 0.72; filter: hue-rotate(155deg) saturate(1.8); transform: scale(1.12, 0.78); }
+  100% { opacity: 0.6; filter: hue-rotate(155deg) saturate(1.6) brightness(1.25); transform: scale(1.04, 0.86); }
+}
+
+@keyframes kc-burst-pop {
+  0%, 48% { opacity: 0; transform: scale(0.2) rotate(-20deg); }
+  62% { opacity: 1; transform: scale(1.25) rotate(8deg); }
+  80% { opacity: 1; transform: scale(0.96) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(5deg); }
+}
+
+@keyframes kc-shake {
+  0%, 58%, 100% { transform: translate(0, 0); }
+  64% { transform: translate(-10px, 6px); }
+  70% { transform: translate(10px, -6px); }
+  76% { transform: translate(-6px, -4px); }
+  82% { transform: translate(6px, 4px); }
+}
+
+.kc-bar-top { animation: kc-letterbox-top 0.22s ease-out forwards; }
+.kc-bar-bottom { animation: kc-letterbox-bottom 0.22s ease-out forwards; }
+.kc-flash-overlay { animation: kc-flash 1.1s ease-out forwards; }
+.kc-door-l { animation: kc-door-left 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kc-door-r { animation: kc-door-right 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kc-sandal { animation: kc-sandal-spin 1.15s ease-out forwards; }
+.kc-dasher { animation: kc-dash-in 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kc-bonk { animation: kc-victim-bonk 1s ease-out forwards; }
+.kc-stars { animation: kc-star-orbit 1.8s linear forwards; }
+.kc-stamp { animation: kc-stamp-slam 1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kc-flatten { animation: kc-victim-flatten 1.1s ease-out forwards; }
+.kc-burst { animation: kc-burst-pop 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kc-stage-shake { animation: kc-shake 1.05s ease-in-out forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kc-speedlines,
+  .kc-bar-top,
+  .kc-bar-bottom,
+  .kc-flash-overlay,
+  .kc-door-l,
+  .kc-door-r,
+  .kc-sandal,
+  .kc-dasher,
+  .kc-bonk,
+  .kc-stars,
+  .kc-stamp,
+  .kc-flatten,
+  .kc-burst,
+  .kc-stage-shake {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
