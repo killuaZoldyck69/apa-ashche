@@ -19,6 +19,7 @@ import { BusJamModal } from './BusJamModal';
 import { CarromBoardModal } from './CarromBoardModal';
 import { ConeDrillModal } from './ConeDrillModal';
 import { CustomsXrayModal } from './CustomsXrayModal';
+import { DescoBreakerModal } from './DescoBreakerModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
@@ -92,6 +93,8 @@ export function TaskModalHost() {
       return <ShahbaghGraffitiModal />;
     case 'hsia_customs_scan':
       return <CustomsXrayModal />;
+    case 'desco_master_breaker':
+      return <DescoBreakerModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
