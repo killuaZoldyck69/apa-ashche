@@ -25,6 +25,7 @@ import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
 import { RooppurGridTripModal } from './RooppurGridTripModal';
+import { SadarLaunchModal } from './SadarLaunchModal';
 import { ShahbaghGraffitiModal } from './ShahbaghGraffitiModal';
 import { ShredderRescueModal } from './ShredderRescueModal';
 import { TcbOilModal } from './TcbOilModal';
@@ -104,6 +105,8 @@ export function TaskModalHost() {
       return <ShredderRescueModal />;
     case 'tong_brew_tea':
       return <TeaPourModal />;
+    case 'sadar_cargo_manifest':
+      return <SadarLaunchModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
@@ -167,6 +170,14 @@ export function TaskModalHost() {
         if (activeStep?.interactableId === 'wasa_pressure_valve') {
           return (
             <WasaPipeModal
+              taskId={taskId}
+              subtitleBn={activeStep.titleBn}
+            />
+          );
+        }
+        if (activeStep?.interactableId === 'sadar_cargo_manifest') {
+          return (
+            <SadarLaunchModal
               taskId={taskId}
               subtitleBn={activeStep.titleBn}
             />
