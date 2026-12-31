@@ -15,6 +15,7 @@ import { SabotageMenu } from '../SabotageMenu';
 import { TransitModal } from '../TransitModal';
 import { WardrobeModal } from '../WardrobeModal';
 import { BusArsonDefuseModal } from './BusArsonDefuseModal';
+import { CarromBoardModal } from './CarromBoardModal';
 import { ConeDrillModal } from './ConeDrillModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
@@ -80,6 +81,8 @@ export function TaskModalHost() {
       return <TongiInformantModal />;
     case 'tongi_mazar_candle':
       return <TongiMazarCandleModal />;
+    case 'tong_carrom_board':
+      return <CarromBoardModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
