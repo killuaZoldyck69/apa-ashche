@@ -28,6 +28,7 @@ import { RooppurGridTripModal } from './RooppurGridTripModal';
 import { ShahbaghGraffitiModal } from './ShahbaghGraffitiModal';
 import { TcbOilModal } from './TcbOilModal';
 import { WasaFloodFixModal } from './WasaFloodFixModal';
+import { WasaPipeModal } from './WasaPipeModal';
 import { AuditStampTemplate } from './templates/AuditStampTemplate';
 import { ChoiceDialogueTemplate } from './templates/ChoiceDialogueTemplate';
 import { ClearSweepTemplate } from './templates/ClearSweepTemplate';
@@ -95,6 +96,8 @@ export function TaskModalHost() {
       return <CustomsXrayModal />;
     case 'desco_master_breaker':
       return <DescoBreakerModal />;
+    case 'wasa_pressure_valve':
+      return <WasaPipeModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
@@ -150,6 +153,14 @@ export function TaskModalHost() {
         if (activeStep?.interactableId === 'hsia_customs_scan') {
           return (
             <CustomsXrayModal
+              taskId={taskId}
+              subtitleBn={activeStep.titleBn}
+            />
+          );
+        }
+        if (activeStep?.interactableId === 'wasa_pressure_valve') {
+          return (
+            <WasaPipeModal
               taskId={taskId}
               subtitleBn={activeStep.titleBn}
             />
