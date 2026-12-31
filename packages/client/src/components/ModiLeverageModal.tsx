@@ -26,7 +26,7 @@ export function ModiLeverageModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Diplomatic Leverage"
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-rose-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-4 border-outline bg-rose-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-2">
@@ -46,9 +46,9 @@ export function ModiLeverageModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -60,7 +60,7 @@ export function ModiLeverageModal() {
               useModiLeverage('supply_squeeze');
               setActiveModal(null);
             }}
-            className="flex w-full cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-outline bg-amber-300 p-4 text-left shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-55"
+            className="flex w-full cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-outline bg-amber-300 p-4 text-left shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55"
           >
             <TrendingUp className="mt-0.5 h-6 w-6 shrink-0 text-outline" />
             <div>
@@ -81,7 +81,7 @@ export function ModiLeverageModal() {
               useModiLeverage('grid_hold');
               setActiveModal(null);
             }}
-            className="flex w-full cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-outline bg-rose-600 p-4 text-left text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-55"
+            className="flex w-full cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-outline bg-rose-600 p-4 text-left text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55"
           >
             <ZapOff className="mt-0.5 h-6 w-6 shrink-0" />
             <div>

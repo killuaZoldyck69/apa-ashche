@@ -79,14 +79,14 @@ export function KillCutsceneOverlay() {
       onClick={() => {
         if (canSkip) clearKillCutscene();
       }}
-      className="pointer-events-auto fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#090d16] text-white select-none"
+      className="pointer-events-auto fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-outline text-white select-none"
     >
       {/* Letterbox bars */}
-      <div className="kc-bar-top pointer-events-none absolute top-0 right-0 left-0 h-14 bg-[#090d16] border-b-[3px] border-amber-400/50 sm:h-16" />
-      <div className="kc-bar-bottom pointer-events-none absolute right-0 bottom-0 left-0 h-14 bg-[#090d16] border-t-[3px] border-amber-400/50 sm:h-16" />
+      <div className="kc-bar-top pointer-events-none absolute top-0 right-0 left-0 h-14 bg-outline border-b-[3px] border-amber-400/50 sm:h-16" />
+      <div className="kc-bar-bottom pointer-events-none absolute right-0 bottom-0 left-0 h-14 bg-outline border-t-[3px] border-amber-400/50 sm:h-16" />
 
       {/* Center comic split-panel stage */}
-      <div className="kc-stage-shake relative flex h-[320px] w-full max-w-2xl items-center justify-center overflow-hidden rounded-3xl border-[4px] border-outline bg-[#C84B3B] shadow-[0_10px_0_0_rgba(0,0,0,0.6)] sm:h-[360px]">
+      <div className="kc-stage-shake relative flex h-80 w-full max-w-2xl items-center justify-center overflow-hidden rounded-3xl border-4 border-outline bg-[#C84B3B] shadow-[0_10px_0_0_rgba(0,0,0,0.6)] sm:h-90">
         <div className="kc-speedlines pointer-events-none absolute inset-0" />
         <div className="kc-flash-overlay pointer-events-none absolute inset-0 bg-amber-200" />
 
@@ -222,7 +222,7 @@ export function KillCutsceneOverlay() {
                   'radial-gradient(circle at 50% 48%, rgba(254,240,138,0.42) 0%, rgba(15,23,42,0.92) 60%)',
               }}
             />
-            <div className="kc-flatten relative z-10 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-4 shadow-[0_6px_0_0_#090d16]">
+            <div className="kc-flatten relative z-10 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-4 shadow-[0_6px_0_0_#090d16]">
               <BeanAvatarSvg color={killCutscene.victimColor} size={132} />
             </div>
 

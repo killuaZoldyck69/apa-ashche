@@ -64,7 +64,7 @@ export function TransitModal() {
       onClick={() => setActiveModal(null)}
     >
       <section
-        className="w-full max-w-lg rounded-3xl border-[4px] border-outline bg-amber-50 p-4 text-outline shadow-[0_8px_0_0_#090d16]"
+        className="w-full max-w-lg rounded-3xl border-4 border-outline bg-amber-50 p-4 text-outline shadow-[0_8px_0_0_#090d16]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -89,9 +89,9 @@ export function TransitModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close transit card"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -139,7 +139,7 @@ export function TransitModal() {
                 type="button"
                 disabled={disabled}
                 onClick={() => boardTransit(station.id, dest.id)}
-                className="flex min-h-[58px] cursor-pointer flex-col items-start justify-center rounded-2xl border-[3px] border-outline bg-white px-3.5 py-2 text-left shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-95 active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-14.5 cursor-pointer flex-col items-start justify-center rounded-2xl border-[3px] border-outline bg-white px-3.5 py-2 text-left shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-95 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
                 style={{ borderLeftWidth: '10px', borderLeftColor: netMeta.color }}
               >
                 <span className="font-display text-sm font-bold leading-tight text-outline">

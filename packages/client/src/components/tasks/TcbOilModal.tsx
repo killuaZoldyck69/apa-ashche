@@ -45,7 +45,7 @@ export function TcbOilModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Inspect LPG and Load TCB Oil"
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-orange-100 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-4 border-outline bg-orange-100 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -64,9 +64,9 @@ export function TcbOilModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -87,7 +87,7 @@ export function TcbOilModal() {
           onPointerCancel={() => setHolding(false)}
           onLostPointerCapture={() => setHolding(false)}
           disabled={done}
-          className="min-h-[56px] w-full cursor-pointer touch-none rounded-2xl border-[3px] border-outline bg-chada px-4 py-3 font-display text-base font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]"
+          className="min-h-14 w-full cursor-pointer touch-none rounded-2xl border-[3px] border-outline bg-chada px-4 py-3 font-display text-base font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5"
         >
           {done
             ? 'INSPECTED & LOADED! ✓'

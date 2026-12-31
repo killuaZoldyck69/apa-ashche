@@ -49,7 +49,7 @@ export function ChoiceDialogueTemplate({
         role="dialog"
         aria-modal="true"
         aria-label={def.label}
-        className={`max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline ${config.themeBg} p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5`}
+        className={`max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-4 border-outline ${config.themeBg} p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -65,9 +65,9 @@ export function ChoiceDialogueTemplate({
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -96,7 +96,7 @@ export function ChoiceDialogueTemplate({
               type="button"
               disabled={done}
               onClick={() => pick(c.isCorrect, c.roast)}
-              className="min-h-[48px] w-full cursor-pointer rounded-2xl border-[3px] border-outline bg-amber-100 px-3.5 py-2 text-left font-display text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] hover:bg-yellow-200 active:translate-y-[1px] disabled:opacity-50 sm:text-sm"
+              className="min-h-12 w-full cursor-pointer rounded-2xl border-[3px] border-outline bg-amber-100 px-3.5 py-2 text-left font-display text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] hover:bg-yellow-200 active:translate-y-px disabled:opacity-50 sm:text-sm"
             >
               {c.label}
             </button>

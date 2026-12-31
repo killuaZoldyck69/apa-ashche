@@ -818,7 +818,7 @@ export function TeaPourModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Sanoar Chacha Malai Cha"
-        className="flex max-h-[96dvh] w-full max-w-[560px] flex-col gap-2 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-140 flex-col gap-2 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Hanging Tong Order Slip */}
@@ -868,15 +868,15 @@ export function TeaPourModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Sanoar Chacha Banter Strip */}
         <div
-          className={`flex min-h-[36px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             isDone ? 'bg-emerald-300' : isStirStage ? 'bg-sky-100' : 'bg-amber-200'
           }`}
         >
@@ -894,7 +894,7 @@ export function TeaPourModal() {
             onPointerUp={handleCanvasPointerUp}
             onPointerCancel={handleCanvasPointerUp}
             style={{ touchAction: 'none' }}
-            className={`aspect-[500/330] w-full max-w-[520px] rounded-2xl border-[4px] border-outline bg-[#3b2517] shadow-[0_6px_0_0_#090d16] ${
+            className={`aspect-500/330 w-full max-w-130 rounded-2xl border-4 border-outline bg-[#3b2517] shadow-[0_6px_0_0_#090d16] ${
               isStirStage ? 'cursor-ew-resize' : isDone ? 'cursor-default' : 'cursor-pointer'
             }`}
           />
@@ -905,7 +905,7 @@ export function TeaPourModal() {
           <button
             type="button"
             onClick={handleManualStirTap}
-            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-sky-300 px-4 py-2 font-bangla text-sm font-black text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-12 w-full cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-sky-300 px-4 py-2 font-bangla text-sm font-black text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
             ← চামচ ডানে-বামে নাড়ুন → (অথবা ক্লিক / Space)
           </button>
@@ -920,7 +920,7 @@ export function TeaPourModal() {
             }}
             onPointerUp={() => setHold(false)}
             onPointerCancel={() => setHold(false)}
-            className={`flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline px-4 py-2 font-bangla text-sm font-black text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-55 ${
+            className={`flex min-h-12 w-full cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline px-4 py-2 font-bangla text-sm font-black text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-55 ${
               holdingUi ? 'bg-amber-400' : 'bg-[#f6efe2]'
             }`}
           >

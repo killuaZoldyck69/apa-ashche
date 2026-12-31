@@ -7,7 +7,8 @@
   ],
   "scripts": {
     "dev": "concurrently -n server,client -c cyan,green \"npm --workspace=@apa-ashche/server run dev\" \"npm --workspace=@apa-ashche/client run dev\"",
-    "typecheck": "npm --workspace=@apa-ashche/shared run build && npm --workspace=@apa-ashche/server run typecheck && npm --workspace=@apa-ashche/client run typecheck",
+    "lint:tailwind": "node scripts/check-tailwind-canonical.mjs",
+    "typecheck": "npm --workspace=@apa-ashche/shared run build && npm --workspace=@apa-ashche/server run typecheck && npm --workspace=@apa-ashche/client run typecheck && npm run lint:tailwind",
     "build": "npm --workspace=@apa-ashche/shared run build && npm --workspace=@apa-ashche/server run build && npm --workspace=@apa-ashche/client run build"
   },
   "devDependencies": {

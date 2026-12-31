@@ -84,7 +84,7 @@ export function VentPickerPopover() {
               key={targetId}
               type="button"
               onClick={() => useVent(targetId)}
-              className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 border-outline bg-emerald-400 px-3 py-1.5 text-left text-outline shadow-[0_3px_0_0_#090d16] hover:brightness-105 active:translate-y-[1px]"
+              className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 border-outline bg-emerald-400 px-3 py-1.5 text-left text-outline shadow-[0_3px_0_0_#090d16] hover:brightness-105 active:translate-y-px"
             >
               <span className="min-w-0">
                 <span className="block truncate font-display text-xs font-bold leading-tight">

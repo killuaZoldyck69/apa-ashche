@@ -31,7 +31,7 @@ export function WardrobeModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Lobby Wardrobe"
-        className="cctv-scroll max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border-[4px] border-outline bg-amber-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="cctv-scroll max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border-4 border-outline bg-amber-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -52,9 +52,9 @@ export function WardrobeModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close wardrobe"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -84,16 +84,16 @@ export function WardrobeModal() {
                       disabled={isTaken}
                       onClick={() => setCosmetics({ color: hex })}
                       aria-label={`Select color ${hex}`}
-                      className={`flex min-h-[44px] items-center justify-center rounded-xl border-[3px] border-outline shadow-[0_3px_0_0_#090d16] transition-transform ${
+                      className={`flex min-h-11 items-center justify-center rounded-xl border-[3px] border-outline shadow-[0_3px_0_0_#090d16] transition-transform ${
                         isTaken
                           ? 'cursor-not-allowed opacity-40'
-                          : 'cursor-pointer active:translate-y-[1px]'
+                          : 'cursor-pointer active:translate-y-px'
                       } ${isMine ? 'ring-2 ring-blue-500 ring-offset-1' : ''}`}
                       style={{ backgroundColor: hex }}
                     >
                       {isMine && (
                         <Check
-                          className={`h-5 w-5 stroke-[3] ${
+                          className={`h-5 w-5 stroke-3 ${
                             hex === '#f8fafc' || hex === '#eab308'
                               ? 'text-outline'
                               : 'text-white'
@@ -128,7 +128,7 @@ export function WardrobeModal() {
                       key={opt.id}
                       type="button"
                       onClick={() => setCosmetics({ hat: opt.id })}
-                      className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-center rounded-xl border-[3px] border-outline px-2.5 py-1.5 text-left shadow-[0_3px_0_0_#090d16] transition-colors active:translate-y-[1px] ${
+                      className={`flex min-h-11 cursor-pointer flex-col items-start justify-center rounded-xl border-[3px] border-outline px-2.5 py-1.5 text-left shadow-[0_3px_0_0_#090d16] transition-colors active:translate-y-px ${
                         isSelected
                           ? 'bg-sky-300 text-outline'
                           : 'bg-white text-outline hover:bg-amber-100'

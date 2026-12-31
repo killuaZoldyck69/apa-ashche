@@ -1105,7 +1105,7 @@ export function CarromBoardModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Sanoar Tong Carrom Board"
-        className="flex max-h-[96dvh] w-full max-w-[500px] flex-col gap-2 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-125 flex-col gap-2 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -1122,15 +1122,15 @@ export function CarromBoardModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Sanoar Tong Spectator Adda Banner */}
         <div
-          className={`flex min-h-[38px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9.5 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             uiPhase === 'won'
               ? 'bg-emerald-300'
               : overlapInvalid

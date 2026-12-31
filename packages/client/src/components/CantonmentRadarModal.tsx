@@ -56,7 +56,7 @@ export function CantonmentRadarModal() {
       aria-label="Cantonment Zone Radar"
       className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-outline/80 p-2 backdrop-blur-[3px] sm:p-4 select-none"
     >
-      <section className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[4px] border-outline bg-[#061811] p-2.5 text-emerald-100 shadow-[0_8px_0_0_#090d16] sm:p-4">
+      <section className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-4 border-outline bg-[#061811] p-2.5 text-emerald-100 shadow-[0_8px_0_0_#090d16] sm:p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-[3px] border-emerald-900 bg-[#0b261c] px-3 py-2">
           <div className="flex items-center gap-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-outline bg-emerald-500 text-outline">
@@ -73,7 +73,7 @@ export function CantonmentRadarModal() {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border-2 border-outline bg-emerald-400 px-2.5 py-1 font-mono text-[10px] font-bold text-outline sm:text-xs">
+            <div className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border-2 border-outline bg-emerald-400 px-2.5 py-1 font-mono text-[10px] font-bold text-outline sm:text-xs">
               <Zap className="h-3.5 w-3.5" />
               <span>
                 GRID {powerPct}% (-{CCTV_CONFIG.RADAR_DRAIN_PER_SEC}%/s)
@@ -82,9 +82,9 @@ export function CantonmentRadarModal() {
             <button
               type="button"
               onClick={closeRadar}
-              className="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-xl border-[3px] border-outline bg-panic px-3 py-1 font-display text-xs font-bold text-white shadow-[0_3px_0_0_#090d16]"
+              className="flex min-h-11 cursor-pointer items-center gap-1 rounded-xl border-[3px] border-outline bg-panic px-3 py-1 font-display text-xs font-bold text-white shadow-[0_3px_0_0_#090d16]"
             >
-              <X className="h-4 w-4 stroke-[3]" />
+              <X className="h-4 w-4 stroke-3" />
               <span>EXIT</span>
             </button>
           </div>

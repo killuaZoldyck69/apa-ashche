@@ -76,7 +76,7 @@ export function DescoKeypadModal({ mode = 'task' }: { mode?: 'task' | 'blackout'
         role="dialog"
         aria-modal="true"
         aria-label="DESCO Prepaid Keypad"
-        className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl border-[4px] border-outline bg-yellow-400 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl border-4 border-outline bg-yellow-400 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -95,9 +95,9 @@ export function DescoKeypadModal({ mode = 'task' }: { mode?: 'task' | 'blackout'
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -119,7 +119,7 @@ export function DescoKeypadModal({ mode = 'task' }: { mode?: 'task' | 'blackout'
 
         {/* LCD Display */}
         <div
-          className={`mb-3 flex min-h-[52px] items-center justify-center rounded-2xl border-[3px] border-outline px-4 font-mono text-2xl font-bold tracking-[0.25em] ${
+          className={`mb-3 flex min-h-13 items-center justify-center rounded-2xl border-[3px] border-outline px-4 font-mono text-2xl font-bold tracking-[0.25em] ${
             success
               ? 'bg-emerald-950 text-emerald-300'
               : error
@@ -141,7 +141,7 @@ export function DescoKeypadModal({ mode = 'task' }: { mode?: 'task' | 'blackout'
               key={digit}
               type="button"
               onClick={() => pressDigit(digit)}
-              className="min-h-[44px] cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
+              className="min-h-11 cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-0.5 sm:min-h-12"
             >
               {digit}
             </button>
@@ -153,7 +153,7 @@ export function DescoKeypadModal({ mode = 'task' }: { mode?: 'task' | 'blackout'
               setError(false);
               setInput('');
             }}
-            className="flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-slate-300 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
+            className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-slate-300 font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-0.5 sm:min-h-12"
           >
             <Delete className="mr-1 h-4 w-4" />
             CLR
@@ -161,14 +161,14 @@ export function DescoKeypadModal({ mode = 'task' }: { mode?: 'task' | 'blackout'
           <button
             type="button"
             onClick={() => pressDigit('0')}
-            className="min-h-[44px] cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
+            className="min-h-11 cursor-pointer rounded-xl border-[3px] border-outline bg-amber-50 font-mono text-lg font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-0.5 sm:min-h-12"
           >
             0
           </button>
           <button
             type="button"
             onClick={() => submitToken(input)}
-            className="min-h-[44px] cursor-pointer rounded-xl border-[3px] border-outline bg-civic font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[2px] sm:min-h-[48px]"
+            className="min-h-11 cursor-pointer rounded-xl border-[3px] border-outline bg-civic font-mono text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-0.5 sm:min-h-12"
           >
             ENTER
           </button>

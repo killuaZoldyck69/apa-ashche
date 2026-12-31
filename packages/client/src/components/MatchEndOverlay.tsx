@@ -62,7 +62,7 @@ export function MatchEndOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label="Match Ended"
-      className="pointer-events-auto fixed inset-0 z-40 flex flex-col items-center justify-between overflow-y-auto bg-[radial-gradient(circle_at_50%_28%,_rgba(30,41,59,0.97)_0%,_rgba(9,13,22,0.99)_75%)] p-5 sm:p-8 select-none"
+      className="pointer-events-auto fixed inset-0 z-40 flex flex-col items-center justify-between overflow-y-auto bg-[radial-gradient(circle_at_50%_28%,rgba(30,41,59,0.97)_0%,rgba(9,13,22,0.99)_75%)] p-5 sm:p-8 select-none"
     >
       {/* Top Victory Banner */}
       <div className="flex w-full max-w-4xl flex-col items-center text-center">
@@ -181,13 +181,13 @@ export function MatchEndOverlay() {
             <button
               type="button"
               onClick={playAgain}
-              className="flex min-h-[54px] cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-civic px-6 py-3 font-display text-base font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16]"
+              className="flex min-h-13.5 cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-civic px-6 py-3 font-display text-base font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
             >
               <RotateCcw className="h-5 w-5" />
               <span>PLAY AGAIN (LOBBY)</span>
             </button>
           ) : (
-            <div className="flex min-h-[54px] items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50 px-5 py-3 font-display text-sm font-bold text-outline shadow-[0_4px_0_0_#090d16]">
+            <div className="flex min-h-13.5 items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50 px-5 py-3 font-display text-sm font-bold text-outline shadow-[0_4px_0_0_#090d16]">
               <Clock className="h-4 w-4 text-amber-700" />
               <span>Waiting for Host...</span>
             </div>

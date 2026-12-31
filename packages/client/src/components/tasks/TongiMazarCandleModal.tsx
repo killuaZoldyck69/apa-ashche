@@ -606,7 +606,7 @@ export function TongiMazarCandleModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Tongi Mazar Candle Lighting"
-        className="flex max-h-[96dvh] w-full max-w-[580px] flex-col gap-2 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-145 flex-col gap-2 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Shrine Header & 3 Glowing Candle Pips */}
@@ -642,15 +642,15 @@ export function TongiMazarCandleModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Khadim Banter Strip */}
         <div
-          className={`flex min-h-[38px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9.5 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             isWinning ? 'bg-amber-300' : 'bg-emerald-100'
           }`}
         >
@@ -668,7 +668,7 @@ export function TongiMazarCandleModal() {
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
             style={{ touchAction: 'none' }}
-            className={`aspect-[520/330] w-full max-w-[540px] rounded-2xl border-[4px] border-outline bg-[#141f27] shadow-[0_6px_0_0_#090d16] ${
+            className={`aspect-520/330 w-full max-w-135 rounded-2xl border-4 border-outline bg-[#141f27] shadow-[0_6px_0_0_#090d16] ${
               isWinning ? 'cursor-default' : holdingMatch ? 'cursor-none' : 'cursor-grab'
             }`}
           />

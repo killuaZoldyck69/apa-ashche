@@ -55,7 +55,7 @@ export function BkashBribeModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Backchannel Wire Phone"
-        className="cctv-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border-[4px] border-outline bg-slate-900 p-3 text-white shadow-[0_8px_0_0_#090d16] sm:p-4"
+        className="cctv-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border-4 border-outline bg-slate-900 p-3 text-white shadow-[0_8px_0_0_#090d16] sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border-[3px] border-outline bg-[#e2136e] px-3.5 py-2.5 shadow-[0_3px_0_0_#090d16]">
@@ -74,9 +74,9 @@ export function BkashBribeModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close backchannel phone"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-slate-900 text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-slate-900 text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -113,7 +113,7 @@ export function BkashBribeModal() {
           <button
             type="button"
             onClick={() => setActiveModal('sabotage_menu')}
-            className="mb-3 flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-panic px-3 py-2 font-display text-xs font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+            className="mb-3 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-panic px-3 py-2 font-display text-xs font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px"
           >
             <Flame className="h-4 w-4" />
             <span>Open Crisis Sabotage Menu (All 4 Unlocked)</span>
@@ -166,7 +166,7 @@ export function BkashBribeModal() {
                         sendBkashBribe(p.sessionId);
                         setActiveModal(null);
                       }}
-                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border-[3px] border-outline bg-red-600 px-3 py-1.5 font-display text-[11px] font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border-[3px] border-outline bg-red-600 px-3 py-1.5 font-display text-[11px] font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Zap className="h-4 w-4 shrink-0" />
                       <span>
@@ -181,7 +181,7 @@ export function BkashBribeModal() {
                         sendBkashBribe(p.sessionId);
                         setActiveModal(null);
                       }}
-                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border-[3px] border-outline bg-[#e2136e] px-3 py-1.5 font-display text-[11px] font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border-[3px] border-outline bg-[#e2136e] px-3 py-1.5 font-display text-[11px] font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Send className="h-4 w-4 shrink-0" />
                       <span>

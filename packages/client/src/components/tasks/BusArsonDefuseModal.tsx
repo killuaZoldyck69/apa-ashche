@@ -47,7 +47,7 @@ export function BusArsonDefuseModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Extinguish Bus Cocktail"
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-red-100 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-4 border-outline bg-red-100 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -66,14 +66,14 @@ export function BusArsonDefuseModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Animated Petrol Fire + Foam Extinguisher Scene */}
-        <div className="relative mb-3 flex h-36 items-end justify-center overflow-hidden rounded-2xl border-[3px] border-outline bg-gradient-to-b from-slate-900 via-slate-800 to-stone-900">
+        <div className="relative mb-3 flex h-36 items-end justify-center overflow-hidden rounded-2xl border-[3px] border-outline bg-linear-to-b from-slate-900 via-slate-800 to-stone-900">
           <svg viewBox="0 0 320 140" className="block h-full w-full" aria-hidden="true">
             {/* Warm radial glow fading with progress */}
             <ellipse
@@ -151,7 +151,7 @@ export function BusArsonDefuseModal() {
           onPointerCancel={() => setHolding(false)}
           onLostPointerCapture={() => setHolding(false)}
           disabled={done}
-          className="min-h-[56px] w-full cursor-pointer touch-none rounded-2xl border-[3px] border-outline bg-panic px-4 py-3 font-display text-base font-bold text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]"
+          className="min-h-14 w-full cursor-pointer touch-none rounded-2xl border-[3px] border-outline bg-panic px-4 py-3 font-display text-base font-bold text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5"
         >
           {done
             ? 'EXTINGUISHED! ✓'

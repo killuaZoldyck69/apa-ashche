@@ -669,7 +669,7 @@ export function SadarLaunchModal({
         role="dialog"
         aria-modal="true"
         aria-label="Sadarghat Overloaded Launch Balance"
-        className="flex max-h-[96dvh] w-full max-w-[600px] flex-col gap-2 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-150 flex-col gap-2 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top BIWTA Manifest Header & Live Gauges */}
@@ -696,7 +696,7 @@ export function SadarLaunchModal({
               <div className="flex items-center gap-1.5 rounded-full border-2 border-outline bg-slate-800 px-2 py-0.5 text-white">
                 <span className="font-bangla text-[10px]">কাত: {tiltDeg.toFixed(1)}°</span>
                 <div className="relative h-2.5 w-12 overflow-hidden rounded-full bg-slate-600">
-                  <div className="absolute inset-y-0 left-1/2 w-[1px] bg-white/60" />
+                  <div className="absolute inset-y-0 left-1/2 w-px bg-white/60" />
                   <div
                     className={`absolute top-0.5 h-1.5 w-3 -translate-x-1/2 rounded-full transition-all duration-100 ${
                       isTiltSafe ? 'bg-emerald-400' : 'bg-rose-400'
@@ -717,15 +717,15 @@ export function SadarLaunchModal({
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Dynamic Sadarghat Banter Strip */}
         <div
-          className={`flex min-h-[36px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             isWinning
               ? 'bg-emerald-300'
               : isWeightSafe && isTiltSafe
@@ -747,7 +747,7 @@ export function SadarLaunchModal({
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
             style={{ touchAction: 'none' }}
-            className="aspect-[540/330] w-full max-w-[560px] cursor-grab rounded-2xl border-[4px] border-outline bg-[#a8d5e5] shadow-[0_6px_0_0_#090d16] active:cursor-grabbing"
+            className="aspect-540/330 w-full max-w-140 cursor-grab rounded-2xl border-4 border-outline bg-[#a8d5e5] shadow-[0_6px_0_0_#090d16] active:cursor-grabbing"
           />
         </div>
       </section>

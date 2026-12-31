@@ -693,7 +693,7 @@ export function WardHud() {
       : ALL_PHASE1_TASKS;
 
   const actionBtnSize =
-    isCompact || isTouch ? 'h-[60px] w-[62px] min-h-[44px]' : 'h-[74px] w-[78px]';
+    isCompact || isTouch ? 'h-15 w-15.5 min-h-11' : 'h-18.5 w-19.5';
   const actionIconSize = isCompact || isTouch ? 'mb-0.5 h-5 w-5' : 'mb-1 h-5 w-5';
   const showHotkeys = !isTouch;
 
@@ -723,9 +723,9 @@ export function WardHud() {
       }
       className={
         canReportBody
-          ? `flex ${actionBtnSize} animate-pulse cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+          ? `flex ${actionBtnSize} animate-pulse cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
           : canRingBell
-            ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-500 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+            ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-500 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
             : `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-50`
       }
     >
@@ -829,8 +829,8 @@ export function WardHud() {
               onClick={() => setTasksExpanded((v) => !v)}
               className={`flex w-full cursor-pointer items-center justify-between font-extrabold tracking-wide uppercase text-outline ${
                 isCompact
-                  ? 'min-h-[34px] px-2.5 py-1 text-[10px]'
-                  : 'min-h-[36px] px-3 py-1.5 text-[11px]'
+                  ? 'min-h-8.5 px-2.5 py-1 text-[10px]'
+                  : 'min-h-9 px-3 py-1.5 text-[11px]'
               }`}
             >
               <span>
@@ -876,14 +876,14 @@ export function WardHud() {
                               : 'bg-white'
                         }`}
                       >
-                        {isDone && <Check className="h-3 w-3 stroke-[3]" />}
+                        {isDone && <Check className="h-3 w-3 stroke-3" />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1">
                           <span className="font-bangla">{def.isChain ? def.banglaLabel : def.label}</span>
                           {def.isChain && def.steps && (
                             <span
-                              className={`inline-flex items-center rounded border border-outline px-1 py-[1px] font-mono text-[9px] font-extrabold no-underline ${
+                              className={`inline-flex items-center rounded border border-outline px-1 py-px font-mono text-[9px] font-extrabold no-underline ${
                                 isDone
                                   ? 'bg-emerald-200 text-emerald-900'
                                   : 'bg-amber-300 text-outline'
@@ -899,7 +899,7 @@ export function WardHud() {
                           {zoneLabel}{' '}
                           <span className="font-bangla">({zMeta.banglaLabel})</span>
                           {transitTag && !isDone && (
-                            <span className="ml-1 rounded bg-slate-200 px-1 py-[1px] font-mono text-[9px] font-bold text-slate-800">
+                            <span className="ml-1 rounded bg-slate-200 px-1 py-px font-mono text-[9px] font-bold text-slate-800">
                               {transitTag}
                             </span>
                           )}
@@ -947,7 +947,7 @@ export function WardHud() {
             <div className="flex items-center gap-1.5">
               <span
                 className={`truncate font-display font-bold leading-none ${
-                  isCompact ? 'max-w-[110px] text-xs' : 'text-sm'
+                  isCompact ? 'max-w-27.5 text-xs' : 'text-sm'
                 }`}
               >
                 {zoneMeta.label}
@@ -958,7 +958,7 @@ export function WardHud() {
                 </span>
               )}
             </div>
-            <span className="hidden h-4 w-[2px] bg-outline/25 sm:inline-block" />
+            <span className="hidden h-4 w-0.5 bg-outline/25 sm:inline-block" />
             <span
               className={`font-mono font-bold ${
                 isCompact ? 'text-[10px]' : 'text-xs'
@@ -979,7 +979,7 @@ export function WardHud() {
                 ? `${inflation.toFixed(2)}x${inflation >= BAZAAR_CONFIG.HIGH_INFLATION_PANIC_THRESHOLD ? '🔥' : ''}`
                 : `INFLATION: ${inflation.toFixed(2)}x${inflation >= BAZAAR_CONFIG.HIGH_INFLATION_PANIC_THRESHOLD ? ' 🔥' : ''}`}
             </span>
-            <span className="hidden h-4 w-[2px] bg-outline/25 sm:inline-block" />
+            <span className="hidden h-4 w-0.5 bg-outline/25 sm:inline-block" />
             <span
               className={`inline-flex items-center gap-0.5 font-mono font-bold ${
                 isCompact ? 'text-[10px]' : 'text-xs'
@@ -1049,11 +1049,11 @@ export function WardHud() {
         {/* TOP-RIGHT: Wallet + Room Code + MAP + LEAVE */}
         <div
           className={`pointer-events-auto flex shrink-0 flex-wrap items-center justify-end ${
-            isCompact ? 'max-w-[230px] gap-1' : 'gap-2'
+            isCompact ? 'max-w-57.5 gap-1' : 'gap-2'
           }`}
         >
           <div
-            className={`flex min-h-[44px] items-center gap-1 rounded-2xl border-[3px] border-outline bg-chada font-mono font-bold text-outline shadow-[0_4px_0_0_#090d16] ${
+            className={`flex min-h-11 items-center gap-1 rounded-2xl border-[3px] border-outline bg-chada font-mono font-bold text-outline shadow-[0_4px_0_0_#090d16] ${
               isCompact ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
             }`}
           >
@@ -1065,7 +1065,7 @@ export function WardHud() {
             type="button"
             onClick={() => void handleCopy()}
             title="Copy shareable invite link"
-            className={`flex min-h-[44px] cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-amber-50 font-mono font-bold text-outline shadow-[0_4px_0_0_#090d16] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+            className={`flex min-h-11 cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-amber-50 font-mono font-bold text-outline shadow-[0_4px_0_0_#090d16] transition-transform active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] ${
               isCompact ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-xs'
             }`}
           >
@@ -1087,7 +1087,7 @@ export function WardHud() {
             aria-label={isSoundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
             aria-pressed={isSoundMuted}
             title={isSoundMuted ? 'Unmute SFX' : 'Mute SFX'}
-            className={`flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline font-display font-bold shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+            className={`flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline font-display font-bold shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] ${
               isSoundMuted
                 ? 'bg-slate-300 text-slate-700'
                 : 'bg-amber-50 text-outline'
@@ -1104,7 +1104,7 @@ export function WardHud() {
             type="button"
             onClick={toggleMap}
             aria-pressed={isMapOpen}
-            className={`flex min-h-[44px] cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-blue-500 font-display font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+            className={`flex min-h-11 cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-blue-500 font-display font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] ${
               isCompact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm'
             }`}
           >
@@ -1116,7 +1116,7 @@ export function WardHud() {
             type="button"
             onClick={() => void leaveRoom()}
             aria-label="Leave room"
-            className={`flex min-h-[44px] cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-panic font-display font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] ${
+            className={`flex min-h-11 cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-panic font-display font-bold text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] ${
               isCompact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm'
             }`}
           >
@@ -1131,11 +1131,11 @@ export function WardHud() {
         {/* Bottom-Left: Secret Role Pill + Hint */}
         <div
           className={`flex flex-col items-start gap-2 ${
-            isTouch ? 'ml-[128px]' : ''
+            isTouch ? 'ml-32' : ''
           }`}
         >
           {phase === 'street' && roleMeta && (
-            <div className="pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-2.5 py-1 text-outline shadow-[0_4px_0_0_#090d16] sm:gap-2 sm:px-3 sm:py-1.5">
+            <div className="pointer-events-auto flex min-h-11 items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-2.5 py-1 text-outline shadow-[0_4px_0_0_#090d16] sm:gap-2 sm:px-3 sm:py-1.5">
               {hideRoleBadge ? (
                 <span className="font-mono text-[10px] font-bold uppercase text-slate-600 sm:text-xs">
                   Hidden
@@ -1158,7 +1158,7 @@ export function WardHud() {
                 type="button"
                 onClick={toggleHideRoleBadge}
                 aria-label={hideRoleBadge ? 'Show role badge' : 'Hide role badge'}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border-2 border-outline bg-white text-outline active:translate-y-[1px]"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border-2 border-outline bg-white text-outline active:translate-y-px"
               >
                 {hideRoleBadge ? (
                   <Eye className="h-4 w-4" />
@@ -1188,7 +1188,7 @@ export function WardHud() {
             <button
               type="button"
               onClick={() => toggleToilet(myHiddenInToiletId)}
-              className="pointer-events-auto flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-cyan-400 px-4 py-1.5 font-display text-xs font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] sm:text-sm"
+              className="pointer-events-auto flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-cyan-400 px-4 py-1.5 font-display text-xs font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 sm:text-sm"
             >
               <span className="font-bangla">🚽 সুলভ শৌচাগার — ব্যস্ত</span>
               <span className="rounded-lg border-2 border-outline bg-white px-2 py-0.5 font-mono text-[10px]">
@@ -1233,7 +1233,7 @@ export function WardHud() {
                   disabled={isGhostLocal || abilityUsesLeft <= 0 || abilityWait > 0}
                   className={
                     !isGhostLocal && abilityUsesLeft > 0 && abilityWait === 0
-                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-sky-500 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-sky-500 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                       : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
                   }
                 >
@@ -1263,7 +1263,7 @@ export function WardHud() {
                     abilityUsesLeft > 0 &&
                     abilityWait === 0 &&
                     rallyZoneId === ''
-                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-emerald-500 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-emerald-500 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                       : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
                   }
                 >
@@ -1294,7 +1294,7 @@ export function WardHud() {
                   nearbyInteractable ||
                   nearbyObrodhSlip ||
                   myHiddenInToiletId !== ''
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 ${
                         myHiddenInToiletId !== ''
                           ? 'bg-cyan-400 text-outline'
                           : isDefuseSpot
@@ -1331,7 +1331,7 @@ export function WardHud() {
                 disabled={!canKillHere}
                 className={
                   canKillHere
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${killFlashActive ? 'ring-4 ring-yellow-300' : ''}`
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 ${killFlashActive ? 'ring-4 ring-yellow-300' : ''}`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/75 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16] ${killFlashActive ? 'ring-4 ring-yellow-300' : ''}`
                 }
               >
@@ -1350,7 +1350,7 @@ export function WardHud() {
                   disabled={isGhostLocal}
                   className={
                     !isGhostLocal
-                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-[#e2136e] p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-[#e2136e] p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                       : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                   }
                 >
@@ -1381,7 +1381,7 @@ export function WardHud() {
                     !isGhostLocal &&
                     activeSabotage === '' &&
                     effectiveSabWait === 0
-                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                       : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
                   }
                 >
@@ -1414,7 +1414,7 @@ export function WardHud() {
                   !isGhostLocal &&
                   secondaryWait === 0 &&
                   (myRole === 'chhatra_league' || secondaryUsesLeft > 0)
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-400 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-400 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-70 shadow-[0_4px_0_0_#090d16]`
                 }
               >
@@ -1456,7 +1456,7 @@ export function WardHud() {
                 disabled={!canVentHere}
                 className={
                   canVentHere
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline ${
                         activeSabotage === 'wasa_flood'
                           ? 'bg-sky-200 text-sky-900'
@@ -1489,7 +1489,7 @@ export function WardHud() {
                     !isGhostLocal &&
                     activeSabotage === '' &&
                     effectiveSabWait === 0
-                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                       : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
                   }
                 >
@@ -1509,7 +1509,7 @@ export function WardHud() {
                 className={
                   !isGhostLocal &&
                   (nearbyInteractable || myHiddenInToiletId !== '')
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 ${
                         myHiddenInToiletId !== ''
                           ? 'bg-cyan-400 text-outline'
                           : isDefuseSpot
@@ -1539,7 +1539,7 @@ export function WardHud() {
                 disabled={isGhostLocal || chadaWait > 0}
                 className={
                   !isGhostLocal && chadaWait === 0
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-chada p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-chada p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-200/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
                 }
               >
@@ -1561,7 +1561,7 @@ export function WardHud() {
                 className={
                   !isGhostLocal &&
                   (nearbyInteractable || myHiddenInToiletId !== '')
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 ${
                         myHiddenInToiletId !== ''
                           ? 'bg-cyan-400 text-outline'
                           : isDefuseSpot
@@ -1619,7 +1619,7 @@ export function WardHud() {
                 disabled={!nearbyInteractable && myHiddenInToiletId === ''}
                 className={
                   nearbyInteractable || myHiddenInToiletId !== ''
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 ${
                         myHiddenInToiletId !== '' ? 'bg-cyan-400' : 'bg-yellow-300'
                       }`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`

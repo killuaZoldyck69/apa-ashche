@@ -32,9 +32,9 @@ export function RotateDeviceOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label="Rotate your phone sideways"
-      className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center bg-outline/90 p-6 text-outline backdrop-blur-sm select-none"
+      className="pointer-events-auto fixed inset-0 z-60 flex items-center justify-center bg-outline/90 p-6 text-outline backdrop-blur-sm select-none"
     >
-      <div className="w-full max-w-xs rounded-3xl border-[4px] border-outline bg-amber-50 p-6 text-center shadow-[0_8px_0_0_#090d16]">
+      <div className="w-full max-w-xs rounded-3xl border-4 border-outline bg-amber-50 p-6 text-center shadow-[0_8px_0_0_#090d16]">
         <div className="mb-3 text-5xl" aria-hidden="true">
           📱
         </div>
@@ -47,7 +47,7 @@ export function RotateDeviceOverlay() {
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          className="mt-5 min-h-[44px] w-full cursor-pointer rounded-2xl border-[3px] border-outline bg-slate-200 px-4 py-2 font-display text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+          className="mt-5 min-h-11 w-full cursor-pointer rounded-2xl border-[3px] border-outline bg-slate-200 px-4 py-2 font-display text-xs font-bold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-px"
         >
           Play in portrait anyway
         </button>

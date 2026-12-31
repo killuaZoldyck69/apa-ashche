@@ -110,7 +110,7 @@ function ZoneCameraFeed({
   if (!cam.online) {
     return (
       <div className="flex flex-col overflow-hidden rounded-xl border-[3px] border-outline bg-slate-950">
-        <div className="flex shrink-0 items-center justify-between gap-1.5 border-b-2 border-[#090d16] bg-slate-950/95 px-2.5 py-1">
+        <div className="flex shrink-0 items-center justify-between gap-1.5 border-b-2 border-outline bg-slate-950/95 px-2.5 py-1">
           <span className="truncate font-mono text-[9px] font-bold text-slate-300 sm:text-[10px]">
             {cam.label}
           </span>
@@ -118,7 +118,7 @@ function ZoneCameraFeed({
             OFFLINE
           </span>
         </div>
-        <div className="relative flex aspect-[16/10] flex-1 min-h-0 flex-col items-center justify-center overflow-hidden bg-slate-950 p-2 text-center">
+        <div className="relative flex aspect-16/10 flex-1 min-h-0 flex-col items-center justify-center overflow-hidden bg-slate-950 p-2 text-center">
           <div
             className="pointer-events-none absolute inset-0 opacity-25"
             style={{
@@ -143,7 +143,7 @@ function ZoneCameraFeed({
 
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border-[3px] border-outline bg-slate-950">
-      <div className="flex shrink-0 items-center justify-between gap-1.5 border-b-2 border-[#090d16] bg-slate-950/95 px-2.5 py-1">
+      <div className="flex shrink-0 items-center justify-between gap-1.5 border-b-2 border-outline bg-slate-950/95 px-2.5 py-1">
         <span className="truncate font-mono text-[9px] font-bold text-emerald-300 sm:text-[10px]">
           {cam.label}
         </span>
@@ -156,7 +156,7 @@ function ZoneCameraFeed({
           REC
         </span>
       </div>
-      <div className="relative aspect-[16/10] flex-1 min-h-0 overflow-hidden bg-[#0f172a]">
+      <div className="relative aspect-16/10 flex-1 min-h-0 overflow-hidden bg-[#0f172a]">
         <svg
           viewBox={`${zone.x - viewPad} ${zone.y - viewPad} ${zone.w + viewPad * 2} ${zone.h + viewPad * 2}`}
           className="block h-full w-full"
@@ -619,7 +619,7 @@ export function ThanaCctvModal() {
       aria-label="Local Thana CCTV Console"
       className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-outline/80 p-2 backdrop-blur-[3px] sm:p-3 select-none"
     >
-      <div className="cctv-scroll flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-y-auto rounded-3xl border-[4px] border-outline bg-[#0f172a] p-2.5 text-white shadow-[0_8px_0_0_#090d16] sm:p-3.5">
+      <div className="cctv-scroll flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-y-auto rounded-3xl border-4 border-outline bg-[#0f172a] p-2.5 text-white shadow-[0_8px_0_0_#090d16] sm:p-3.5">
         {/* Top Surveillance Header */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-[3px] border-outline bg-slate-800 px-3 py-2">
           <div className="flex items-center gap-2">
@@ -638,7 +638,7 @@ export function ThanaCctvModal() {
 
           <div className="flex items-center gap-2">
             <div
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border-2 border-outline px-2.5 py-1 font-mono text-[10px] font-bold sm:text-xs ${powerBadgeClass}`}
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border-2 border-outline px-2.5 py-1 font-mono text-[10px] font-bold sm:text-xs ${powerBadgeClass}`}
             >
               <Zap className="h-3.5 w-3.5" />
               <span>
@@ -648,9 +648,9 @@ export function ThanaCctvModal() {
             <button
               type="button"
               onClick={closeCctv}
-              className="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-xl border-[3px] border-outline bg-panic px-3 py-1 font-display text-xs font-bold text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+              className="flex min-h-11 cursor-pointer items-center gap-1 rounded-xl border-[3px] border-outline bg-panic px-3 py-1 font-display text-xs font-bold text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px"
             >
-              <X className="h-4 w-4 stroke-[3]" />
+              <X className="h-4 w-4 stroke-3" />
               <span>EXIT</span>
             </button>
           </div>
@@ -661,7 +661,7 @@ export function ThanaCctvModal() {
           <button
             type="button"
             onClick={() => setMobileTab('feeds')}
-            className={`min-h-[44px] flex-1 cursor-pointer rounded-xl border-[3px] border-outline font-display text-xs font-bold ${
+            className={`min-h-11 flex-1 cursor-pointer rounded-xl border-[3px] border-outline font-display text-xs font-bold ${
               mobileTab === 'feeds'
                 ? 'bg-emerald-400 text-outline'
                 : 'bg-slate-700 text-white'
@@ -672,7 +672,7 @@ export function ThanaCctvModal() {
           <button
             type="button"
             onClick={() => setMobileTab('audio')}
-            className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline font-display text-xs font-bold ${
+            className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline font-display text-xs font-bold ${
               mobileTab === 'audio'
                 ? 'bg-blue-500 text-white'
                 : 'bg-slate-700 text-white'
@@ -680,7 +680,7 @@ export function ThanaCctvModal() {
           >
             <span>Audio Verifier</span>
             {isInspector && unverifiedCount > 0 && (
-              <span className="inline-flex min-w-[20px] items-center justify-center rounded-full border-2 border-outline bg-amber-300 px-1 font-mono text-[10px] font-bold text-outline">
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full border-2 border-outline bg-amber-300 px-1 font-mono text-[10px] font-bold text-outline">
                 {unverifiedCount}
               </span>
             )}
@@ -699,7 +699,7 @@ export function ThanaCctvModal() {
               <button
                 type="button"
                 onClick={() => setCamPage(1)}
-                className={`min-h-[34px] flex-1 cursor-pointer rounded-xl border-2 border-outline px-3 font-mono text-[10px] font-bold uppercase transition-colors ${
+                className={`min-h-8.5 flex-1 cursor-pointer rounded-xl border-2 border-outline px-3 font-mono text-[10px] font-bold uppercase transition-colors ${
                   camPage === 1
                     ? 'bg-emerald-400 text-outline'
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -710,7 +710,7 @@ export function ThanaCctvModal() {
               <button
                 type="button"
                 onClick={() => setCamPage(2)}
-                className={`min-h-[34px] flex-1 cursor-pointer rounded-xl border-2 border-outline px-3 font-mono text-[10px] font-bold uppercase transition-colors ${
+                className={`min-h-8.5 flex-1 cursor-pointer rounded-xl border-2 border-outline px-3 font-mono text-[10px] font-bold uppercase transition-colors ${
                   camPage === 2
                     ? 'bg-sky-400 text-outline'
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -832,7 +832,7 @@ export function ThanaCctvModal() {
             ) : (
               <div className="flex min-h-0 flex-1 flex-col gap-2.5">
                 {/* Intercepted Tape Selector */}
-                <div className="cctv-scroll flex max-h-[135px] flex-col gap-1 overflow-y-auto pr-1 md:max-h-[175px]">
+                <div className="cctv-scroll flex max-h-33.75 flex-col gap-1 overflow-y-auto pr-1 md:max-h-43.75">
                   {audioTapes.map((tape) => {
                     const isSelected = selectedTape?.id === tape.id;
                     const pillClass =
@@ -846,7 +846,7 @@ export function ThanaCctvModal() {
                         key={tape.id}
                         type="button"
                         onClick={() => setSelectedTapeId(tape.id)}
-                        className={`flex min-h-[36px] cursor-pointer items-center justify-between gap-2 rounded-lg border-2 px-2 py-1 text-left transition-colors ${
+                        className={`flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border-2 px-2 py-1 text-left transition-colors ${
                           isSelected
                             ? 'border-sky-400 bg-slate-700'
                             : 'border-outline bg-slate-900/80 hover:bg-slate-700/70'
@@ -943,7 +943,7 @@ export function ThanaCctvModal() {
                           onClick={() =>
                             verifyAudioTape(selectedTape.id, tunerHz)
                           }
-                          className={`min-h-[44px] w-full cursor-pointer rounded-xl border-[3px] border-outline px-3 py-1.5 font-display text-xs font-bold uppercase shadow-[0_3px_0_0_#090d16] active:translate-y-[1px] ${
+                          className={`min-h-11 w-full cursor-pointer rounded-xl border-[3px] border-outline px-3 py-1.5 font-display text-xs font-bold uppercase shadow-[0_3px_0_0_#090d16] active:translate-y-px ${
                             waveformAligned
                               ? 'bg-civic text-outline'
                               : 'bg-sky-400 text-outline'
@@ -993,7 +993,7 @@ export function ThanaCctvModal() {
                           type="button"
                           disabled={selectedTape.stamped || evidenceLogFull}
                           onClick={() => stampEvidence(selectedTape.id)}
-                          className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline bg-chada px-3 py-1.5 font-display text-[11px] font-bold uppercase text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[1px] disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300"
+                          className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline bg-chada px-3 py-1.5 font-display text-[11px] font-bold uppercase text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-px disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300"
                         >
                           <Stamp className="h-4 w-4" />
                           <span>

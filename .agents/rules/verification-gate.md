@@ -8,6 +8,7 @@ description: "Load before finishing any code implementation, bugfix, or refactor
 Before declaring any code change, bugfix, or refactor complete:
 
 1. **Ordered Checks**:
+   - Run `npm run lint:tailwind` (zero `tailwindcss(suggestCanonicalClasses)` warnings; also runs as part of `npm run typecheck`).
    - Run `npm run typecheck` (or `npm.cmd run typecheck` in Windows PowerShell).
    - Run `npm run build` (or `npm.cmd run build` in Windows PowerShell).
    - Run unit tests whenever test scripts exist for the modified package.

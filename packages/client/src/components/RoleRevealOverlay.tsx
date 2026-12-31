@@ -159,7 +159,7 @@ export function RoleRevealOverlay({ previewMode = false, onPreviewDone }: Props)
       }}
     >
       {/* Rotating radial spotlight rays + halftone overlay */}
-      <div className="rr-rays pointer-events-none absolute -inset-[40%]" />
+      <div className="rr-rays pointer-events-none absolute inset-[-40%]" />
       {stage !== 1 && (
         <div className="rr-halftone pointer-events-none absolute inset-0 opacity-70" />
       )}
@@ -232,7 +232,7 @@ export function RoleRevealOverlay({ previewMode = false, onPreviewDone }: Props)
       {/* Stage 2: Faction Spotlight & V-Formation Lineup */}
       {stage === 2 && (
         <div className="relative z-10 flex w-full max-w-5xl flex-col items-center px-4 text-center">
-          <div className="rr-banner-in mb-2 inline-flex items-center gap-2 rounded-2xl border-[4px] border-outline bg-[#090d16] px-6 py-2 shadow-[0_6px_0_0_rgba(9,13,22,0.45)]">
+          <div className="rr-banner-in mb-2 inline-flex items-center gap-2 rounded-2xl border-4 border-outline bg-outline px-6 py-2 shadow-[0_6px_0_0_rgba(9,13,22,0.45)]">
             <h1 className="font-bangla text-2xl font-extrabold tracking-wide text-white sm:text-4xl">
               {theme.banner}
             </h1>
@@ -278,12 +278,12 @@ export function RoleRevealOverlay({ previewMode = false, onPreviewDone }: Props)
                       size={size}
                     />
                   </div>
-                  <span className="mt-1 max-w-[96px] truncate rounded-lg border-2 border-outline bg-amber-50 px-2 py-0.5 font-display text-[10px] font-bold text-outline shadow-[0_2px_0_0_#090d16] sm:text-xs">
+                  <span className="mt-1 max-w-24 truncate rounded-lg border-2 border-outline bg-amber-50 px-2 py-0.5 font-display text-[10px] font-bold text-outline shadow-[0_2px_0_0_#090d16] sm:text-xs">
                     {member.name}
                   </span>
                   {isImp && mRoleMeta && (
                     <span
-                      className="mt-0.5 rounded-md border border-outline px-1.5 py-[1px] font-bangla text-[9px] font-extrabold text-white"
+                      className="mt-0.5 rounded-md border border-outline px-1.5 py-px font-bangla text-[9px] font-extrabold text-white"
                       style={{ backgroundColor: mRoleMeta.color }}
                     >
                       {mRoleMeta.banglaTitle}
@@ -299,7 +299,7 @@ export function RoleRevealOverlay({ previewMode = false, onPreviewDone }: Props)
       {/* Stage 3: Comic Parchment Role Brief Card */}
       {stage === 3 && (
         <div className="relative z-10 flex w-full max-w-lg flex-col items-center px-4 text-center">
-          <div className="rr-card-in w-full rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-5 text-outline shadow-[0_10px_0_0_#090d16] sm:p-6">
+          <div className="rr-card-in w-full rounded-3xl border-4 border-outline bg-[#E9E5DA] p-5 text-outline shadow-[0_10px_0_0_#090d16] sm:p-6">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span
                 className="inline-flex items-center gap-1 rounded-full border-2 border-outline px-3 py-0.5 font-mono text-[10px] font-extrabold uppercase text-white shadow-[0_2px_0_0_#090d16]"
@@ -344,7 +344,7 @@ export function RoleRevealOverlay({ previewMode = false, onPreviewDone }: Props)
           </div>
 
           <div className="mt-5 w-full max-w-xs">
-            <div className="h-3.5 w-full overflow-hidden rounded-full border-[3px] border-outline bg-[#090d16]">
+            <div className="h-3.5 w-full overflow-hidden rounded-full border-[3px] border-outline bg-outline">
               <div
                 className="h-full transition-[width] duration-75"
                 style={{ width: `${progressPct}%`, backgroundColor: theme.accent }}

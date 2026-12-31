@@ -20,7 +20,7 @@ export function LobbyBar() {
     <button
       type="button"
       onClick={() => setActiveModal('match_settings')}
-      className="flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-slate-700 px-3.5 py-2 font-display text-sm font-bold tracking-wide text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-110 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] sm:min-h-[52px] sm:px-4 sm:text-base"
+      className="flex min-h-12 cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-slate-700 px-3.5 py-2 font-display text-sm font-bold tracking-wide text-white shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-110 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] sm:min-h-13 sm:px-4 sm:text-base"
     >
       <SlidersHorizontal className="h-4 w-4 sm:h-5 sm:w-5" />
       <span>{preset === 'standard' ? 'RULES' : `RULES · ${preset.toUpperCase()}`}</span>
@@ -31,7 +31,7 @@ export function LobbyBar() {
     <button
       type="button"
       onClick={() => setActiveModal('wardrobe')}
-      className="flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-chada px-4 py-2 font-display text-sm font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] sm:min-h-[52px] sm:text-base"
+      className="flex min-h-12 cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline bg-chada px-4 py-2 font-display text-sm font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] sm:min-h-13 sm:text-base"
     >
       <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
       <span>WARDROBE</span>
@@ -43,7 +43,7 @@ export function LobbyBar() {
       <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
         {rulesButton}
         {wardrobeButton}
-        <div className="flex min-h-[48px] items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-4 py-2 font-display text-xs font-bold text-outline shadow-[0_4px_0_0_#090d16] sm:text-sm">
+        <div className="flex min-h-12 items-center gap-2 rounded-2xl border-[3px] border-outline bg-amber-50/95 px-4 py-2 font-display text-xs font-bold text-outline shadow-[0_4px_0_0_#090d16] sm:text-sm">
           <Clock className="h-4 w-4 text-amber-700" />
           <span>
             Waiting for Host... ({playerCount}/{ROOM_CONSTANTS.MAX_PLAYERS})
@@ -69,8 +69,8 @@ export function LobbyBar() {
           }
           className={
             canStart
-              ? 'flex min-h-[48px] cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-civic px-5 py-2 font-display text-base font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] sm:min-h-[52px] sm:px-7 sm:text-lg'
-              : 'flex min-h-[48px] cursor-not-allowed items-center gap-2 rounded-2xl border-[3px] border-outline bg-slate-300 px-5 py-2 font-display text-base font-bold tracking-wide text-slate-600 opacity-80 shadow-[0_4px_0_0_#090d16] sm:min-h-[52px] sm:px-7 sm:text-lg'
+              ? 'flex min-h-12 cursor-pointer items-center gap-2 rounded-2xl border-[3px] border-outline bg-civic px-5 py-2 font-display text-base font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] sm:min-h-13 sm:px-7 sm:text-lg'
+              : 'flex min-h-12 cursor-not-allowed items-center gap-2 rounded-2xl border-[3px] border-outline bg-slate-300 px-5 py-2 font-display text-base font-bold tracking-wide text-slate-600 opacity-80 shadow-[0_4px_0_0_#090d16] sm:min-h-13 sm:px-7 sm:text-lg'
           }
         >
           <Play className="h-5 w-5 fill-current" />

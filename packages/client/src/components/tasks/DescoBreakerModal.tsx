@@ -901,7 +901,7 @@ export function DescoBreakerModal() {
         aria-modal="true"
         aria-label="DESCO HQ Master Breaker Panel"
         style={shaking ? { animation: 'desco-shake 140ms ease-in-out' } : undefined}
-        className="flex max-h-[96dvh] w-full max-w-[600px] flex-col gap-2.5 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-150 flex-col gap-2.5 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top DESCO Metering Strip */}
@@ -934,15 +934,15 @@ export function DescoBreakerModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Live Dhaka Banter Strip */}
         <div
-          className={`flex min-h-[36px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             isWinning
               ? 'bg-emerald-300'
               : leverUnlocked
@@ -966,7 +966,7 @@ export function DescoBreakerModal() {
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
             style={{ touchAction: 'none' }}
-            className="aspect-[540/320] w-full max-w-[560px] cursor-grab rounded-2xl border-[4px] border-outline bg-[#28313d] shadow-[0_6px_0_0_#090d16] active:cursor-grabbing"
+            className="aspect-540/320 w-full max-w-140 cursor-grab rounded-2xl border-4 border-outline bg-[#28313d] shadow-[0_6px_0_0_#090d16] active:cursor-grabbing"
           />
         </div>
       </section>

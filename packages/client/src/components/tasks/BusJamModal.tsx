@@ -751,7 +751,7 @@ export function BusJamModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Bus Stand Bumper Lock Jam"
-        className="flex max-h-[96dvh] w-full max-w-[520px] flex-col gap-2 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-130 flex-col gap-2 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Comic Header */}
@@ -774,15 +774,15 @@ export function BusJamModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Driver Banter Strip */}
         <div
-          className={`flex min-h-[38px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9.5 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             isWinning ? 'bg-emerald-300' : bumpId ? 'bg-rose-200' : 'bg-amber-200'
           }`}
         >
@@ -794,7 +794,7 @@ export function BusJamModal() {
         {/* 6×6 Dhaka Asphalt Intersection + Concrete Curb Frame */}
         <div className="flex items-center justify-center overflow-visible py-1">
           <div
-            className="relative overflow-visible rounded-2xl border-[4px] border-outline bg-[#8f97a3] p-2.5 shadow-[0_6px_0_0_#090d16]"
+            className="relative overflow-visible rounded-2xl border-4 border-outline bg-[#8f97a3] p-2.5 shadow-[0_6px_0_0_#090d16]"
             style={{ width: 'fit-content' }}
           >
             {/* Tiny Corner Road Cone Accents */}
@@ -864,7 +864,7 @@ export function BusJamModal() {
                     <div
                       key={idx}
                       className={`border border-slate-500/25 ${
-                        isExitRow ? 'bg-amber-300/[0.06]' : ''
+                        isExitRow ? 'bg-amber-300/6' : ''
                       }`}
                     />
                   );
@@ -1020,7 +1020,7 @@ export function BusJamModal() {
             type="button"
             disabled={isWinning}
             onClick={handleReset}
-            className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-[3px] border-outline bg-[#f6efe2] px-3 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+            className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-[3px] border-outline bg-[#f6efe2] px-3 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
           >
             <RotateCcw className="h-4 w-4 stroke-[2.8]" />
             <span className="font-bangla">রিসেট</span>
@@ -1030,7 +1030,7 @@ export function BusJamModal() {
             type="button"
             disabled={isWinning || !hintUnlocked}
             onClick={handleShowHint}
-            className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-[3px] border-outline px-3 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm ${
+            className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-[3px] border-outline px-3 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm ${
               hintUnlocked ? 'bg-amber-300' : 'bg-slate-200'
             }`}
           >

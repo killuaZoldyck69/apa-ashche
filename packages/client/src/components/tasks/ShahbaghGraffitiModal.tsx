@@ -924,7 +924,7 @@ export function ShahbaghGraffitiModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Shahbagh Protest Wall Graffiti"
-        className="flex max-h-[96dvh] w-full max-w-[600px] flex-col gap-2.5 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-150 flex-col gap-2.5 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header HUD */}
@@ -942,9 +942,9 @@ export function ShahbaghGraffitiModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -978,7 +978,7 @@ export function ShahbaghGraffitiModal() {
               }
             }}
             style={{ touchAction: 'none' }}
-            className={`relative aspect-[520/300] w-full max-w-[560px] overflow-hidden rounded-2xl border-[4px] border-outline bg-[#8d3f31] shadow-[0_6px_0_0_#090d16] ${
+            className={`relative aspect-520/300 w-full max-w-140 overflow-hidden rounded-2xl border-4 border-outline bg-[#8d3f31] shadow-[0_6px_0_0_#090d16] ${
               isWinning ? 'cursor-default' : 'cursor-none'
             }`}
           >
@@ -1025,7 +1025,7 @@ export function ShahbaghGraffitiModal() {
             {/* Celebratory Victory Badge */}
             {isWinning && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="rounded-2xl border-[4px] border-outline bg-amber-300 px-5 py-2 font-bangla text-xl font-black text-outline shadow-[0_6px_0_0_#090d16]">
+                <div className="rounded-2xl border-4 border-outline bg-amber-300 px-5 py-2 font-bangla text-xl font-black text-outline shadow-[0_6px_0_0_#090d16]">
                   {BYSTANDER_WIN}
                 </div>
               </div>
@@ -1056,7 +1056,7 @@ export function ShahbaghGraffitiModal() {
                   onClick={() => handleColorPick(swatch.hex)}
                   aria-label={`Spray color ${swatch.nameBn}`}
                   style={{ backgroundColor: swatch.hex }}
-                  className={`min-h-[44px] min-w-[44px] cursor-pointer rounded-2xl border-[3px] border-outline transition-transform disabled:opacity-50 ${
+                  className={`min-h-11 min-w-11 cursor-pointer rounded-2xl border-[3px] border-outline transition-transform disabled:opacity-50 ${
                     selected
                       ? '-translate-y-0.5 ring-3 ring-amber-300 shadow-[0_5px_0_0_#090d16]'
                       : 'shadow-[0_3px_0_0_#090d16] hover:-translate-y-0.5'
@@ -1070,7 +1070,7 @@ export function ShahbaghGraffitiModal() {
             type="button"
             disabled={isWinning}
             onClick={triggerShake}
-            className="relative flex min-h-[44px] cursor-pointer items-center gap-1.5 overflow-hidden rounded-2xl border-[3px] border-outline bg-amber-300 px-3.5 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-55 sm:text-sm"
+            className="relative flex min-h-11 cursor-pointer items-center gap-1.5 overflow-hidden rounded-2xl border-[3px] border-outline bg-amber-300 px-3.5 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-55 sm:text-sm"
           >
             {pressureBoostPct > 0 && (
               <div

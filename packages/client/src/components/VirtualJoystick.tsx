@@ -128,10 +128,10 @@ export function VirtualJoystick() {
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
         onLostPointerCapture={handlePointerEnd}
-        className="pointer-events-auto relative flex h-[116px] w-[116px] touch-none items-center justify-center rounded-full border-[3px] border-outline bg-slate-900/45 shadow-[0_4px_0_0_#090d16] backdrop-blur-[2px] select-none"
+        className="pointer-events-auto relative flex h-29 w-29 touch-none items-center justify-center rounded-full border-[3px] border-outline bg-slate-900/45 shadow-[0_4px_0_0_#090d16] backdrop-blur-[2px] select-none"
       >
         {/* Subtle inner direction guide ring */}
-        <div className="pointer-events-none absolute h-[74px] w-[74px] rounded-full border-2 border-dashed border-amber-50/35" />
+        <div className="pointer-events-none absolute h-18.5 w-18.5 rounded-full border-2 border-dashed border-amber-50/35" />
         {/* Chunky cartoon thumb knob */}
         <div
           ref={knobRef}

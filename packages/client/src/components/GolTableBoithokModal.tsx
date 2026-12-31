@@ -136,13 +136,13 @@ export function GolTableBoithokModal() {
       aria-label="Gol-Table Boithok Voting Tablet"
       className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-outline/75 p-2 sm:p-4 backdrop-blur-[3px] select-none"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-y-auto rounded-3xl border-[4px] border-outline bg-[#cbd5e1] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-y-auto rounded-3xl border-4 border-outline bg-[#cbd5e1] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4">
         {/* Mobile Tab Switcher (< 768px) */}
         <div className="mb-2.5 flex gap-2 md:hidden">
           <button
             type="button"
             onClick={() => setMobileTab('vote')}
-            className={`min-h-[44px] flex-1 cursor-pointer rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
+            className={`min-h-11 flex-1 cursor-pointer rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
               mobileTab === 'vote' ? 'bg-amber-300' : 'bg-white/80'
             }`}
           >
@@ -154,13 +154,13 @@ export function GolTableBoithokModal() {
               setMobileTab('chat');
               setLastSeenChatCount(boithokChat.length);
             }}
-            className={`relative flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
+            className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline font-display text-sm font-bold ${
               mobileTab === 'chat' ? 'bg-sky-300' : 'bg-white/80'
             }`}
           >
             <span>Chat &amp; Soundboard</span>
             {unreadCount > 0 && (
-              <span className="inline-flex min-w-[22px] items-center justify-center rounded-full border-2 border-outline bg-panic px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+              <span className="inline-flex min-w-5.5 items-center justify-center rounded-full border-2 border-outline bg-panic px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
                 {unreadCount}
               </span>
             )}
@@ -203,7 +203,7 @@ export function GolTableBoithokModal() {
                   type="button"
                   onClick={toggleSoundMuted}
                   aria-label={isSoundMuted ? 'Unmute soundboard' : 'Mute soundboard'}
-                  className="flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-white text-outline shadow-[0_2px_0_0_#090d16]"
+                  className="flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-white text-outline shadow-[0_2px_0_0_#090d16]"
                 >
                   {isSoundMuted ? (
                     <VolumeX className="h-4 w-4" />
@@ -246,7 +246,7 @@ export function GolTableBoithokModal() {
                 <button
                   type="button"
                   onClick={() => setEvidenceExpanded((v) => !v)}
-                  className="flex min-h-[36px] w-full cursor-pointer items-center justify-between px-3 py-1.5 text-[11px] font-extrabold tracking-wide uppercase text-blue-900"
+                  className="flex min-h-9 w-full cursor-pointer items-center justify-between px-3 py-1.5 text-[11px] font-extrabold tracking-wide uppercase text-blue-900"
                 >
                   <span>
                     📌 DB Inspector Verified Evidence ({stampedEvidence.length})
@@ -305,7 +305,7 @@ export function GolTableBoithokModal() {
                 return (
                   <div
                     key={p.sessionId}
-                    className={`relative flex min-h-[76px] items-center justify-between gap-2 rounded-2xl border-[3px] border-outline p-2.5 shadow-[0_3px_0_0_#090d16] transition-colors ${
+                    className={`relative flex min-h-19 items-center justify-between gap-2 rounded-2xl border-[3px] border-outline p-2.5 shadow-[0_3px_0_0_#090d16] transition-colors ${
                       isOut
                         ? 'bg-slate-300/80 opacity-65'
                         : isSelected
@@ -378,17 +378,17 @@ export function GolTableBoithokModal() {
                           type="button"
                           onClick={() => handleConfirmVote(p.sessionId)}
                           aria-label={`Confirm vote for ${p.name}`}
-                          className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-civic text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+                          className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-civic text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-px"
                         >
-                          <Check className="h-5 w-5 stroke-[3]" />
+                          <Check className="h-5 w-5 stroke-3" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setSelectedTarget(null)}
                           aria-label="Cancel vote"
-                          className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-panic text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+                          className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-panic text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px"
                         >
-                          <X className="h-5 w-5 stroke-[3]" />
+                          <X className="h-5 w-5 stroke-3" />
                         </button>
                       </div>
                     ) : (
@@ -415,17 +415,17 @@ export function GolTableBoithokModal() {
                       type="button"
                       onClick={() => handleConfirmVote('skip')}
                       aria-label="Confirm skip vote"
-                      className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-civic text-outline shadow-[0_3px_0_0_#090d16]"
+                      className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-civic text-outline shadow-[0_3px_0_0_#090d16]"
                     >
-                      <Check className="h-5 w-5 stroke-[3]" />
+                      <Check className="h-5 w-5 stroke-3" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedTarget(null)}
                       aria-label="Cancel skip vote"
-                      className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-panic text-white shadow-[0_3px_0_0_#090d16]"
+                      className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-panic text-white shadow-[0_3px_0_0_#090d16]"
                     >
-                      <X className="h-5 w-5 stroke-[3]" />
+                      <X className="h-5 w-5 stroke-3" />
                     </button>
                   </>
                 ) : (
@@ -433,9 +433,9 @@ export function GolTableBoithokModal() {
                     type="button"
                     disabled={!canVote}
                     onClick={() => setSelectedTarget('skip')}
-                    className={`min-h-[44px] rounded-xl border-[3px] border-outline px-4 py-1.5 font-display text-sm font-bold shadow-[0_3px_0_0_#090d16] ${
+                    className={`min-h-11 rounded-xl border-[3px] border-outline px-4 py-1.5 font-display text-sm font-bold shadow-[0_3px_0_0_#090d16] ${
                       canVote
-                        ? 'cursor-pointer bg-slate-200 text-outline hover:bg-slate-300 active:translate-y-[1px]'
+                        ? 'cursor-pointer bg-slate-200 text-outline hover:bg-slate-300 active:translate-y-px'
                         : 'cursor-not-allowed bg-slate-300/70 text-slate-600 opacity-70'
                     }`}
                   >
@@ -473,7 +473,7 @@ export function GolTableBoithokModal() {
                   type="button"
                   disabled={isGhostLocal}
                   onClick={() => sendBoithokChat(line.text, true, line.key)}
-                  className={`flex min-h-[38px] items-center gap-2 rounded-xl border-2 border-outline px-2.5 py-1 text-left text-xs font-bold shadow-[0_2px_0_0_#090d16] transition-transform active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50 ${QUICK_TONE_CLASSES[line.tone]}`}
+                  className={`flex min-h-9.5 items-center gap-2 rounded-xl border-2 border-outline px-2.5 py-1 text-left text-xs font-bold shadow-[0_2px_0_0_#090d16] transition-transform active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${QUICK_TONE_CLASSES[line.tone]}`}
                 >
                   <span className="rounded border border-outline bg-white px-1 font-mono text-[10px] font-bold text-outline">
                     {line.key}
@@ -484,7 +484,7 @@ export function GolTableBoithokModal() {
             </div>
 
             {/* Auto-scrolling chat feed */}
-            <div className="mb-2 min-h-[140px] flex-1 space-y-1.5 overflow-y-auto rounded-xl border-2 border-outline bg-white p-2">
+            <div className="mb-2 min-h-35 flex-1 space-y-1.5 overflow-y-auto rounded-xl border-2 border-outline bg-white p-2">
               {boithokChat.length === 0 ? (
                 <p className="py-4 text-center text-xs font-bold text-slate-400">
                   Start the debate! Press 1–4 for Bangla slang.
@@ -506,7 +506,7 @@ export function GolTableBoithokModal() {
                         {msg.senderName}
                       </span>
                     </div>
-                    <p className="font-bangla mt-0.5 font-semibold text-slate-800 break-words">
+                    <p className="font-bangla mt-0.5 font-semibold text-slate-800 wrap-break-word">
                       {msg.text}
                     </p>
                   </div>
@@ -532,12 +532,12 @@ export function GolTableBoithokModal() {
                   }
                   placeholder="Type your accusation..."
                   maxLength={BOITHOK_CONFIG.CHAT_MAX_LENGTH}
-                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border-[3px] border-outline bg-white px-3 text-xs font-bold text-outline focus:bg-yellow-50 focus:outline-none"
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border-[3px] border-outline bg-white px-3 text-xs font-bold text-outline focus:bg-yellow-50 focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="Send chat message"
-                  className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-civic text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+                  className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-civic text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-px"
                 >
                   <Send className="h-4 w-4" />
                 </button>

@@ -24,7 +24,7 @@ export function ReconnectBanner() {
         <button
           type="button"
           onClick={() => void cancelReconnect()}
-          className="min-h-[44px] cursor-pointer rounded-xl border-[3px] border-outline bg-panic px-3 py-1.5 font-display text-xs font-bold text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+          className="min-h-11 cursor-pointer rounded-xl border-[3px] border-outline bg-panic px-3 py-1.5 font-display text-xs font-bold text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px"
         >
           Return to Lobby
         </button>

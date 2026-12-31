@@ -80,7 +80,7 @@ export function RooppurGridTripModal({ side }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label="Rooppur Dual-Console Grid Trip"
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-cyan-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-4 border-outline bg-cyan-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -101,9 +101,9 @@ export function RooppurGridTripModal({ side }: Props) {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -159,7 +159,7 @@ export function RooppurGridTripModal({ side }: Props) {
           onPointerCancel={() => setHolding(false)}
           onLostPointerCapture={() => setHolding(false)}
           disabled={submitted || mySideActive}
-          className="min-h-[56px] w-full cursor-pointer touch-none rounded-2xl border-[3px] border-outline bg-cyan-500 px-4 py-3 font-display text-base font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] disabled:cursor-not-allowed disabled:bg-emerald-400"
+          className="min-h-14 w-full cursor-pointer touch-none rounded-2xl border-[3px] border-outline bg-cyan-500 px-4 py-3 font-display text-base font-bold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 disabled:cursor-not-allowed disabled:bg-emerald-400"
         >
           {mySideActive
             ? `BREAKER LATCHED (${side === 'left' ? leftSec : rightSec}s) ✓`

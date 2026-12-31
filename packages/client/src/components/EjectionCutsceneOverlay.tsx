@@ -19,7 +19,7 @@ export function EjectionCutsceneOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label="OSD Transfer Ejection Cutscene"
-      className="pointer-events-auto fixed inset-0 z-40 flex flex-col items-center justify-between overflow-y-auto bg-[radial-gradient(circle_at_50%_35%,_#1e293b_0%,_#090d16_78%)] p-6 text-white select-none"
+      className="pointer-events-auto fixed inset-0 z-40 flex flex-col items-center justify-between overflow-y-auto bg-[radial-gradient(circle_at_50%_35%,#1e293b_0%,#090d16_78%)] p-6 text-white select-none"
     >
       {/* Top Night Siren Accent Bars */}
       <div className="flex w-full max-w-3xl items-center justify-center gap-3">
@@ -149,7 +149,7 @@ export function EjectionCutsceneOverlay() {
               </svg>
 
               {/* Bean inside the van window */}
-              <div className="pointer-events-none absolute top-[54px] left-[98px]">
+              <div className="pointer-events-none absolute top-13.5 left-24.5">
                 <BeanAvatarSvg
                   color={ejectionResult.targetColor ?? '#3b82f6'}
                   hat={ejectionResult.targetHat}
@@ -230,9 +230,9 @@ export function EjectionCutsceneOverlay() {
       </div>
 
       {/* Bottom Quality Arrest Penalty Banner */}
-      <div className="min-h-[60px] w-full max-w-3xl">
+      <div className="min-h-15 w-full max-w-3xl">
         {ejectionResult.qualityArrestTriggered && (
-          <div className="flex animate-pulse items-center justify-center gap-3 rounded-2xl border-[4px] border-outline bg-yellow-300 px-5 py-3 text-center text-outline shadow-[0_6px_0_0_#090d16]">
+          <div className="flex animate-pulse items-center justify-center gap-3 rounded-2xl border-4 border-outline bg-yellow-300 px-5 py-3 text-center text-outline shadow-[0_6px_0_0_#090d16]">
             <AlertTriangle className="h-6 w-6 shrink-0 text-panic" />
             <span className="font-display text-sm font-bold uppercase sm:text-base">
               ⚠️ IGP Quality Arrest Violation! Innocent Citizen Detained —

@@ -72,7 +72,7 @@ function DevAnimPreviewBar() {
           }}
         />
       )}
-      <div className="pointer-events-auto fixed bottom-3 left-3 z-[60] flex flex-wrap gap-1 rounded-xl border-2 border-outline bg-slate-900/90 p-1.5 font-mono text-[10px] font-bold text-white shadow-lg">
+      <div className="pointer-events-auto fixed bottom-3 left-3 z-60 flex flex-wrap gap-1 rounded-xl border-2 border-outline bg-slate-900/90 p-1.5 font-mono text-[10px] font-bold text-white shadow-lg">
         <button type="button" onClick={() => openRole('coalition')} className="cursor-pointer rounded bg-sky-600 px-2 py-1">RR:Coal</button>
         <button type="button" onClick={() => openRole('underground')} className="cursor-pointer rounded bg-red-600 px-2 py-1">RR:Imp</button>
         <button type="button" onClick={() => openRole('syndicate')} className="cursor-pointer rounded bg-amber-500 px-2 py-1 text-outline">RR:Syn</button>

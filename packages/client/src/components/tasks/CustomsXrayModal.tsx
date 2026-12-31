@@ -842,7 +842,7 @@ export function CustomsXrayModal({
         role="dialog"
         aria-modal="true"
         aria-label="HSIA Airport X-Ray Gold Scanner"
-        className="flex max-h-[96dvh] w-full max-w-[600px] flex-col gap-2.5 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-150 flex-col gap-2.5 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header + 3 Gold Bar Seizure Slots */}
@@ -863,7 +863,7 @@ export function CustomsXrayModal({
                       key={idx}
                       className={`inline-block h-3.5 w-7 rounded-sm border-2 border-outline transition-all ${
                         filled
-                          ? 'scale-110 bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 shadow-[0_2px_0_0_#090d16]'
+                          ? 'scale-110 bg-linear-to-b from-yellow-200 via-amber-400 to-orange-500 shadow-[0_2px_0_0_#090d16]'
                           : 'bg-slate-300/70'
                       }`}
                     />
@@ -876,15 +876,15 @@ export function CustomsXrayModal({
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Customs Officer Banter Strip */}
         <div
-          className={`flex min-h-[38px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9.5 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             isWinning ? 'bg-emerald-300' : 'bg-amber-200'
           }`}
         >
@@ -902,7 +902,7 @@ export function CustomsXrayModal({
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
             style={{ touchAction: 'none' }}
-            className="aspect-[540/310] w-full max-w-[560px] cursor-grab rounded-2xl border-[4px] border-outline bg-[#cbd5e1] shadow-[0_6px_0_0_#090d16] active:cursor-grabbing"
+            className="aspect-540/310 w-full max-w-140 cursor-grab rounded-2xl border-4 border-outline bg-[#cbd5e1] shadow-[0_6px_0_0_#090d16] active:cursor-grabbing"
           />
         </div>
 
@@ -918,7 +918,7 @@ export function CustomsXrayModal({
             }}
             onPointerUp={() => setSlow(false)}
             onPointerCancel={() => setSlow(false)}
-            className={`flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline px-3.5 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-55 sm:text-sm ${
+            className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border-[3px] border-outline px-3.5 py-2 text-xs font-extrabold text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-55 sm:text-sm ${
               slowHeld ? 'bg-amber-400' : 'bg-[#f6efe2]'
             }`}
           >

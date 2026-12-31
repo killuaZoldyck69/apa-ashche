@@ -37,7 +37,7 @@ export function TongiEvidenceModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Collect Stash Evidence"
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-amber-100 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-4 border-outline bg-amber-100 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -56,9 +56,9 @@ export function TongiEvidenceModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
@@ -71,7 +71,7 @@ export function TongiEvidenceModal() {
                 type="button"
                 onClick={() => tagPacket(p.id)}
                 disabled={isTagged || done}
-                className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-2 font-bangla text-sm font-extrabold shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                className={`flex min-h-19 cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-2 font-bangla text-sm font-extrabold shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 ${
                   isTagged
                     ? 'bg-emerald-400 text-outline'
                     : 'bg-white text-rose-900 hover:bg-rose-50'

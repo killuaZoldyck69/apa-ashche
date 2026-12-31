@@ -738,7 +738,7 @@ export function WasaPipeModal({
         role="dialog"
         aria-modal="true"
         aria-label="WASA Pure Sherbet Valve"
-        className="flex max-h-[96dvh] w-full max-w-[660px] flex-col gap-2 rounded-3xl border-[4px] border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
+        className="flex max-h-[96dvh] w-full max-w-165 flex-col gap-2 rounded-3xl border-4 border-outline bg-[#E9E5DA] p-3 text-outline shadow-[0_8px_0_0_#090d16] sm:gap-2.5 sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Comic Header & Purity Status Pill */}
@@ -765,15 +765,15 @@ export function WasaPipeModal({
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline bg-panic text-white shadow-[0_4px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16]"
           >
-            <X className="h-5 w-5 stroke-[3]" />
+            <X className="h-5 w-5 stroke-3" />
           </button>
         </div>
 
         {/* Dynamic Press Banter Bar */}
         <div
-          className={`flex min-h-[36px] items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
+          className={`flex min-h-9 items-center justify-center rounded-2xl border-[3px] border-outline px-3 py-1 text-center shadow-[0_3px_0_0_#090d16] transition-colors ${
             flow.isSolved ? 'bg-sky-300' : flow.filterReached ? 'bg-cyan-100' : 'bg-amber-200'
           }`}
         >
@@ -799,7 +799,7 @@ export function WasaPipeModal({
           </div>
 
           {/* Center: Interactive 5x4 Pipe Cabinet Canvas */}
-          <div className="relative flex-1 max-w-[400px]">
+          <div className="relative flex-1 max-w-100">
             <canvas
               ref={canvasRef}
               onPointerDown={(e) => {
@@ -818,13 +818,13 @@ export function WasaPipeModal({
               }}
               onPointerLeave={() => setHoverIdx(-1)}
               style={{ touchAction: 'manipulation' }}
-              className={`aspect-[380/304] w-full rounded-2xl border-[4px] border-outline bg-[#263440] shadow-[0_6px_0_0_#090d16] ${
+              className={`aspect-380/304 w-full rounded-2xl border-4 border-outline bg-[#263440] shadow-[0_6px_0_0_#090d16] ${
                 isWinning ? 'cursor-default' : 'cursor-pointer'
               }`}
             />
             {isWinning && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="rounded-2xl border-[4px] border-outline bg-sky-300 px-4 py-1.5 font-bangla text-lg font-black text-outline shadow-[0_6px_0_0_#090d16]">
+                <div className="rounded-2xl border-4 border-outline bg-sky-300 px-4 py-1.5 font-bangla text-lg font-black text-outline shadow-[0_6px_0_0_#090d16]">
                   ১০০% বিশুদ্ধ শরবত!
                 </div>
               </div>
@@ -833,7 +833,7 @@ export function WasaPipeModal({
 
           {/* Right: Brass Faucet & MD's Press Demo Glass */}
           <div className="flex shrink-0 flex-col items-center">
-            <div className="mb-[-6px] flex items-center gap-0.5 rounded-t-lg border-[2.5px] border-outline bg-amber-400 px-2 py-0.5 font-bangla text-[9px] font-extrabold shadow-sm">
+            <div className="-mb-1.5 flex items-center gap-0.5 rounded-t-lg border-[2.5px] border-outline bg-amber-400 px-2 py-0.5 font-bangla text-[9px] font-extrabold shadow-sm">
               <span>কল</span>
             </div>
             {drawPressDemoGlass({
@@ -852,7 +852,7 @@ export function WasaPipeModal({
             type="button"
             disabled={isWinning}
             onClick={handleReset}
-            className="flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-[#f6efe2] px-3 py-1.5 text-xs font-extrabold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_1px_0_0_#090d16] disabled:opacity-55"
+            className="flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-2xl border-[3px] border-outline bg-[#f6efe2] px-3 py-1.5 text-xs font-extrabold text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-0.5 active:shadow-[0_1px_0_0_#090d16] disabled:opacity-55"
           >
             <RotateCcw className="h-3.5 w-3.5 stroke-[2.8]" />
             <span className="font-bangla">রিসেট</span>

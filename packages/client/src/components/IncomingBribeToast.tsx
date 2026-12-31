@@ -30,9 +30,9 @@ export function IncomingBribeToast() {
     <div
       role="alertdialog"
       aria-label="Incoming bKash Transfer"
-      className="pointer-events-none fixed inset-x-0 bottom-[104px] z-40 flex justify-center px-3 sm:bottom-24"
+      className="pointer-events-none fixed inset-x-0 bottom-26 z-40 flex justify-center px-3 sm:bottom-24"
     >
-      <div className="pointer-events-auto w-full max-w-md overflow-hidden rounded-3xl border-[4px] border-outline bg-pink-50 text-outline shadow-[0_8px_0_0_#090d16]">
+      <div className="pointer-events-auto w-full max-w-md overflow-hidden rounded-3xl border-4 border-outline bg-pink-50 text-outline shadow-[0_8px_0_0_#090d16]">
         <div className="flex items-center justify-between bg-[#e2136e] px-3.5 py-2 text-white">
           <div className="flex items-center gap-2 font-display text-sm font-bold">
             <Smartphone className="h-4 w-4" />
@@ -60,17 +60,17 @@ export function IncomingBribeToast() {
             <button
               type="button"
               onClick={() => respondBkashBribe(offer.offerId, true)}
-              className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline bg-civic px-3 py-1.5 font-display text-xs font-bold uppercase text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+              className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline bg-civic px-3 py-1.5 font-display text-xs font-bold uppercase text-outline shadow-[0_3px_0_0_#090d16] active:translate-y-px"
             >
-              <Check className="h-4 w-4 stroke-[3]" />
+              <Check className="h-4 w-4 stroke-3" />
               <span>ACCEPT (+৳{offer.amountTk})</span>
             </button>
             <button
               type="button"
               onClick={() => respondBkashBribe(offer.offerId, false)}
-              className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline bg-rose-500 px-3 py-1.5 font-display text-xs font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+              className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[3px] border-outline bg-rose-500 px-3 py-1.5 font-display text-xs font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-px"
             >
-              <X className="h-4 w-4 stroke-[3]" />
+              <X className="h-4 w-4 stroke-3" />
               <span>DECLINE</span>
             </button>
           </div>

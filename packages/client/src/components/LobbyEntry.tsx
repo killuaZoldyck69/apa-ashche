@@ -83,7 +83,7 @@ export function LobbyEntry() {
   };
 
   return (
-    <div className="relative flex h-dvh w-screen items-center justify-center overflow-y-auto bg-[radial-gradient(circle_at_25%_20%,_#1e3a5f_0%,_#0f172a_55%,_#090d16_100%)] p-4 select-none">
+    <div className="relative flex h-dvh w-screen items-center justify-center overflow-y-auto bg-[radial-gradient(circle_at_25%_20%,#1e3a5f_0%,#0f172a_55%,#090d16_100%)] p-4 select-none">
       <section className="my-auto w-full max-w-md rounded-3xl border-[3px] border-outline bg-amber-50 p-5 text-outline shadow-[0_6px_0_0_#090d16] sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 rounded-full border-[3px] border-outline bg-panic px-3 py-1 text-white shadow-[0_3px_0_0_#090d16]">
@@ -183,7 +183,7 @@ export function LobbyEntry() {
               placeholder="e.g. Rahim"
               maxLength={PLAYER_CONFIG.MAX_NAME_LENGTH}
               autoComplete="off"
-              className="min-h-[44px] w-full rounded-2xl border-[3px] border-outline bg-white px-4 py-2 font-display text-base font-bold text-outline placeholder:text-slate-400 focus:bg-yellow-50 focus:outline-none"
+              className="min-h-11 w-full rounded-2xl border-[3px] border-outline bg-white px-4 py-2 font-display text-base font-bold text-outline placeholder:text-slate-400 focus:bg-yellow-50 focus:outline-none"
             />
           </div>
 
@@ -206,7 +206,7 @@ export function LobbyEntry() {
                 placeholder="WARD10"
                 maxLength={6}
                 autoComplete="off"
-                className="min-h-[44px] min-w-0 flex-1 rounded-2xl border-[3px] border-outline bg-white px-4 py-2 font-mono text-lg font-bold tracking-widest uppercase text-outline placeholder:text-slate-400 focus:bg-yellow-50 focus:outline-none"
+                className="min-h-11 min-w-0 flex-1 rounded-2xl border-[3px] border-outline bg-white px-4 py-2 font-mono text-lg font-bold tracking-widest uppercase text-outline placeholder:text-slate-400 focus:bg-yellow-50 focus:outline-none"
               />
               <button
                 type="button"
@@ -214,7 +214,7 @@ export function LobbyEntry() {
                 disabled={isConnecting}
                 aria-label="Generate random room code"
                 title="Random 6-char code"
-                className="min-h-[44px] min-w-[46px] cursor-pointer rounded-2xl border-[3px] border-outline bg-chada px-3 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] disabled:opacity-60"
+                className="min-h-11 min-w-11.5 cursor-pointer rounded-2xl border-[3px] border-outline bg-chada px-3 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-60"
               >
                 <Dices className="mx-auto h-5 w-5" />
               </button>
@@ -224,7 +224,7 @@ export function LobbyEntry() {
                 disabled={isConnecting || !roomCode}
                 aria-label="Copy invite link"
                 title={copiedInvite ? 'Copied Invite Link!' : 'Copy shareable invite link'}
-                className="min-h-[44px] min-w-[46px] cursor-pointer rounded-2xl border-[3px] border-outline bg-sky-300 px-3 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] disabled:opacity-60"
+                className="min-h-11 min-w-11.5 cursor-pointer rounded-2xl border-[3px] border-outline bg-sky-300 px-3 text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:opacity-60"
               >
                 {copiedInvite ? (
                   <Check className="mx-auto h-5 w-5" />
@@ -243,7 +243,7 @@ export function LobbyEntry() {
           <button
             type="submit"
             disabled={isConnecting}
-            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-civic px-5 py-3 font-display text-lg font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-[2px] active:shadow-[0_2px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-70"
+            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-civic px-5 py-3 font-display text-lg font-bold tracking-wide text-outline shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isConnecting ? (
               <>
