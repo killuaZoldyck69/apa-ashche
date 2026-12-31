@@ -18,6 +18,7 @@ import { BusArsonDefuseModal } from './BusArsonDefuseModal';
 import { BusJamModal } from './BusJamModal';
 import { CarromBoardModal } from './CarromBoardModal';
 import { ConeDrillModal } from './ConeDrillModal';
+import { CustomsXrayModal } from './CustomsXrayModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
@@ -89,6 +90,8 @@ export function TaskModalHost() {
       return <BusJamModal />;
     case 'shahbagh_graffiti':
       return <ShahbaghGraffitiModal />;
+    case 'hsia_customs_scan':
+      return <CustomsXrayModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
@@ -141,6 +144,14 @@ export function TaskModalHost() {
         : def;
 
       const renderTemplate = () => {
+        if (activeStep?.interactableId === 'hsia_customs_scan') {
+          return (
+            <CustomsXrayModal
+              taskId={taskId}
+              subtitleBn={activeStep.titleBn}
+            />
+          );
+        }
         switch (config.template) {
           case 'audit_stamp':
             return <AuditStampTemplate def={stepDef} config={config} />;
