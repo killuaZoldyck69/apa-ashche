@@ -244,7 +244,7 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     zoneId: 'tongi_mazar_bosti',
     tier: 'outer',
     template: 'legacy',
-    minDurationMs: 1_200,
+    minDurationMs: 1_500,
     rewardTk: 200,
     inflationDelta: -0.05,
   },
