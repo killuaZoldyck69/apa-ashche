@@ -28,6 +28,7 @@ import { RooppurGridTripModal } from './RooppurGridTripModal';
 import { ShahbaghGraffitiModal } from './ShahbaghGraffitiModal';
 import { ShredderRescueModal } from './ShredderRescueModal';
 import { TcbOilModal } from './TcbOilModal';
+import { TeaPourModal } from './TeaPourModal';
 import { WasaFloodFixModal } from './WasaFloodFixModal';
 import { WasaPipeModal } from './WasaPipeModal';
 import { AuditStampTemplate } from './templates/AuditStampTemplate';
@@ -101,6 +102,8 @@ export function TaskModalHost() {
       return <WasaPipeModal />;
     case 'sec_shredder_rescue':
       return <ShredderRescueModal />;
+    case 'tong_brew_tea':
+      return <TeaPourModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
