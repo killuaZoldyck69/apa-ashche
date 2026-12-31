@@ -26,6 +26,7 @@ import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
 import { RooppurGridTripModal } from './RooppurGridTripModal';
 import { ShahbaghGraffitiModal } from './ShahbaghGraffitiModal';
+import { ShredderRescueModal } from './ShredderRescueModal';
 import { TcbOilModal } from './TcbOilModal';
 import { WasaFloodFixModal } from './WasaFloodFixModal';
 import { WasaPipeModal } from './WasaPipeModal';
@@ -98,6 +99,8 @@ export function TaskModalHost() {
       return <DescoBreakerModal />;
     case 'wasa_pressure_valve':
       return <WasaPipeModal />;
+    case 'sec_shredder_rescue':
+      return <ShredderRescueModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
