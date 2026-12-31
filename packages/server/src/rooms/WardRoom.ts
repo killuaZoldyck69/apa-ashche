@@ -39,12 +39,14 @@ import {
   computeStaggeredKillReadyAt,
   evaluateWinCondition,
   generateRoomCode,
+  getActiveTaskStep,
   getEffectivePlayerSpeed,
   getInflationPanicDriftPerSec,
   getInteractableById,
   getKillScaling,
   getNextVentId,
   getRoleKillCooldownMs,
+  getTaskTargetInteractableId,
   getTransitStationById,
   getZoneAtPosition,
   getZoneMeta,
@@ -77,6 +79,7 @@ import {
   type BreakingNewsPayload,
   type CastVotePayload,
   type CctvStatePayload,
+  type ChainStepAdvancedPayload,
   type CompleteTaskPayload,
   type CooldownSyncPayload,
   type CurfewStoppedPayload,
@@ -301,6 +304,7 @@ interface PendingKillTape {
 
 interface ActiveTaskSession {
   taskId: TaskId;
+  stepIndex: number;
   startedAtMs: number;
   token?: string;
 }
@@ -316,6 +320,7 @@ export class WardRoom extends Room<{
   private playerRoles = new Map<string, RoleId>();
   private matchRoster = new Map<string, MatchEndedPlayer>();
   private playerTasks = new Map<string, TaskId[]>();
+  private playerTaskSteps = new Map<string, Map<TaskId, number>>();
   private completedTasks = new Map<string, Set<TaskId>>();
   private activeTaskSessions = new Map<string, ActiveTaskSession>();
   private playerCooldowns = new Map<string, CooldownSyncPayload>();
@@ -1084,12 +1089,35 @@ export class WardRoom extends Room<{
     this.broadcast(SERVER_MESSAGES.ACTION_TOAST, payload);
   }
 
+  private getPlayerTaskStep(sessionId: string, taskId: TaskId): number {
+    return this.playerTaskSteps.get(sessionId)?.get(taskId) ?? 0;
+  }
+
+  private setPlayerTaskStep(sessionId: string, taskId: TaskId, stepIndex: number): void {
+    let steps = this.playerTaskSteps.get(sessionId);
+    if (!steps) {
+      steps = new Map<TaskId, number>();
+      this.playerTaskSteps.set(sessionId, steps);
+    }
+    steps.set(taskId, stepIndex);
+  }
+
   private sendTaskSync(client: Client): void {
     const assignedTasks = this.playerTasks.get(client.sessionId) ?? [];
     const completed = this.completedTasks.get(client.sessionId);
+    const stepMap = this.playerTaskSteps.get(client.sessionId);
+    const taskSteps: Partial<Record<TaskId, number>> = {};
+    if (stepMap) {
+      stepMap.forEach((stepIdx, tid) => {
+        if (assignedTasks.includes(tid)) {
+          taskSteps[tid] = stepIdx;
+        }
+      });
+    }
     const payload: TaskSyncPayload = {
       assignedTasks: [...assignedTasks],
       completedTasks: completed ? Array.from(completed) : [],
+      taskSteps,
     };
     client.send(SERVER_MESSAGES.TASK_SYNC, payload);
   }
@@ -1991,6 +2019,7 @@ export class WardRoom extends Room<{
     this.playerRoles.clear();
     this.matchRoster.clear();
     this.playerTasks.clear();
+    this.playerTaskSteps.clear();
     this.completedTasks.clear();
     this.activeTaskSessions.clear();
     this.playerCooldowns.clear();
@@ -2193,7 +2222,14 @@ export class WardRoom extends Room<{
     }
 
     const def = TASK_DEFINITIONS[taskId];
-    if (isAlive(player) && this.isObrodhBlocked(def.interactableId)) {
+    const currentStep = def.isChain
+      ? this.getPlayerTaskStep(client.sessionId, taskId)
+      : 0;
+    const activeStep = getActiveTaskStep(def, currentStep);
+    const targetInteractableId = getTaskTargetInteractableId(def, currentStep);
+    const stepLabel = activeStep ? activeStep.titleEn : def.label;
+
+    if (isAlive(player) && this.isObrodhBlocked(targetInteractableId)) {
       this.sendToast(
         client,
         '🚧 Blocked by Street Obrodh barricade!',
@@ -2201,12 +2237,12 @@ export class WardRoom extends Room<{
       );
       return;
     }
-    const station = getInteractableById(def.interactableId);
+    const station = getInteractableById(targetInteractableId);
     if (
       !station ||
       !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
     ) {
-      this.sendToast(client, `Move closer to ${def.label}.`, 'warning');
+      this.sendToast(client, `Move closer to ${stepLabel}.`, 'warning');
       return;
     }
 
@@ -2216,6 +2252,7 @@ export class WardRoom extends Room<{
         : undefined;
     this.activeTaskSessions.set(client.sessionId, {
       taskId,
+      stepIndex: currentStep,
       startedAtMs: Date.now(),
       token,
     });
@@ -2258,19 +2295,27 @@ export class WardRoom extends Room<{
       return;
     }
 
+    const def = TASK_DEFINITIONS[taskId];
+    const currentStep = def.isChain
+      ? this.getPlayerTaskStep(client.sessionId, taskId)
+      : 0;
+    const activeStep = getActiveTaskStep(def, currentStep);
+    const targetInteractableId = getTaskTargetInteractableId(def, currentStep);
+    const stepLabel = activeStep ? activeStep.titleEn : def.label;
+    const requiredDurationMs = activeStep ? activeStep.minDurationMs : def.minDurationMs;
+
     const session = this.activeTaskSessions.get(client.sessionId);
-    if (!session || session.taskId !== taskId) {
+    if (!session || session.taskId !== taskId || session.stepIndex !== currentStep) {
       this.sendToast(client, 'Open the task station first!', 'warning');
       return;
     }
 
-    const def = TASK_DEFINITIONS[taskId];
-    if (Date.now() - session.startedAtMs < def.minDurationMs) {
+    if (Date.now() - session.startedAtMs < requiredDurationMs) {
       this.sendToast(client, 'Finish the mini-game properly first!', 'warning');
       return;
     }
 
-    if (isAlive(player) && this.isObrodhBlocked(def.interactableId)) {
+    if (isAlive(player) && this.isObrodhBlocked(targetInteractableId)) {
       this.activeTaskSessions.delete(client.sessionId);
       this.sendToast(
         client,
@@ -2279,13 +2324,13 @@ export class WardRoom extends Room<{
       );
       return;
     }
-    const station = getInteractableById(def.interactableId);
+    const station = getInteractableById(targetInteractableId);
     if (
       !station ||
       !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
     ) {
       this.activeTaskSessions.delete(client.sessionId);
-      this.sendToast(client, `Move closer to ${def.label}.`, 'warning');
+      this.sendToast(client, `Move closer to ${stepLabel}.`, 'warning');
       return;
     }
 
@@ -2298,10 +2343,34 @@ export class WardRoom extends Room<{
     }
 
     this.activeTaskSessions.delete(client.sessionId);
+
+    const isCoalition = Boolean(role && isCoalitionRole(role));
+    if (def.isChain && def.steps && currentStep < def.steps.length - 1) {
+      const nextStepIndex = currentStep + 1;
+      const nextStep = getActiveTaskStep(def, nextStepIndex)!;
+      this.setPlayerTaskStep(client.sessionId, taskId, nextStepIndex);
+      if (isCoalition && activeStep && activeStep.stepRewardTk > 0) {
+        player.walletTk += activeStep.stepRewardTk;
+      }
+      this.sendTaskSync(client);
+      const advancePayload: ChainStepAdvancedPayload = {
+        taskId,
+        nextStepIndex,
+        nextZoneId: nextStep.zoneId,
+        nextTitleEn: nextStep.titleEn,
+        nextTitleBn: nextStep.titleBn,
+        transitHint: nextStep.transitHint,
+        transitHintLabelBn: nextStep.transitHintLabelBn,
+        isFake: !isCoalition,
+      };
+      client.send(SERVER_MESSAGES.CHAIN_STEP_ADVANCED, advancePayload);
+      return;
+    }
+
     done.add(taskId);
     this.sendTaskSync(client);
 
-    if (role && isCoalitionRole(role)) {
+    if (isCoalition) {
       player.walletTk += def.rewardTk;
       this.state.inflation = Math.max(
         1.0,
@@ -2321,14 +2390,18 @@ export class WardRoom extends Room<{
       this.recalculateCivicStability();
       this.sendToast(
         client,
-        `Completed ${def.label} (+৳${def.rewardTk})`,
+        def.isChain
+          ? `Chain complete! ${def.label} (+৳${def.rewardTk})`
+          : `Completed ${def.label} (+৳${def.rewardTk})`,
         'success',
       );
       this.checkAndHandleWin();
     } else {
       this.sendToast(
         client,
-        'Fake task completed (cover maintained)',
+        def.isChain
+          ? 'Fake chain completed (cover maintained)'
+          : 'Fake task completed (cover maintained)',
         'info',
       );
     }
@@ -3704,6 +3777,7 @@ export class WardRoom extends Room<{
     this.playerRoles.clear();
     this.matchRoster.clear();
     this.playerTasks.clear();
+    this.playerTaskSteps.clear();
     this.completedTasks.clear();
     this.activeTaskSessions.clear();
     this.playerCooldowns.clear();
@@ -4276,6 +4350,7 @@ export class WardRoom extends Room<{
     this.inputMap.delete(sessionId);
     this.playerRoles.delete(sessionId);
     this.playerTasks.delete(sessionId);
+    this.playerTaskSteps.delete(sessionId);
     this.completedTasks.delete(sessionId);
     this.activeTaskSessions.delete(sessionId);
     this.playerCooldowns.delete(sessionId);
@@ -4406,6 +4481,7 @@ export class WardRoom extends Room<{
     this.playerRoles.clear();
     this.matchRoster.clear();
     this.playerTasks.clear();
+    this.playerTaskSteps.clear();
     this.completedTasks.clear();
     this.activeTaskSessions.clear();
     this.playerCooldowns.clear();

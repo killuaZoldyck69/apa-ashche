@@ -15,6 +15,21 @@ export type TaskTemplateKind =
   | 'clear_sweep'
   | 'choice_dialogue';
 
+export type TransitNetworkHint = 'mrt6' | 'water_taxi' | 'shuttle' | 'walk';
+
+export interface TaskChainStep {
+  stepIndex: number;
+  zoneId: ZoneId;
+  interactableId: string;
+  titleEn: string;
+  titleBn: string;
+  transitHint: TransitNetworkHint;
+  transitHintLabelBn: string;
+  template: Exclude<TaskTemplateKind, 'legacy'>;
+  minDurationMs: number;
+  stepRewardTk: number;
+}
+
 export type TaskId =
   | 'swipe_family_card'
   | 'desco_recharge'
@@ -48,7 +63,11 @@ export type TaskId =
   | 'bus_half_pass'
   | 'bus_bumper_jam'
   | 'hatir_tiktok_bridge'
-  | 'hatir_lake_skim';
+  | 'hatir_lake_skim'
+  // 3 multi-zone transit chain tasks
+  | 'chain_signature_odyssey'
+  | 'chain_offshore_money'
+  | 'chain_monsoon_report';
 export type SabotageKind = 'desco_blackout' | 'bus_arson';
 export type ActiveSabotage = '' | SabotageKind;
 export type ActionToastTone = 'success' | 'warning' | 'danger' | 'info';
@@ -63,6 +82,12 @@ export const ALL_PHASE1_TASKS: readonly TaskId[] = [
   'tongi_raid_evidence',
   'tongi_informant_tip',
   'tongi_mazar_candle',
+] as const;
+
+export const CHAIN_TASK_IDS: readonly TaskId[] = [
+  'chain_signature_odyssey',
+  'chain_offshore_money',
+  'chain_monsoon_report',
 ] as const;
 
 export const ALL_TASKS: readonly TaskId[] = [
@@ -89,6 +114,7 @@ export const ALL_TASKS: readonly TaskId[] = [
   'bus_bumper_jam',
   'hatir_tiktok_bridge',
   'hatir_lake_skim',
+  ...CHAIN_TASK_IDS,
 ] as const;
 
 export interface TaskDefinition {
@@ -103,6 +129,8 @@ export interface TaskDefinition {
   rewardTk: number;
   inflationDelta: number;
   descoPowerDelta?: number;
+  isChain?: boolean;
+  steps?: readonly TaskChainStep[];
 }
 
 export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
@@ -485,6 +513,161 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     rewardTk: 200,
     inflationDelta: -0.05,
   },
+
+  // 3 Multi-Zone Transit Chain Tasks
+  chain_signature_odyssey: {
+    id: 'chain_signature_odyssey',
+    label: 'The Eternal Signature Odyssey',
+    banglaLabel: 'স্বাক্ষর দৌড়',
+    interactableId: 'family_card_desk',
+    zoneId: 'ward_office',
+    tier: 'outer',
+    template: 'toggle_grid',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.12,
+    isChain: true,
+    steps: [
+      {
+        stepIndex: 0,
+        zoneId: 'ward_office',
+        interactableId: 'family_card_desk',
+        titleEn: "Get Ward Commissioner's Seal",
+        titleBn: 'ওয়ার্ড কমিশনারের সিল',
+        transitHint: 'walk',
+        transitHintLabelBn: '',
+        template: 'toggle_grid',
+        minDurationMs: 1_200,
+        stepRewardTk: 100,
+      },
+      {
+        stepIndex: 1,
+        zoneId: 'high_court',
+        interactableId: 'hc_case_file_desk',
+        titleEn: 'Notarize Writ Order at High Court',
+        titleBn: 'হাইকোর্টে নোটারি ও সিল',
+        transitHint: 'mrt6',
+        transitHintLabelBn: 'মেট্রোরেল (MRT-6) ধরুন',
+        template: 'audit_stamp',
+        minDurationMs: 1_400,
+        stepRewardTk: 100,
+      },
+      {
+        stepIndex: 2,
+        zoneId: 'secretariat',
+        interactableId: 'sec_mosquito_bill',
+        titleEn: 'Submit Signed File Before Lunch Break',
+        titleBn: 'সচিবালয়ে ফাইল জমা',
+        transitHint: 'mrt6',
+        transitHintLabelBn: 'MRT-6 এ শাহবাগ → সচিবালয়',
+        template: 'timing_lock',
+        minDurationMs: 1_400,
+        stepRewardTk: 0,
+      },
+    ],
+  },
+  chain_offshore_money: {
+    id: 'chain_offshore_money',
+    label: 'Follow the Offshore Money',
+    banglaLabel: 'পাচারকৃত টাকার খোঁজ',
+    interactableId: 'rooppur_console_left',
+    zoneId: 'rooppur_atomic',
+    tier: 'outer',
+    template: 'audit_stamp',
+    minDurationMs: 1_400,
+    rewardTk: 250,
+    inflationDelta: -0.12,
+    isChain: true,
+    steps: [
+      {
+        stepIndex: 0,
+        zoneId: 'rooppur_atomic',
+        interactableId: 'rooppur_console_left',
+        titleEn: 'Flag Inflated Balish Invoice Wire',
+        titleBn: 'রুপপুরের বালিশ বিল ফ্ল্যাগ',
+        transitHint: 'walk',
+        transitHintLabelBn: '',
+        template: 'audit_stamp',
+        minDurationMs: 1_400,
+        stepRewardTk: 100,
+      },
+      {
+        stepIndex: 1,
+        zoneId: 'gulshan_circle',
+        interactableId: 'gulshan_atm_bkash',
+        titleEn: 'Trace Begum Para Hundi Slip',
+        titleBn: 'গুলশান এটিএমে হুন্ডি ট্র্যাক',
+        transitHint: 'shuttle',
+        transitHintLabelBn: 'গ্রিড শাটল ধরুন',
+        template: 'toggle_grid',
+        minDurationMs: 1_400,
+        stepRewardTk: 100,
+      },
+      {
+        stepIndex: 2,
+        zoneId: 'hsia_airport',
+        interactableId: 'hsia_customs_scan',
+        titleEn: 'Intercept VIP Gold Suitcase at Terminal 3',
+        titleBn: 'এয়ারপোর্টে স্বর্ণের ব্যাগ জব্দ',
+        transitHint: 'mrt6',
+        transitHintLabelBn: 'বিমানবন্দরের দিকে যান (MRT-6)',
+        template: 'audit_stamp',
+        minDurationMs: 1_400,
+        stepRewardTk: 0,
+      },
+    ],
+  },
+  chain_monsoon_report: {
+    id: 'chain_monsoon_report',
+    label: 'Monsoon Emergency Report',
+    banglaLabel: 'জলাবদ্ধতা রিপোর্ট',
+    interactableId: 'sadar_cargo_manifest',
+    zoneId: 'sadarghat',
+    tier: 'outer',
+    template: 'slider_balance',
+    minDurationMs: 1_400,
+    rewardTk: 250,
+    inflationDelta: -0.12,
+    isChain: true,
+    steps: [
+      {
+        stepIndex: 0,
+        zoneId: 'sadarghat',
+        interactableId: 'sadar_cargo_manifest',
+        titleEn: 'Log Buriganga Flood Surge Gauge',
+        titleBn: 'সদরঘাটে বুড়িগঙ্গার পানির মাপ',
+        transitHint: 'walk',
+        transitHintLabelBn: '',
+        template: 'slider_balance',
+        minDurationMs: 1_400,
+        stepRewardTk: 100,
+      },
+      {
+        stepIndex: 1,
+        zoneId: 'hatirjheel',
+        interactableId: 'hatir_lake_skim',
+        titleEn: 'Sample Hatirjheel Drainage Overflow',
+        titleBn: 'হাতিরঝিলের ড্রেনেজ স্যাম্পল',
+        transitHint: 'water_taxi',
+        transitHintLabelBn: 'ওয়াটার ট্যাক্সি ধরুন',
+        template: 'clear_sweep',
+        minDurationMs: 1_400,
+        stepRewardTk: 100,
+      },
+      {
+        stepIndex: 2,
+        zoneId: 'wasa_hq',
+        interactableId: 'wasa_pressure_valve',
+        titleEn: 'Open WASA Monsoon Relief Valve',
+        titleBn: 'ওয়াসার মূল ভালভ খুলুন',
+        transitHint: 'walk',
+        transitHintLabelBn: '',
+        template: 'slider_balance',
+        minDurationMs: 1_400,
+        stepRewardTk: 0,
+      },
+    ],
+  },
 };
 
 export const VENT_CYCLE = [
@@ -622,11 +805,16 @@ function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
 /**
  * Pure randomized per-player task allocator:
  * - Picks 1 match-wide Common Task shared by every player (incl. Impostors & Muscle).
+ * - Assigns 1 multi-zone transit Chain Task per player (round-robin shuffled across eligible chains),
+ *   occupying 1 of the player's outer slots.
+ * - Excludes `chain_signature_odyssey` when `swipe_family_card` is the match's Common Task to prevent
+ *   `family_card_desk` collision.
  * - Scales loadout size by lobbySize:
- *   - <= 6 players: 5 tasks (1 Common + 2 Core + 2 Outer)
- *   - 7–9 players:  6 tasks (1 Common + 3 Core + 2 Outer)
- *   - >= 10 players: 7 tasks (1 Common + 3 Core + 3 Outer)
- * - Guarantees zero duplicate task IDs and zero duplicate zones per player.
+ *   - <= 6 players: 5 tasks (1 Common + 2 Core + 1 Chain + 1 Outer)
+ *   - 7–9 players:  6 tasks (1 Common + 3 Core + 1 Chain + 1 Outer)
+ *   - >= 10 players: 7 tasks (1 Common + 3 Core + 1 Chain + 2 Outer)
+ * - Guarantees zero duplicate task IDs, zero duplicate zones, and zero duplicate interactableIds
+ *   across all assigned tasks (including all 3 chain steps).
  */
 export function assignMatchTasks(
   playerIds: readonly string[],
@@ -634,9 +822,9 @@ export function assignMatchTasks(
   rng: () => number = Math.random,
 ): Map<string, TaskId[]> {
   const allDefs = Object.values(TASK_DEFINITIONS);
-  const commonPool = allDefs.filter((t) => t.tier === 'common');
-  const corePool = allDefs.filter((t) => t.tier === 'core');
-  const outerPool = allDefs.filter((t) => t.tier === 'outer');
+  const commonPool = allDefs.filter((t) => t.tier === 'common' && !t.isChain);
+  const corePool = allDefs.filter((t) => t.tier === 'core' && !t.isChain);
+  const outerPool = allDefs.filter((t) => t.tier === 'outer' && !t.isChain);
 
   const commonIdx = Math.max(
     0,
@@ -644,30 +832,54 @@ export function assignMatchTasks(
   );
   const commonTask = commonPool[commonIdx];
 
+  const eligibleChainIds: TaskId[] =
+    commonTask.id === 'swipe_family_card'
+      ? CHAIN_TASK_IDS.filter((id) => id !== 'chain_signature_odyssey')
+      : [...CHAIN_TASK_IDS];
+  const shuffledChains = shuffleWithRng(eligibleChainIds, rng);
+
   const coreCount = lobbySize >= 7 ? 3 : 2;
-  const outerCount = lobbySize >= 10 ? 3 : 2;
+  const nonChainOuterCount = lobbySize >= 10 ? 2 : 1;
 
   const result = new Map<string, TaskId[]>();
-  for (const pid of playerIds) {
-    const assigned: TaskId[] = [commonTask.id];
+  playerIds.forEach((pid, idx) => {
+    const chainId = shuffledChains[idx % shuffledChains.length];
+    const chainDef = TASK_DEFINITIONS[chainId];
+
+    const assigned: TaskId[] = [commonTask.id, chainId];
     const usedZones = new Set<ZoneId>([commonTask.zoneId]);
+    const usedInteractables = new Set<string>([commonTask.interactableId]);
+
+    if (chainDef.steps) {
+      for (const step of chainDef.steps) {
+        usedZones.add(step.zoneId);
+        usedInteractables.add(step.interactableId);
+      }
+    } else {
+      usedZones.add(chainDef.zoneId);
+      usedInteractables.add(chainDef.interactableId);
+    }
 
     for (const candidate of shuffleWithRng(corePool, rng)) {
-      if (assigned.length >= 1 + coreCount) break;
+      if (assigned.length >= 2 + coreCount) break;
       if (usedZones.has(candidate.zoneId)) continue;
+      if (usedInteractables.has(candidate.interactableId)) continue;
       assigned.push(candidate.id);
       usedZones.add(candidate.zoneId);
+      usedInteractables.add(candidate.interactableId);
     }
 
     for (const candidate of shuffleWithRng(outerPool, rng)) {
-      if (assigned.length >= 1 + coreCount + outerCount) break;
+      if (assigned.length >= 2 + coreCount + nonChainOuterCount) break;
       if (usedZones.has(candidate.zoneId)) continue;
+      if (usedInteractables.has(candidate.interactableId)) continue;
       assigned.push(candidate.id);
       usedZones.add(candidate.zoneId);
+      usedInteractables.add(candidate.interactableId);
     }
 
     result.set(pid, assigned);
-  }
+  });
 
   return result;
 }
@@ -687,6 +899,72 @@ export interface UseVentPayload {
 export interface TaskSyncPayload {
   assignedTasks: TaskId[];
   completedTasks: TaskId[];
+  taskSteps?: Partial<Record<TaskId, number>>;
+}
+
+export interface ChainStepAdvancedPayload {
+  taskId: TaskId;
+  nextStepIndex: number;
+  nextZoneId: ZoneId;
+  nextTitleEn: string;
+  nextTitleBn: string;
+  transitHint: TransitNetworkHint;
+  transitHintLabelBn: string;
+  isFake: boolean;
+}
+
+export function getActiveTaskStep(
+  taskDef: TaskDefinition,
+  stepIndex = 0,
+): TaskChainStep | undefined {
+  if (!taskDef.steps || taskDef.steps.length === 0) {
+    return undefined;
+  }
+  const clamped = Math.max(0, Math.min(taskDef.steps.length - 1, Math.floor(stepIndex)));
+  return taskDef.steps[clamped];
+}
+
+export function getTaskTargetInteractableId(
+  taskDef: TaskDefinition,
+  stepIndex = 0,
+): string {
+  const step = getActiveTaskStep(taskDef, stepIndex);
+  return step ? step.interactableId : taskDef.interactableId;
+}
+
+export function getTaskTargetZoneId(
+  taskDef: TaskDefinition,
+  stepIndex = 0,
+): ZoneId {
+  const step = getActiveTaskStep(taskDef, stepIndex);
+  return step ? step.zoneId : taskDef.zoneId;
+}
+
+export function findAssignedTaskAtInteractable(
+  interactableId: string,
+  assignedTasks: readonly TaskId[],
+  completedTasks: readonly TaskId[],
+  taskSteps?: Partial<Record<TaskId, number>>,
+): TaskDefinition | undefined {
+  // Prioritize active chain steps at this interactable over single-step tasks.
+  for (const taskId of assignedTasks) {
+    if (completedTasks.includes(taskId)) continue;
+    const def = TASK_DEFINITIONS[taskId];
+    if (!def || !def.isChain) continue;
+    const stepIdx = taskSteps?.[taskId] ?? 0;
+    if (getTaskTargetInteractableId(def, stepIdx) === interactableId) {
+      return def;
+    }
+  }
+  for (const taskId of assignedTasks) {
+    if (completedTasks.includes(taskId)) continue;
+    const def = TASK_DEFINITIONS[taskId];
+    if (!def || def.isChain) continue;
+    if (def.interactableId === interactableId) {
+      return def;
+    }
+  }
+  return undefined;
 }
 
 export interface ActionToastPayload {
@@ -747,7 +1025,9 @@ export function getInteractableById(id: string): InteractableDef | undefined {
 export function getTaskByInteractableId(
   interactableId: string,
 ): TaskDefinition | undefined {
-  return Object.values(TASK_DEFINITIONS).find(
-    (task) => task.interactableId === interactableId,
+  const all = Object.values(TASK_DEFINITIONS);
+  return (
+    all.find((task) => !task.isChain && task.interactableId === interactableId) ??
+    all.find((task) => task.interactableId === interactableId)
   );
 }

@@ -10,10 +10,15 @@ import {
 } from './map.js';
 import {
   ALL_TASKS,
+  CHAIN_TASK_IDS,
   TASK_DEFINITIONS,
   assignMatchTasks,
+  findAssignedTaskAtInteractable,
+  getActiveTaskStep,
   getInteractableById,
   getTaskByInteractableId,
+  getTaskTargetInteractableId,
+  type TaskId,
 } from './mechanics.js';
 
 const NEW_TASK_IDS = [
@@ -29,10 +34,11 @@ const NEW_TASK_IDS = [
   'hatir_lake_skim',
 ] as const;
 
-test('All 19 zones have >= 1 working task and total catalog is 31 tasks', () => {
+test('All 19 zones have >= 1 working task and total catalog is 34 tasks (31 single + 3 chains)', () => {
   const defs = Object.values(TASK_DEFINITIONS);
-  assert.equal(defs.length, 31);
-  assert.equal(ALL_TASKS.length, 31);
+  assert.equal(defs.length, 34);
+  assert.equal(ALL_TASKS.length, 34);
+  assert.equal(CHAIN_TASK_IDS.length, 3);
 
   const zonesWithTasks = new Set<ZoneId>();
   for (const def of defs) {
@@ -93,7 +99,7 @@ test('All 10 new task interactables are inside zone bounds, collision-free, and 
   }
 });
 
-test('assignMatchTasks scales loadouts (5/6/7), shares 1 common task, zero dupes/zone clustering', () => {
+test('assignMatchTasks scales loadouts (5/6/7), assigns 1 chain, shares 1 common task, zero interactable/zone overlaps', () => {
   const mkRng = (seed: number) => {
     let s = seed;
     return () => {
@@ -103,39 +109,153 @@ test('assignMatchTasks scales loadouts (5/6/7), shares 1 common task, zero dupes
   };
 
   const cases = [
-    { size: 5, expectedLen: 5, expectedCore: 2, expectedOuter: 2 },
-    { size: 6, expectedLen: 5, expectedCore: 2, expectedOuter: 2 },
-    { size: 7, expectedLen: 6, expectedCore: 3, expectedOuter: 2 },
-    { size: 9, expectedLen: 6, expectedCore: 3, expectedOuter: 2 },
-    { size: 10, expectedLen: 7, expectedCore: 3, expectedOuter: 3 },
-    { size: 12, expectedLen: 7, expectedCore: 3, expectedOuter: 3 },
+    { size: 5, expectedLen: 5, expectedCore: 2, expectedOuterNonChain: 1 },
+    { size: 6, expectedLen: 5, expectedCore: 2, expectedOuterNonChain: 1 },
+    { size: 7, expectedLen: 6, expectedCore: 3, expectedOuterNonChain: 1 },
+    { size: 9, expectedLen: 6, expectedCore: 3, expectedOuterNonChain: 1 },
+    { size: 10, expectedLen: 7, expectedCore: 3, expectedOuterNonChain: 2 },
+    { size: 12, expectedLen: 7, expectedCore: 3, expectedOuterNonChain: 2 },
   ];
 
+  let sawFamilyCardCommon = false;
   for (const c of cases) {
-    for (const seed of [17, 42, 99, 2026]) {
+    for (const seed of [1, 2, 17, 42, 99, 2026]) {
       const ids = Array.from({ length: c.size }, (_, i) => `p${i + 1}`);
       const assigned = assignMatchTasks(ids, c.size, mkRng(seed));
       assert.equal(assigned.size, c.size);
 
       const firstCommon = assigned.get('p1')![0];
       assert.equal(TASK_DEFINITIONS[firstCommon].tier, 'common');
+      if (firstCommon === 'swipe_family_card') {
+        sawFamilyCardCommon = true;
+      }
 
+      const assignedChains = new Set<TaskId>();
       for (const id of ids) {
         const list = assigned.get(id)!;
         assert.equal(list.length, c.expectedLen, `size=${c.size} player=${id} len`);
         assert.equal(list[0], firstCommon, 'All players must share the same Common Task');
         assert.equal(new Set(list).size, list.length, 'Duplicate taskId assigned');
 
-        const zones = list.map((tid) => TASK_DEFINITIONS[tid].zoneId);
-        assert.equal(new Set(zones).size, zones.length, 'Duplicate zoneId assigned');
+        const chains = list.filter((tid) => TASK_DEFINITIONS[tid].isChain);
+        assert.equal(chains.length, 1, 'Every player must receive exactly 1 chain task');
+        assignedChains.add(chains[0]);
+
+        if (firstCommon === 'swipe_family_card') {
+          assert.notEqual(
+            chains[0],
+            'chain_signature_odyssey',
+            'chain_signature_odyssey must be excluded when swipe_family_card is Common Task',
+          );
+        }
+
+        const usedZones: ZoneId[] = [];
+        const usedInteractables: string[] = [];
+        for (const tid of list) {
+          const def = TASK_DEFINITIONS[tid];
+          if (def.isChain && def.steps) {
+            for (const step of def.steps) {
+              usedZones.push(step.zoneId);
+              usedInteractables.push(step.interactableId);
+            }
+          } else {
+            usedZones.push(def.zoneId);
+            usedInteractables.push(def.interactableId);
+          }
+        }
+        assert.equal(new Set(usedZones).size, usedZones.length, 'Duplicate zoneId assigned (incl. chain steps)');
+        assert.equal(
+          new Set(usedInteractables).size,
+          usedInteractables.length,
+          'Duplicate interactableId assigned (incl. chain steps)',
+        );
 
         const coreCount = list.filter((tid) => TASK_DEFINITIONS[tid].tier === 'core').length;
-        const outerCount = list.filter((tid) => TASK_DEFINITIONS[tid].tier === 'outer').length;
+        const nonChainOuterCount = list.filter(
+          (tid) => TASK_DEFINITIONS[tid].tier === 'outer' && !TASK_DEFINITIONS[tid].isChain,
+        ).length;
         assert.equal(coreCount, c.expectedCore);
-        assert.equal(outerCount, c.expectedOuter);
+        assert.equal(nonChainOuterCount, c.expectedOuterNonChain);
       }
+
+      const expectedDistinctChains = firstCommon === 'swipe_family_card' ? 2 : 3;
+      assert.equal(
+        assignedChains.size,
+        expectedDistinctChains,
+        `Expected all ${expectedDistinctChains} eligible chains distributed in lobby of ${c.size}`,
+      );
     }
   }
+  assert.ok(sawFamilyCardCommon, 'Seed sweep should explicitly test swipe_family_card as Common Task');
+});
+
+test('All 3 chain tasks have 3 walkable, collision-free steps and valid step helpers', () => {
+  const clearance = 22;
+  for (const chainId of CHAIN_TASK_IDS) {
+    const def = TASK_DEFINITIONS[chainId];
+    assert.equal(def.isChain, true);
+    assert.ok(def.steps && def.steps.length === 3, `${chainId} must have 3 steps`);
+
+    for (let i = 0; i < def.steps.length; i += 1) {
+      const step = def.steps[i];
+      assert.equal(step.stepIndex, i);
+      assert.equal(getActiveTaskStep(def, i)?.interactableId, step.interactableId);
+      assert.equal(getTaskTargetInteractableId(def, i), step.interactableId);
+
+      const inter = getInteractableById(step.interactableId);
+      assert.ok(inter, `Missing interactable ${step.interactableId} for ${chainId}:${i}`);
+      assert.equal(inter.zoneId, step.zoneId);
+
+      const z = getZoneMeta(step.zoneId);
+      assert.ok(
+        inter.x >= z.x + clearance &&
+          inter.x <= z.x + z.w - clearance &&
+          inter.y >= z.y + clearance &&
+          inter.y <= z.y + z.h - clearance,
+        `Chain step ${chainId}:${i} outside zone ${step.zoneId} bounds`,
+      );
+      const resolved = resolveCircleWallCollisions(inter.x, inter.y, clearance, COLLISION_RECTS);
+      const pushDist = Math.hypot(resolved.x - inter.x, resolved.y - inter.y);
+      assert.ok(
+        pushDist < inter.radius - 20,
+        `Chain step ${chainId}:${i} unreachable (push=${pushDist.toFixed(1)} vs radius=${inter.radius})`,
+      );
+    }
+  }
+
+  // Verify findAssignedTaskAtInteractable prioritizes active chain step over single-step fallback
+  const found0 = findAssignedTaskAtInteractable(
+    'family_card_desk',
+    ['swipe_family_card', 'chain_signature_odyssey'],
+    [],
+    { chain_signature_odyssey: 0 },
+  );
+  assert.equal(found0?.id, 'chain_signature_odyssey');
+
+  // Step 1 should match high_court desk, NOT step 0 or step 2
+  const found1 = findAssignedTaskAtInteractable(
+    'hc_case_file_desk',
+    ['chain_signature_odyssey'],
+    [],
+    { chain_signature_odyssey: 1 },
+  );
+  assert.equal(found1?.id, 'chain_signature_odyssey');
+  const blocked2 = findAssignedTaskAtInteractable(
+    'sec_mosquito_bill',
+    ['chain_signature_odyssey'],
+    [],
+    { chain_signature_odyssey: 1 },
+  );
+  assert.equal(blocked2, undefined);
+
+  // Completed chain should not match
+  const doneMatch = findAssignedTaskAtInteractable(
+    'sec_mosquito_bill',
+    ['chain_signature_odyssey'],
+    ['chain_signature_odyssey'],
+    { chain_signature_odyssey: 2 },
+  );
+  assert.equal(doneMatch, undefined);
 });
 
 test('Special task metadata invariants (minDurationMs & descoPowerDelta)', () => {

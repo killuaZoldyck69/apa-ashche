@@ -13,8 +13,8 @@ import {
   SHAHBAGH_SPAWN,
   WALL_RECTS,
   ZONE_RECTS,
+  findAssignedTaskAtInteractable,
   getInteractableById,
-  getTaskByInteractableId,
   getZoneMeta,
   isCoalitionRole,
   isGhost,
@@ -1958,11 +1958,13 @@ export class CourtyardScene extends Phaser.Scene {
         const isBazaarFix =
           store.activeBazaarEvent !== '' &&
           item.id === BAZAAR_EVENTS[store.activeBazaarEvent].interactableId;
-        const taskDef = getTaskByInteractableId(item.id);
-        const isAssignedIncomplete =
-          taskDef !== undefined &&
-          store.assignedTasks.includes(taskDef.id) &&
-          !store.completedTasks.includes(taskDef.id);
+        const matchedTask = findAssignedTaskAtInteractable(
+          item.id,
+          store.assignedTasks,
+          store.completedTasks,
+          store.taskSteps,
+        );
+        const isAssignedIncomplete = matchedTask !== undefined;
         if (!isBlackoutFix && !isBazaarFix && !isAssignedIncomplete) {
           continue;
         }
@@ -2660,28 +2662,38 @@ export class CourtyardScene extends Phaser.Scene {
       b.container.setVisible(visible);
     });
 
-    // Pulsing gold beacons ONLY for local player's assigned incomplete tasks (Spec 012 culled)
+    // Pulsing beacons ONLY for local player's assigned incomplete tasks / active chain steps (Spec 012 culled)
     if (this.taskBeaconGraphics) {
       this.taskBeaconGraphics.clear();
       if (phase === 'street') {
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.006);
         for (const item of INTERACTABLES) {
           if (item.kind !== 'task') continue;
-          const tDef = getTaskByInteractableId(item.id);
-          if (
-            !tDef ||
-            !storeSnapshot.assignedTasks.includes(tDef.id) ||
-            storeSnapshot.completedTasks.includes(tDef.id)
-          ) {
+          const tDef = findAssignedTaskAtInteractable(
+            item.id,
+            storeSnapshot.assignedTasks,
+            storeSnapshot.completedTasks,
+            storeSnapshot.taskSteps,
+          );
+          if (!tDef) {
             continue;
           }
-          if (!isRectInView({ x: item.x - 50, y: item.y - 50, w: 100, h: 100 })) {
+          if (!isRectInView({ x: item.x - 60, y: item.y - 60, w: 120, h: 120 })) {
             continue;
           }
-          this.taskBeaconGraphics.lineStyle(4, 0xfacc15, 0.35 + pulse * 0.45);
-          this.taskBeaconGraphics.strokeCircle(item.x, item.y, 26 + pulse * 8);
-          this.taskBeaconGraphics.fillStyle(0xfacc15, 0.9);
-          this.taskBeaconGraphics.fillCircle(item.x, item.y, 6);
+          if (tDef.isChain) {
+            this.taskBeaconGraphics.lineStyle(5, 0xf59e0b, 0.45 + pulse * 0.45);
+            this.taskBeaconGraphics.strokeCircle(item.x, item.y, 30 + pulse * 10);
+            this.taskBeaconGraphics.lineStyle(3, 0xfef08a, 0.7);
+            this.taskBeaconGraphics.strokeCircle(item.x, item.y, 20 + pulse * 4);
+            this.taskBeaconGraphics.fillStyle(0xf59e0b, 0.95);
+            this.taskBeaconGraphics.fillCircle(item.x, item.y, 7);
+          } else {
+            this.taskBeaconGraphics.lineStyle(4, 0xfacc15, 0.35 + pulse * 0.45);
+            this.taskBeaconGraphics.strokeCircle(item.x, item.y, 26 + pulse * 8);
+            this.taskBeaconGraphics.fillStyle(0xfacc15, 0.9);
+            this.taskBeaconGraphics.fillCircle(item.x, item.y, 6);
+          }
         }
       }
     }

@@ -8,10 +8,13 @@ import {
   ROLE_METADATA,
   ROOM_CONSTANTS,
   TASK_DEFINITIONS,
-  getTaskByInteractableId,
+  findAssignedTaskAtInteractable,
+  getActiveTaskStep,
+  getTaskTargetZoneId,
   getZoneMeta,
   isCoalitionRole,
   isImpostorRole,
+  type TransitNetworkHint,
 } from '@apa-ashche/shared';
 import {
   Ban,
@@ -44,6 +47,13 @@ import { useGameStore } from '../store/useGameStore';
 import { buildInviteUrl } from '../utils/serverUrl';
 import { isCompactViewport, useViewportFlags } from '../utils/touchDetect';
 import { LobbyBar } from './LobbyBar';
+
+const TRANSIT_HINT_TAGS: Record<TransitNetworkHint, string> = {
+  mrt6: '🚇 MRT-6',
+  water_taxi: '🚤 Water Taxi',
+  shuttle: '🚐 Shuttle',
+  walk: '',
+};
 
 const TOAST_CLASSES = {
   success: 'bg-civic text-outline',
@@ -78,6 +88,7 @@ export function WardHud() {
   const curfewFrozenUntil = useGameStore((s) => s.curfewFrozenUntil);
   const assignedTasks = useGameStore((s) => s.assignedTasks);
   const completedTasks = useGameStore((s) => s.completedTasks);
+  const taskSteps = useGameStore((s) => s.taskSteps);
   const sabotageReadyAt = useGameStore((s) => s.sabotageReadyAt);
   const ventReadyAt = useGameStore((s) => s.ventReadyAt);
   const chadaReadyAt = useGameStore((s) => s.chadaReadyAt);
@@ -229,7 +240,12 @@ export function WardHud() {
       return;
     }
 
-    const task = getTaskByInteractableId(item.id);
+    const task = findAssignedTaskAtInteractable(
+      item.id,
+      state.assignedTasks,
+      state.completedTasks,
+      state.taskSteps,
+    );
     if (task) {
       if (ghostNow && (!state.myRole || !isCoalitionRole(state.myRole))) {
         return;
@@ -240,13 +256,6 @@ export function WardHud() {
         state.obrodhExpiresAtMs > Date.now()
       ) {
         showToast('🚧 Blocked by Street Obrodh barricade!', 'danger');
-        return;
-      }
-      if (state.completedTasks.includes(task.id)) {
-        showToast(`${task.label} already completed!`, 'success');
-        return;
-      }
-      if (!state.assignedTasks.includes(task.id)) {
         return;
       }
       startTask(task.id);
@@ -564,6 +573,38 @@ export function WardHud() {
       ? Math.max(0, Math.ceil((toiletEjectAt - nowTs) / 1000))
       : 0;
 
+  const nearbyMatchedTask =
+    phase === 'street' && nearbyInteractable && !isDefuseSpot && !isBazaarSpot
+      ? findAssignedTaskAtInteractable(
+          nearbyInteractable.id,
+          assignedTasks,
+          completedTasks,
+          taskSteps,
+        )
+      : undefined;
+
+  const useButtonSublabel = (() => {
+    if (myHiddenInToiletId !== '') return 'Exit Booth';
+    if (
+      phase === 'street' &&
+      !isGhostLocal &&
+      myRole &&
+      isCoalitionRole(myRole) &&
+      nearbyObrodhSlip
+    ) {
+      return 'Obrodh Slip';
+    }
+    if (nearbyMatchedTask?.isChain && nearbyMatchedTask.steps) {
+      const stepIdx = taskSteps[nearbyMatchedTask.id] ?? 0;
+      const step = getActiveTaskStep(nearbyMatchedTask, stepIdx);
+      if (step) {
+        return `Chain ${step.stepIndex + 1}/${nearbyMatchedTask.steps.length}: ${step.titleEn}`;
+      }
+    }
+    if (nearbyInteractable) return nearbyInteractable.label;
+    return '[Space]';
+  })();
+
   const useButtonLabel =
     myHiddenInToiletId !== ''
       ? 'EXIT'
@@ -748,8 +789,16 @@ export function WardHud() {
                 {checklistTasks.map((taskId) => {
                   const def = TASK_DEFINITIONS[taskId];
                   const isDone = completedTasks.includes(taskId);
-                  const zMeta = getZoneMeta(def.zoneId);
+                  const stepIdx = def.isChain ? (taskSteps[taskId] ?? 0) : 0;
+                  const activeStep = def.isChain
+                    ? getActiveTaskStep(def, stepIdx)
+                    : undefined;
+                  const targetZoneId = getTaskTargetZoneId(def, stepIdx);
+                  const zMeta = getZoneMeta(targetZoneId);
                   const zoneLabel = zMeta.label.split(' & ')[0];
+                  const transitTag = activeStep
+                    ? TRANSIT_HINT_TAGS[activeStep.transitHint]
+                    : '';
                   return (
                     <li
                       key={taskId}
@@ -759,15 +808,40 @@ export function WardHud() {
                     >
                       <span
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 border-outline ${
-                          isDone ? 'bg-civic text-outline' : 'bg-white'
+                          isDone
+                            ? 'bg-civic text-outline'
+                            : def.isChain
+                              ? 'bg-amber-300 text-outline'
+                              : 'bg-white'
                         }`}
                       >
                         {isDone && <Check className="h-3 w-3 stroke-[3]" />}
                       </span>
-                      <span>
-                        <span className="block">{def.label}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-1">
+                          <span className="font-bangla">{def.isChain ? def.banglaLabel : def.label}</span>
+                          {def.isChain && def.steps && (
+                            <span
+                              className={`inline-flex items-center rounded border border-outline px-1 py-[1px] font-mono text-[9px] font-extrabold no-underline ${
+                                isDone
+                                  ? 'bg-emerald-200 text-emerald-900'
+                                  : 'bg-amber-300 text-outline'
+                              }`}
+                            >
+                              {isDone
+                                ? `${def.steps.length}/${def.steps.length}`
+                                : `${stepIdx + 1}/${def.steps.length}`}
+                            </span>
+                          )}
+                        </span>
                         <span className="block text-[10px] font-semibold text-slate-600 no-underline">
-                          {zoneLabel} <span className="font-bangla">({zMeta.banglaLabel})</span>
+                          {zoneLabel}{' '}
+                          <span className="font-bangla">({zMeta.banglaLabel})</span>
+                          {transitTag && !isDone && (
+                            <span className="ml-1 rounded bg-slate-200 px-1 py-[1px] font-mono text-[9px] font-bold text-slate-800">
+                              {transitTag}
+                            </span>
+                          )}
                         </span>
                       </span>
                     </li>
@@ -1168,13 +1242,7 @@ export function WardHud() {
                   myHiddenInToiletId !== '' ||
                   showHotkeys) && (
                   <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {myHiddenInToiletId !== ''
-                      ? 'Exit Booth'
-                      : nearbyObrodhSlip
-                        ? 'Obrodh Slip'
-                        : nearbyInteractable
-                          ? nearbyInteractable.label
-                          : '[Space]'}
+                    {useButtonSublabel}
                   </span>
                 )}
               </button>
@@ -1374,11 +1442,7 @@ export function WardHud() {
                 </span>
                 {(nearbyInteractable || myHiddenInToiletId !== '' || showHotkeys) && (
                   <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {myHiddenInToiletId !== ''
-                      ? 'Exit Booth'
-                      : nearbyInteractable
-                        ? nearbyInteractable.label
-                        : '[Space]'}
+                    {useButtonSublabel}
                   </span>
                 )}
               </button>
@@ -1430,11 +1494,7 @@ export function WardHud() {
                 </span>
                 {(nearbyInteractable || myHiddenInToiletId !== '' || showHotkeys) && (
                   <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {myHiddenInToiletId !== ''
-                      ? 'Exit Booth'
-                      : nearbyInteractable
-                        ? nearbyInteractable.label
-                        : '[Space]'}
+                    {useButtonSublabel}
                   </span>
                 )}
               </button>
@@ -1488,11 +1548,7 @@ export function WardHud() {
                 </span>
                 {(nearbyInteractable || myHiddenInToiletId !== '' || showHotkeys) && (
                   <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {myHiddenInToiletId !== ''
-                      ? 'Exit Booth'
-                      : nearbyInteractable
-                        ? nearbyInteractable.label
-                        : '[Space]'}
+                    {useButtonSublabel}
                   </span>
                 )}
               </button>

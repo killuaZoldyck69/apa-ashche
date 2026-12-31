@@ -21,6 +21,7 @@ import {
   type BoithokStartedPayload,
   type BreakingNewsPayload,
   type CctvStatePayload,
+  type ChainStepAdvancedPayload,
   type CooldownSyncPayload,
   type CurfewStoppedPayload,
   type EjectionResultPayload,
@@ -165,6 +166,7 @@ interface GameStoreState {
   curfewFrozenUntil: number;
   assignedTasks: TaskId[];
   completedTasks: TaskId[];
+  taskSteps: Partial<Record<TaskId, number>>;
   sabotageReadyAt: number;
   ventReadyAt: number;
   chadaReadyAt: number;
@@ -275,7 +277,7 @@ interface GameStoreState {
   openTransitPicker: (stationId: string) => void;
   boardTransit: (stationId: string, targetStationId: string) => void;
   toggleToilet: (toiletId: string) => void;
-  showToast: (message: string, tone?: ActionToastTone) => void;
+  showToast: (message: string, tone?: ActionToastTone, durationMs?: number) => void;
 }
 
 let activeCleanups: Array<() => void> = [];
@@ -450,6 +452,7 @@ const DEFAULT_MECHANICS_STATE = {
   curfewFrozenUntil: 0,
   assignedTasks: [] as TaskId[],
   completedTasks: [] as TaskId[],
+  taskSteps: {} as Partial<Record<TaskId, number>>,
   sabotageReadyAt: 0,
   ventReadyAt: 0,
   chadaReadyAt: 0,
@@ -828,7 +831,30 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         set({
           assignedTasks: payload.assignedTasks,
           completedTasks: payload.completedTasks,
+          taskSteps: payload.taskSteps ?? {},
         });
+      },
+    );
+
+    const offChainStepAdvanced = room.onMessage(
+      SERVER_MESSAGES.CHAIN_STEP_ADVANCED,
+      (payload: ChainStepAdvancedPayload) => {
+        const nextSteps = {
+          ...get().taskSteps,
+          [payload.taskId]: payload.nextStepIndex,
+        };
+        set({ taskSteps: nextSteps });
+        const transitNote = payload.transitHintLabelBn
+          ? ` (${payload.transitHintLabelBn})`
+          : '';
+        const prefix = payload.isFake
+          ? `ফেক চেইন ধাপ ${payload.nextStepIndex}/3 সম্পন্ন!`
+          : `ধাপ ${payload.nextStepIndex}/3 সম্পন্ন! (+৳100)`;
+        get().showToast(
+          `${prefix} পরবর্তী: ${payload.nextTitleBn}${transitNote}`,
+          payload.isFake ? 'info' : 'success',
+          4000,
+        );
       },
     );
 
@@ -1060,6 +1086,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offError,
       offTaskSync,
       offTaskSessionReady,
+      offChainStepAdvanced,
       offCooldownSync,
       offKillCooldownSync,
       offKillCommotion,
@@ -1815,13 +1842,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     }
   },
 
-  showToast: (message, tone = 'info') => {
+  showToast: (message, tone = 'info', durationMs = 3000) => {
     clearToastTimer();
     set({ toastMessage: message, toastTone: tone });
     toastTimer = window.setTimeout(() => {
       set({ toastMessage: null });
       toastTimer = null;
-    }, 3000);
+    }, durationMs);
   },
 };
 });

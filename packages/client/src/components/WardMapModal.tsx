@@ -7,9 +7,11 @@ import {
   TRANSIT_STATIONS,
   WALL_RECTS,
   ZONE_RECTS,
-  getTaskByInteractableId,
+  findAssignedTaskAtInteractable,
+  getActiveTaskStep,
   getTransitStationsByNetwork,
   type TransitNetwork,
+  type TransitNetworkHint,
 } from '@apa-ashche/shared';
 import { Map as MapIcon, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -44,12 +46,20 @@ function buildTransitPolyline(network: TransitNetwork): string {
     .join(' ');
 }
 
+const TRANSIT_HINT_BADGE: Record<TransitNetworkHint, string> = {
+  mrt6: 'MRT-6',
+  water_taxi: 'Water Taxi',
+  shuttle: 'Shuttle',
+  walk: '',
+};
+
 export function WardMapModal() {
   const isMapOpen = useGameStore((s) => s.isMapOpen);
   const setMapOpen = useGameStore((s) => s.setMapOpen);
   const phase = useGameStore((s) => s.phase);
   const assignedTasks = useGameStore((s) => s.assignedTasks);
   const completedTasks = useGameStore((s) => s.completedTasks);
+  const taskSteps = useGameStore((s) => s.taskSteps);
   const room = useGameStore((s) => s.room);
   const mySessionId = useGameStore((s) => s.mySessionId);
 
@@ -313,23 +323,96 @@ export function WardMapModal() {
               </g>
             ))}
 
-            {/* Core Interactables (only show assigned incomplete task markers) */}
+            {/* Core Interactables (only show assigned incomplete task markers; chain shows active step only) */}
             {INTERACTABLES.filter((i) => {
               if (i.kind === 'transit' || i.kind === 'public_toilet') {
                 return false;
               }
               if (i.kind === 'task') {
                 if (phase !== 'street') return false;
-                const taskDef = getTaskByInteractableId(i.id);
-                if (!taskDef) return false;
-                return (
-                  assignedTasks.includes(taskDef.id) &&
-                  !completedTasks.includes(taskDef.id)
+                return Boolean(
+                  findAssignedTaskAtInteractable(
+                    i.id,
+                    assignedTasks,
+                    completedTasks,
+                    taskSteps,
+                  ),
                 );
               }
               return true;
             }).map((item) => {
               if (item.kind === 'task') {
+                const taskDef = findAssignedTaskAtInteractable(
+                  item.id,
+                  assignedTasks,
+                  completedTasks,
+                  taskSteps,
+                );
+                if (taskDef?.isChain && taskDef.steps) {
+                  const stepIdx = taskSteps[taskDef.id] ?? 0;
+                  const activeStep = getActiveTaskStep(taskDef, stepIdx);
+                  const stepLabel = `${(activeStep?.stepIndex ?? stepIdx) + 1}/${taskDef.steps.length}`;
+                  const hintText = activeStep
+                    ? TRANSIT_HINT_BADGE[activeStep.transitHint]
+                    : '';
+                  return (
+                    <g key={item.id}>
+                      <circle
+                        cx={item.x}
+                        cy={item.y}
+                        r="56"
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="10"
+                        strokeOpacity="0.6"
+                      />
+                      <rect
+                        x={item.x - 54}
+                        y={item.y - 38}
+                        width="108"
+                        height="76"
+                        rx="22"
+                        fill="#f59e0b"
+                        stroke="#090d16"
+                        strokeWidth="10"
+                      />
+                      <text
+                        x={item.x}
+                        y={item.y + 14}
+                        textAnchor="middle"
+                        fill="#090d16"
+                        fontFamily="Space Mono, monospace"
+                        fontSize="40"
+                        fontWeight="700"
+                      >
+                        {stepLabel}
+                      </text>
+                      {hintText && (
+                        <g>
+                          <rect
+                            x={item.x - 86}
+                            y={item.y + 44}
+                            width="172"
+                            height="40"
+                            rx="12"
+                            fill="#090d16"
+                          />
+                          <text
+                            x={item.x}
+                            y={item.y + 72}
+                            textAnchor="middle"
+                            fill="#fef08a"
+                            fontFamily="Space Mono, monospace"
+                            fontSize="26"
+                            fontWeight="700"
+                          >
+                            {hintText}
+                          </text>
+                        </g>
+                      )}
+                    </g>
+                  );
+                }
                 return (
                   <g key={item.id}>
                     <circle
@@ -557,6 +640,10 @@ export function WardMapModal() {
             <span className="inline-flex items-center gap-1">
               <span className="h-3 w-3 rounded-full border-2 border-outline bg-yellow-400" />
               Task (!)
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded border-2 border-outline bg-amber-500" />
+              Chain (1/3)
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-3 w-3 rounded-full border-2 border-outline bg-panic" />

@@ -1,4 +1,9 @@
-import { TASK_DEFINITIONS, type TaskId } from '@apa-ashche/shared';
+import {
+  TASK_DEFINITIONS,
+  getActiveTaskStep,
+  type TaskId,
+  type TransitNetworkHint,
+} from '@apa-ashche/shared';
 import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { BazaarStabilizeModal } from '../BazaarStabilizeModal';
@@ -19,7 +24,10 @@ import { TcbOilModal } from './TcbOilModal';
 import { AuditStampTemplate } from './templates/AuditStampTemplate';
 import { ChoiceDialogueTemplate } from './templates/ChoiceDialogueTemplate';
 import { ClearSweepTemplate } from './templates/ClearSweepTemplate';
-import { SATIRE_TASK_CONFIGS } from './templates/satireTaskConfigs';
+import {
+  CHAIN_STEP_CONFIGS,
+  SATIRE_TASK_CONFIGS,
+} from './templates/satireTaskConfigs';
 import { SliderBalanceTemplate } from './templates/SliderBalanceTemplate';
 import { TimingLockTemplate } from './templates/TimingLockTemplate';
 import { ToggleGridTemplate } from './templates/ToggleGridTemplate';
@@ -27,9 +35,17 @@ import { TongiEvidenceModal } from './TongiEvidenceModal';
 import { TongiInformantModal } from './TongiInformantModal';
 import { TongiMazarCandleModal } from './TongiMazarCandleModal';
 
+const TRANSIT_PILL_LABELS: Record<TransitNetworkHint, string> = {
+  mrt6: '🚇 MRT-6',
+  water_taxi: '🚤 Water Taxi',
+  shuttle: '🚐 Shuttle',
+  walk: '🚶 Walk',
+};
+
 export function TaskModalHost() {
   const activeModal = useGameStore((s) => s.activeModal);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
+  const taskSteps = useGameStore((s) => s.taskSteps);
 
   useEffect(() => {
     if (!activeModal) return;
@@ -85,22 +101,63 @@ export function TaskModalHost() {
     default: {
       const taskId = activeModal as TaskId;
       const def = TASK_DEFINITIONS[taskId];
-      const config = SATIRE_TASK_CONFIGS[taskId];
-      if (!def || !config) return null;
-      switch (config.template) {
-        case 'audit_stamp':
-          return <AuditStampTemplate def={def} config={config} />;
-        case 'slider_balance':
-          return <SliderBalanceTemplate def={def} config={config} />;
-        case 'toggle_grid':
-          return <ToggleGridTemplate def={def} config={config} />;
-        case 'timing_lock':
-          return <TimingLockTemplate def={def} config={config} />;
-        case 'clear_sweep':
-          return <ClearSweepTemplate def={def} config={config} />;
-        case 'choice_dialogue':
-          return <ChoiceDialogueTemplate def={def} config={config} />;
+      if (!def) return null;
+
+      const stepIdx = def.isChain ? (taskSteps[taskId] ?? 0) : 0;
+      const activeStep = def.isChain ? getActiveTaskStep(def, stepIdx) : undefined;
+      const config = activeStep
+        ? CHAIN_STEP_CONFIGS[`${taskId}:${activeStep.stepIndex}`]
+        : SATIRE_TASK_CONFIGS[taskId];
+      if (!config) return null;
+
+      const stepDef = activeStep
+        ? {
+            ...def,
+            label: activeStep.titleEn,
+            banglaLabel: activeStep.titleBn,
+            zoneId: activeStep.zoneId,
+            interactableId: activeStep.interactableId,
+            template: activeStep.template,
+          }
+        : def;
+
+      const renderTemplate = () => {
+        switch (config.template) {
+          case 'audit_stamp':
+            return <AuditStampTemplate def={stepDef} config={config} />;
+          case 'slider_balance':
+            return <SliderBalanceTemplate def={stepDef} config={config} />;
+          case 'toggle_grid':
+            return <ToggleGridTemplate def={stepDef} config={config} />;
+          case 'timing_lock':
+            return <TimingLockTemplate def={stepDef} config={config} />;
+          case 'clear_sweep':
+            return <ClearSweepTemplate def={stepDef} config={config} />;
+          case 'choice_dialogue':
+            return <ChoiceDialogueTemplate def={stepDef} config={config} />;
+        }
+      };
+
+      if (!def.isChain || !activeStep || !def.steps) {
+        return renderTemplate();
       }
+
+      return (
+        <>
+          <div className="pointer-events-none fixed top-3 left-1/2 z-40 -translate-x-1/2">
+            <div className="inline-flex items-center gap-2 rounded-full border-[3px] border-outline bg-amber-300 px-3.5 py-1 text-[11px] font-extrabold text-outline shadow-[0_3px_0_0_#090d16]">
+              <span className="font-mono uppercase">
+                CHAIN STEP {activeStep.stepIndex + 1}/{def.steps.length}
+              </span>
+              <span>·</span>
+              <span className="font-bangla">{def.banglaLabel}</span>
+              <span>·</span>
+              <span>{TRANSIT_PILL_LABELS[activeStep.transitHint]}</span>
+            </div>
+          </div>
+          {renderTemplate()}
+        </>
+      );
     }
   }
 }
