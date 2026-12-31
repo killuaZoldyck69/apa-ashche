@@ -1,5 +1,6 @@
 import { Callbacks } from '@colyseus/sdk';
 import {
+  BAZAAR_EVENTS,
   CLIENT_MESSAGES,
   CORE_OFFSET_X,
   CORE_OFFSET_Y,
@@ -13,6 +14,7 @@ import {
   WALL_RECTS,
   ZONE_RECTS,
   getInteractableById,
+  getTaskByInteractableId,
   getZoneMeta,
   isCoalitionRole,
   isGhost,
@@ -196,6 +198,7 @@ export class CourtyardScene extends Phaser.Scene {
   private rallyGraphics: Phaser.GameObjects.Graphics | null = null;
   private rallyLabelText: Phaser.GameObjects.Text | null = null;
   private cctvLedGraphics: Phaser.GameObjects.Graphics | null = null;
+  private taskBeaconGraphics: Phaser.GameObjects.Graphics | null = null;
   private footprintGraphics: Phaser.GameObjects.Graphics | null = null;
   private obrodhGraphics: Phaser.GameObjects.Graphics | null = null;
   private slipGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -521,6 +524,9 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.highlightGraphics = this.add.graphics();
     this.highlightGraphics.setDepth(5.5);
+
+    this.taskBeaconGraphics = this.add.graphics();
+    this.taskBeaconGraphics.setDepth(4.6);
 
     this.footprintGraphics = this.add.graphics();
     this.footprintGraphics.setDepth(5.2);
@@ -1946,7 +1952,22 @@ export class CourtyardScene extends Phaser.Scene {
       if (item.kind === 'public_toilet' && occupiedToilets.has(item.id)) {
         continue;
       }
-      // OSD Ghosts only highlight unfinished task stations (if Coalition)
+      if (item.kind === 'task' && store.phase === 'street') {
+        const isBlackoutFix =
+          store.activeSabotage === 'desco_blackout' && item.id === 'desco_meter';
+        const isBazaarFix =
+          store.activeBazaarEvent !== '' &&
+          item.id === BAZAAR_EVENTS[store.activeBazaarEvent].interactableId;
+        const taskDef = getTaskByInteractableId(item.id);
+        const isAssignedIncomplete =
+          taskDef !== undefined &&
+          store.assignedTasks.includes(taskDef.id) &&
+          !store.completedTasks.includes(taskDef.id);
+        if (!isBlackoutFix && !isBazaarFix && !isAssignedIncomplete) {
+          continue;
+        }
+      }
+      // OSD Ghosts only highlight unfinished assigned task stations (if Coalition)
       if (
         store.isDetained &&
         (!store.myRole || !isCoalitionRole(store.myRole) || item.kind !== 'task')
@@ -2638,6 +2659,32 @@ export class CourtyardScene extends Phaser.Scene {
       b.shadow.setVisible(visible);
       b.container.setVisible(visible);
     });
+
+    // Pulsing gold beacons ONLY for local player's assigned incomplete tasks (Spec 012 culled)
+    if (this.taskBeaconGraphics) {
+      this.taskBeaconGraphics.clear();
+      if (phase === 'street') {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.006);
+        for (const item of INTERACTABLES) {
+          if (item.kind !== 'task') continue;
+          const tDef = getTaskByInteractableId(item.id);
+          if (
+            !tDef ||
+            !storeSnapshot.assignedTasks.includes(tDef.id) ||
+            storeSnapshot.completedTasks.includes(tDef.id)
+          ) {
+            continue;
+          }
+          if (!isRectInView({ x: item.x - 50, y: item.y - 50, w: 100, h: 100 })) {
+            continue;
+          }
+          this.taskBeaconGraphics.lineStyle(4, 0xfacc15, 0.35 + pulse * 0.45);
+          this.taskBeaconGraphics.strokeCircle(item.x, item.y, 26 + pulse * 8);
+          this.taskBeaconGraphics.fillStyle(0xfacc15, 0.9);
+          this.taskBeaconGraphics.fillCircle(item.x, item.y, 6);
+        }
+      }
+    }
 
     // Render pooled fading shoeprints (Depth 5.2, frustum-culled)
     if (this.footprintGraphics) {
@@ -3542,6 +3589,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.wardOfficeAmbientGraphics = null;
     this.footprintGraphics?.destroy();
     this.footprintGraphics = null;
+    this.taskBeaconGraphics?.destroy();
+    this.taskBeaconGraphics = null;
     this.obrodhGraphics?.destroy();
     this.obrodhGraphics = null;
     this.slipGraphics?.destroy();

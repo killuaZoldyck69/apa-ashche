@@ -9,15 +9,17 @@ import {
 
 export function DescoKeypadModal() {
   const activeSabotage = useGameStore((s) => s.activeSabotage);
+  const activeTaskToken = useGameStore((s) => s.activeTaskToken);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const completeTask = useGameStore((s) => s.completeTask);
   const resolveSabotage = useGameStore((s) => s.resolveSabotage);
 
   const isBlackout = activeSabotage === 'desco_blackout';
-  const targetToken = useMemo(
+  const fallbackToken = useMemo(
     () => String(Math.floor(100000 + Math.random() * 900000)),
     [],
   );
+  const targetToken = !isBlackout && activeTaskToken ? activeTaskToken : fallbackToken;
 
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
@@ -32,7 +34,7 @@ export function DescoKeypadModal() {
       if (isBlackout) {
         resolveSabotage('desco_blackout');
       } else {
-        completeTask('desco_recharge');
+        completeTask('desco_recharge', value);
       }
       window.setTimeout(() => setActiveModal(null), 500);
     } else {

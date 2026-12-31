@@ -7,6 +7,7 @@ import {
   TRANSIT_STATIONS,
   WALL_RECTS,
   ZONE_RECTS,
+  getTaskByInteractableId,
   getTransitStationsByNetwork,
   type TransitNetwork,
 } from '@apa-ashche/shared';
@@ -46,6 +47,9 @@ function buildTransitPolyline(network: TransitNetwork): string {
 export function WardMapModal() {
   const isMapOpen = useGameStore((s) => s.isMapOpen);
   const setMapOpen = useGameStore((s) => s.setMapOpen);
+  const phase = useGameStore((s) => s.phase);
+  const assignedTasks = useGameStore((s) => s.assignedTasks);
+  const completedTasks = useGameStore((s) => s.completedTasks);
   const room = useGameStore((s) => s.room);
   const mySessionId = useGameStore((s) => s.mySessionId);
 
@@ -309,10 +313,22 @@ export function WardMapModal() {
               </g>
             ))}
 
-            {/* Core Interactables */}
-            {INTERACTABLES.filter(
-              (i) => i.kind !== 'transit' && i.kind !== 'public_toilet',
-            ).map((item) => {
+            {/* Core Interactables (only show assigned incomplete task markers) */}
+            {INTERACTABLES.filter((i) => {
+              if (i.kind === 'transit' || i.kind === 'public_toilet') {
+                return false;
+              }
+              if (i.kind === 'task') {
+                if (phase !== 'street') return false;
+                const taskDef = getTaskByInteractableId(i.id);
+                if (!taskDef) return false;
+                return (
+                  assignedTasks.includes(taskDef.id) &&
+                  !completedTasks.includes(taskDef.id)
+                );
+              }
+              return true;
+            }).map((item) => {
               if (item.kind === 'task') {
                 return (
                   <g key={item.id}>

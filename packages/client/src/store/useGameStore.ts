@@ -42,6 +42,7 @@ import {
   type SetCosmeticsPayload,
   type StampedEvidenceItem,
   type TaskId,
+  type TaskSessionReadyPayload,
   type TaskSyncPayload,
   type TransitAndToiletSyncPayload,
   type TransitArrivalPayload,
@@ -180,6 +181,7 @@ interface GameStoreState {
   abilityReadyAt: number;
   abilityUsesLeft: number;
   activeModal: ActiveModal;
+  activeTaskToken: string | null;
 
   // Fast Transit & Public Toilet state
   activeTransitStationId: string | null;
@@ -238,7 +240,8 @@ interface GameStoreState {
   toggleHideRoleBadge: () => void;
   toggleSoundMuted: () => void;
   setActiveModal: (modal: ActiveModal) => void;
-  completeTask: (taskId: TaskId) => void;
+  startTask: (taskId: TaskId) => void;
+  completeTask: (taskId: TaskId, token?: string) => void;
   triggerSabotage: (kind: SabotageKind) => void;
   resolveSabotage: (kind: SabotageKind) => void;
   useVent: (fromVentId: string) => void;
@@ -463,6 +466,7 @@ const DEFAULT_MECHANICS_STATE = {
   abilityReadyAt: 0,
   abilityUsesLeft: 0,
   activeModal: null as ActiveModal,
+  activeTaskToken: null as string | null,
   activeTransitStationId: null as string | null,
   boardingStationId: null as string | null,
   boardingTargetStationId: null as string | null,
@@ -828,6 +832,18 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const offTaskSessionReady = room.onMessage(
+      SERVER_MESSAGES.TASK_SESSION_READY,
+      (payload: TaskSessionReadyPayload) => {
+        set({
+          activeModal: payload.taskId,
+          activeTaskToken: payload.token ?? null,
+          isMapOpen: false,
+          isCctvOpen: false,
+        });
+      },
+    );
+
     const offCooldownSync = room.onMessage(
       SERVER_MESSAGES.COOLDOWN_SYNC,
       (payload: CooldownSyncPayload) => {
@@ -1043,6 +1059,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offEnded,
       offError,
       offTaskSync,
+      offTaskSessionReady,
       offCooldownSync,
       offKillCooldownSync,
       offKillCommotion,
@@ -1441,16 +1458,30 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   setActiveModal: (modal) => {
     set({
       activeModal: modal,
+      ...(modal === null ? { activeTaskToken: null } : {}),
       isMapOpen: modal ? false : get().isMapOpen,
       isCctvOpen: modal ? false : get().isCctvOpen,
     });
   },
 
-  completeTask: (taskId) => {
+  startTask: (taskId) => {
     const room = get().room;
     if (!room) return;
     try {
-      room.send(CLIENT_MESSAGES.COMPLETE_TASK, { taskId });
+      room.send(CLIENT_MESSAGES.START_TASK, { taskId });
+    } catch {
+      get().showToast('Failed to open task station.', 'danger');
+    }
+  },
+
+  completeTask: (taskId, token) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(
+        CLIENT_MESSAGES.COMPLETE_TASK,
+        token !== undefined ? { taskId, token } : { taskId },
+      );
     } catch {
       get().showToast('Failed to submit task.', 'danger');
     }

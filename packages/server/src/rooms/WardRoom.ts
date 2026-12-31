@@ -33,6 +33,7 @@ import {
   TRANSIT_CONFIG,
   VENT_CYCLE,
   assignMatchRoles,
+  assignMatchTasks,
   buildSuspectVoiceprintPool,
   calculateCivicStability,
   computeStaggeredKillReadyAt,
@@ -106,9 +107,11 @@ import {
   type SetCosmeticsPayload,
   type StampEvidencePayload,
   type StampedEvidenceItem,
+  type StartTaskPayload,
   type SuspectVoiceprint,
   type TapeEventKind,
   type TaskId,
+  type TaskSessionReadyPayload,
   type TaskSyncPayload,
   type ToiletTogglePayload,
   type TransitAndToiletSyncPayload,
@@ -296,6 +299,12 @@ interface PendingKillTape {
   fired: boolean;
 }
 
+interface ActiveTaskSession {
+  taskId: TaskId;
+  startedAtMs: number;
+  token?: string;
+}
+
 export class WardRoom extends Room<{
   state: WardRoomState;
   metadata: { roomCode: string };
@@ -308,6 +317,7 @@ export class WardRoom extends Room<{
   private matchRoster = new Map<string, MatchEndedPlayer>();
   private playerTasks = new Map<string, TaskId[]>();
   private completedTasks = new Map<string, Set<TaskId>>();
+  private activeTaskSessions = new Map<string, ActiveTaskSession>();
   private playerCooldowns = new Map<string, CooldownSyncPayload>();
   private boithokVotes = new Map<string, string>();
   private lastChatAt = new Map<string, number>();
@@ -404,6 +414,10 @@ export class WardRoom extends Room<{
 
     this.onMessage(CLIENT_MESSAGES.PLAY_AGAIN, (client) => {
       void this.handlePlayAgain(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.START_TASK, (client, payload: unknown) => {
+      this.handleStartTask(client, payload);
     });
 
     this.onMessage(CLIENT_MESSAGES.COMPLETE_TASK, (client, payload: unknown) => {
@@ -890,6 +904,7 @@ export class WardRoom extends Room<{
       endsAt,
       timer,
     });
+    this.activeTaskSessions.delete(client.sessionId);
     this.sendTransitState(client.sessionId);
   }
 
@@ -940,6 +955,7 @@ export class WardRoom extends Room<{
     player.y = check.toilet.y;
     player.currentZone = check.toilet.zoneId;
     player.hiddenInToiletId = check.toilet.id;
+    this.activeTaskSessions.delete(client.sessionId);
     this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
 
     const role = this.playerRoles.get(client.sessionId);
@@ -1976,6 +1992,7 @@ export class WardRoom extends Room<{
     this.matchRoster.clear();
     this.playerTasks.clear();
     this.completedTasks.clear();
+    this.activeTaskSessions.clear();
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
     this.toiletPausedKillRemainingMs.clear();
@@ -2012,7 +2029,6 @@ export class WardRoom extends Room<{
       player.slowUntilMs = 0;
       player.adrenalineUntilMs = 0;
       player.footprintTrailUntilMs = 0;
-      this.playerTasks.set(sessionId, [...ALL_PHASE1_TASKS]);
       this.completedTasks.set(sessionId, new Set<TaskId>());
       this.playerCooldowns.set(sessionId, {
         sabotageReadyAt: 0,
@@ -2022,6 +2038,10 @@ export class WardRoom extends Room<{
     });
 
     this.matchPlayerCount = sessionIds.length;
+    const assignedTasksMap = assignMatchTasks(sessionIds, sessionIds.length);
+    for (const sid of sessionIds) {
+      this.playerTasks.set(sid, assignedTasksMap.get(sid) ?? []);
+    }
     const assigned = assignMatchRoles(sessionIds);
     let impostorCount = 0;
     let muscleCount = 0;
@@ -2139,24 +2159,29 @@ export class WardRoom extends Room<{
     );
   }
 
-  private handleCompleteTask(client: Client, payload: unknown): void {
+  private handleStartTask(client: Client, payload: unknown): void {
     if (this.state.phase !== 'street') {
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || player.isDisconnected) {
+    if (
+      !player ||
+      player.isDisconnected ||
+      player.isWatchingCctv ||
+      player.hiddenInToiletId !== '' ||
+      this.pendingTransit.has(client.sessionId)
+    ) {
       return;
     }
     if (this.isCurfewFrozen(client, player)) {
       return;
     }
     const role = this.playerRoles.get(client.sessionId);
-    // OSD Ghosts can finish tasks ONLY if they are Coalition.
     if (isGhost(player) && (!role || !isCoalitionRole(role))) {
       return;
     }
 
-    const taskId = (payload as Partial<CompleteTaskPayload> | null)?.taskId;
+    const taskId = (payload as Partial<StartTaskPayload> | null)?.taskId;
     if (!taskId || !(taskId in TASK_DEFINITIONS)) {
       return;
     }
@@ -2185,6 +2210,94 @@ export class WardRoom extends Room<{
       return;
     }
 
+    const token =
+      taskId === 'desco_recharge'
+        ? String(Math.floor(100000 + Math.random() * 900000))
+        : undefined;
+    this.activeTaskSessions.set(client.sessionId, {
+      taskId,
+      startedAtMs: Date.now(),
+      token,
+    });
+
+    const readyPayload: TaskSessionReadyPayload = token ? { taskId, token } : { taskId };
+    client.send(SERVER_MESSAGES.TASK_SESSION_READY, readyPayload);
+  }
+
+  private handleCompleteTask(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') {
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (
+      !player ||
+      player.isDisconnected ||
+      player.isWatchingCctv ||
+      player.hiddenInToiletId !== ''
+    ) {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) {
+      return;
+    }
+    const role = this.playerRoles.get(client.sessionId);
+    // OSD Ghosts can finish tasks ONLY if they are Coalition.
+    if (isGhost(player) && (!role || !isCoalitionRole(role))) {
+      return;
+    }
+
+    const candidate = payload as Partial<CompleteTaskPayload> | null;
+    const taskId = candidate?.taskId;
+    if (!taskId || !(taskId in TASK_DEFINITIONS)) {
+      return;
+    }
+
+    const assigned = this.playerTasks.get(client.sessionId);
+    const done = this.completedTasks.get(client.sessionId);
+    if (!assigned || !done || !assigned.includes(taskId) || done.has(taskId)) {
+      return;
+    }
+
+    const session = this.activeTaskSessions.get(client.sessionId);
+    if (!session || session.taskId !== taskId) {
+      this.sendToast(client, 'Open the task station first!', 'warning');
+      return;
+    }
+
+    const def = TASK_DEFINITIONS[taskId];
+    if (Date.now() - session.startedAtMs < def.minDurationMs) {
+      this.sendToast(client, 'Finish the mini-game properly first!', 'warning');
+      return;
+    }
+
+    if (isAlive(player) && this.isObrodhBlocked(def.interactableId)) {
+      this.activeTaskSessions.delete(client.sessionId);
+      this.sendToast(
+        client,
+        '🚧 Blocked by Street Obrodh barricade!',
+        'danger',
+      );
+      return;
+    }
+    const station = getInteractableById(def.interactableId);
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.activeTaskSessions.delete(client.sessionId);
+      this.sendToast(client, `Move closer to ${def.label}.`, 'warning');
+      return;
+    }
+
+    if (
+      taskId === 'desco_recharge' &&
+      (typeof candidate?.token !== 'string' || candidate.token !== session.token)
+    ) {
+      this.sendToast(client, 'Invalid DESCO meter token!', 'danger');
+      return;
+    }
+
+    this.activeTaskSessions.delete(client.sessionId);
     done.add(taskId);
     this.sendTaskSync(client);
 
@@ -2194,9 +2307,16 @@ export class WardRoom extends Room<{
         1.0,
         Number((this.state.inflation + def.inflationDelta).toFixed(2)),
       );
-      if (taskId === 'desco_recharge') {
-        this.descoPowerExact = 100;
-        this.state.descoPower = 100;
+      if (
+        typeof def.descoPowerDelta === 'number' &&
+        def.descoPowerDelta > 0 &&
+        this.state.activeSabotage !== 'desco_blackout'
+      ) {
+        this.descoPowerExact = Math.min(
+          100,
+          this.descoPowerExact + def.descoPowerDelta,
+        );
+        this.state.descoPower = Math.round(this.descoPowerExact);
       }
       this.recalculateCivicStability();
       this.sendToast(
@@ -2536,6 +2656,7 @@ export class WardRoom extends Room<{
 
     // Eliminate target in place (do NOT teleport killer)
     target.isKilled = true;
+    this.activeTaskSessions.delete(targetSessionId);
     this.inputMap.set(targetSessionId, { dx: 0, dy: 0 });
     this.cancelPendingTransit(targetSessionId);
     if (target.isWatchingCctv) {
@@ -3231,6 +3352,7 @@ export class WardRoom extends Room<{
     this.clearAllBribeOffers('expired');
     this.clearAllTransitAndToilets();
     this.clearBodiesAndObrodh();
+    this.activeTaskSessions.clear();
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
     this.clearPatrolAndBazaarState();
@@ -3583,6 +3705,7 @@ export class WardRoom extends Room<{
     this.matchRoster.clear();
     this.playerTasks.clear();
     this.completedTasks.clear();
+    this.activeTaskSessions.clear();
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
     this.toiletPausedKillRemainingMs.clear();
@@ -3667,6 +3790,7 @@ export class WardRoom extends Room<{
     this.clearAllBribeOffers('expired');
     this.clearAllTransitAndToilets();
     this.clearBodiesAndObrodh();
+    this.activeTaskSessions.clear();
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
     this.clearPatrolAndBazaarState();
@@ -3926,6 +4050,7 @@ export class WardRoom extends Room<{
           ) {
             const releasedAt = now + PATROL_CONFIG.HOLD_DURATION_MS;
             p.curfewFrozenUntil = releasedAt;
+            this.activeTaskSessions.delete(sid);
             this.patrolImmunityUntil.set(
               sid,
               releasedAt + PATROL_CONFIG.IMMUNITY_AFTER_RELEASE_MS,
@@ -4152,6 +4277,7 @@ export class WardRoom extends Room<{
     this.playerRoles.delete(sessionId);
     this.playerTasks.delete(sessionId);
     this.completedTasks.delete(sessionId);
+    this.activeTaskSessions.delete(sessionId);
     this.playerCooldowns.delete(sessionId);
     this.playerKillReadyAt.delete(sessionId);
     this.toiletPausedKillRemainingMs.delete(sessionId);
@@ -4241,6 +4367,7 @@ export class WardRoom extends Room<{
     if (!consented && !this.isDisposing && leaving) {
       leaving.isDisconnected = true;
       leaving.isWatchingCctv = false;
+      this.activeTaskSessions.delete(client.sessionId);
       this.cancelPendingTransit(client.sessionId);
       this.ejectFromToilet(client.sessionId, false);
       this.recountCctvViewers();
@@ -4280,6 +4407,7 @@ export class WardRoom extends Room<{
     this.matchRoster.clear();
     this.playerTasks.clear();
     this.completedTasks.clear();
+    this.activeTaskSessions.clear();
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
     this.toiletPausedKillRemainingMs.clear();

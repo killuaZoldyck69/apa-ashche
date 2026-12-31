@@ -1,3 +1,4 @@
+import { TASK_DEFINITIONS, type TaskId } from '@apa-ashche/shared';
 import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { BazaarStabilizeModal } from '../BazaarStabilizeModal';
@@ -15,6 +16,13 @@ import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
 import { TcbOilModal } from './TcbOilModal';
+import { AuditStampTemplate } from './templates/AuditStampTemplate';
+import { ChoiceDialogueTemplate } from './templates/ChoiceDialogueTemplate';
+import { ClearSweepTemplate } from './templates/ClearSweepTemplate';
+import { SATIRE_TASK_CONFIGS } from './templates/satireTaskConfigs';
+import { SliderBalanceTemplate } from './templates/SliderBalanceTemplate';
+import { TimingLockTemplate } from './templates/TimingLockTemplate';
+import { ToggleGridTemplate } from './templates/ToggleGridTemplate';
 import { TongiEvidenceModal } from './TongiEvidenceModal';
 import { TongiInformantModal } from './TongiInformantModal';
 import { TongiMazarCandleModal } from './TongiMazarCandleModal';
@@ -72,7 +80,27 @@ export function TaskModalHost() {
       return <MatchSettingsModal />;
     case 'transit_picker':
       return <TransitModal />;
-    default:
+    case null:
       return null;
+    default: {
+      const taskId = activeModal as TaskId;
+      const def = TASK_DEFINITIONS[taskId];
+      const config = SATIRE_TASK_CONFIGS[taskId];
+      if (!def || !config) return null;
+      switch (config.template) {
+        case 'audit_stamp':
+          return <AuditStampTemplate def={def} config={config} />;
+        case 'slider_balance':
+          return <SliderBalanceTemplate def={def} config={config} />;
+        case 'toggle_grid':
+          return <ToggleGridTemplate def={def} config={config} />;
+        case 'timing_lock':
+          return <TimingLockTemplate def={def} config={config} />;
+        case 'clear_sweep':
+          return <ClearSweepTemplate def={def} config={config} />;
+        case 'choice_dialogue':
+          return <ChoiceDialogueTemplate def={def} config={config} />;
+      }
+    }
   }
 }

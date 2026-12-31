@@ -5,6 +5,16 @@ import {
   type ZoneId,
 } from './map.js';
 
+export type TaskTier = 'common' | 'core' | 'outer';
+export type TaskTemplateKind =
+  | 'legacy'
+  | 'audit_stamp'
+  | 'slider_balance'
+  | 'toggle_grid'
+  | 'timing_lock'
+  | 'clear_sweep'
+  | 'choice_dialogue';
+
 export type TaskId =
   | 'swipe_family_card'
   | 'desco_recharge'
@@ -14,7 +24,31 @@ export type TaskId =
   | 'milon_cone_drill'
   | 'tongi_raid_evidence'
   | 'tongi_informant_tip'
-  | 'tongi_mazar_candle';
+  | 'tongi_mazar_candle'
+  // 12 wired outer/mid-ring tasks
+  | 'rooppur_console_left'
+  | 'rooppur_console_right'
+  | 'hsia_customs_scan'
+  | 'wasa_pressure_valve'
+  | 'desco_master_breaker'
+  | 'hc_case_file_desk'
+  | 'gulshan_atm_bkash'
+  | 'cant_radar_console'
+  | 'sadar_cargo_manifest'
+  | 'smuct_cse_lab'
+  | 'tong_brew_tea'
+  | 'tong_carrom_board'
+  // 10 new satire tasks across previously taskless zones
+  | 'sec_mosquito_bill'
+  | 'sec_shredder_rescue'
+  | 'shahbagh_graffiti'
+  | 'shahbagh_rally_mic'
+  | 'thana_gd_desk'
+  | 'thana_exhibit_sort'
+  | 'bus_half_pass'
+  | 'bus_bumper_jam'
+  | 'hatir_tiktok_bridge'
+  | 'hatir_lake_skim';
 export type SabotageKind = 'desco_blackout' | 'bus_arson';
 export type ActiveSabotage = '' | SabotageKind;
 export type ActionToastTone = 'success' | 'warning' | 'danger' | 'info';
@@ -31,23 +65,57 @@ export const ALL_PHASE1_TASKS: readonly TaskId[] = [
   'tongi_mazar_candle',
 ] as const;
 
+export const ALL_TASKS: readonly TaskId[] = [
+  ...ALL_PHASE1_TASKS,
+  'rooppur_console_left',
+  'rooppur_console_right',
+  'hsia_customs_scan',
+  'wasa_pressure_valve',
+  'desco_master_breaker',
+  'hc_case_file_desk',
+  'gulshan_atm_bkash',
+  'cant_radar_console',
+  'sadar_cargo_manifest',
+  'smuct_cse_lab',
+  'tong_brew_tea',
+  'tong_carrom_board',
+  'sec_mosquito_bill',
+  'sec_shredder_rescue',
+  'shahbagh_graffiti',
+  'shahbagh_rally_mic',
+  'thana_gd_desk',
+  'thana_exhibit_sort',
+  'bus_half_pass',
+  'bus_bumper_jam',
+  'hatir_tiktok_bridge',
+  'hatir_lake_skim',
+] as const;
+
 export interface TaskDefinition {
   id: TaskId;
   label: string;
   banglaLabel: string;
   interactableId: string;
   zoneId: ZoneId;
+  tier: TaskTier;
+  template: TaskTemplateKind;
+  minDurationMs: number;
   rewardTk: number;
   inflationDelta: number;
+  descoPowerDelta?: number;
 }
 
 export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
+  // 9 Existing Legacy Tasks
   swipe_family_card: {
     id: 'swipe_family_card',
     label: 'Swipe Family Card',
     banglaLabel: 'ফ্যামিলি কার্ড সোয়াইপ',
     interactableId: 'family_card_desk',
     zoneId: 'ward_office',
+    tier: 'common',
+    template: 'legacy',
+    minDurationMs: 450,
     rewardTk: 250,
     inflationDelta: -0.1,
   },
@@ -57,8 +125,12 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'ডেসকো মিটার রিচার্জ',
     interactableId: 'desco_meter',
     zoneId: 'karwan_bazar',
+    tier: 'core',
+    template: 'legacy',
+    minDurationMs: 1_200,
     rewardTk: 250,
     inflationDelta: -0.05,
+    descoPowerDelta: 100,
   },
   deliver_tcb_oil: {
     id: 'deliver_tcb_oil',
@@ -66,6 +138,9 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'এলপিজি ও টিসিবি তেল',
     interactableId: 'lpg_cage',
     zoneId: 'karwan_bazar',
+    tier: 'common',
+    template: 'legacy',
+    minDurationMs: 2_200,
     rewardTk: 300,
     inflationDelta: -0.1,
   },
@@ -75,6 +150,9 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'পেনাল্টি কিক',
     interactableId: 'milon_penalty_kick',
     zoneId: 'khilkhet_lake_city',
+    tier: 'outer',
+    template: 'legacy',
+    minDurationMs: 1_200,
     rewardTk: 250,
     inflationDelta: -0.05,
   },
@@ -84,6 +162,9 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'বল পাম্প করা',
     interactableId: 'milon_pump_football',
     zoneId: 'khilkhet_lake_city',
+    tier: 'outer',
+    template: 'legacy',
+    minDurationMs: 1_200,
     rewardTk: 200,
     inflationDelta: -0.05,
   },
@@ -93,6 +174,9 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'কোণ ড্রিল ও চুন মার্কিং',
     interactableId: 'milon_cone_drill',
     zoneId: 'khilkhet_lake_city',
+    tier: 'outer',
+    template: 'legacy',
+    minDurationMs: 1_200,
     rewardTk: 250,
     inflationDelta: -0.05,
   },
@@ -102,6 +186,9 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'গোপন প্রমাণ সংগ্রহ',
     interactableId: 'tongi_raid_evidence',
     zoneId: 'tongi_mazar_bosti',
+    tier: 'outer',
+    template: 'legacy',
+    minDurationMs: 1_200,
     rewardTk: 250,
     inflationDelta: -0.08,
   },
@@ -111,6 +198,9 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'বস্তির গোপন তথ্য',
     interactableId: 'tongi_informant_tip',
     zoneId: 'tongi_mazar_bosti',
+    tier: 'outer',
+    template: 'legacy',
+    minDurationMs: 1_200,
     rewardTk: 250,
     inflationDelta: -0.05,
   },
@@ -120,6 +210,278 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     banglaLabel: 'মাজারে মোমবাতি জ্বালানো',
     interactableId: 'tongi_mazar_candle',
     zoneId: 'tongi_mazar_bosti',
+    tier: 'outer',
+    template: 'legacy',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+
+  // 12 Wired Outer/Mid-Ring Stubs
+  rooppur_console_left: {
+    id: 'rooppur_console_left',
+    label: 'Audit ৳5,957 "Balish" Invoice',
+    banglaLabel: 'রুপপুরের বালিশ অডিট',
+    interactableId: 'rooppur_console_left',
+    zoneId: 'rooppur_atomic',
+    tier: 'outer',
+    template: 'audit_stamp',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.08,
+  },
+  rooppur_console_right: {
+    id: 'rooppur_console_right',
+    label: 'Balance Cherenkov Core Rods',
+    banglaLabel: 'রিঅ্যাক্টর কুলিং ব্যালেন্স',
+    interactableId: 'rooppur_console_right',
+    zoneId: 'rooppur_atomic',
+    tier: 'outer',
+    template: 'slider_balance',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+  },
+  hsia_customs_scan: {
+    id: 'hsia_customs_scan',
+    label: 'X-Ray Gold Bar Scanner',
+    banglaLabel: 'এয়ারপোর্ট এক্স-রে ও স্বর্ণের বার',
+    interactableId: 'hsia_customs_scan',
+    zoneId: 'hsia_airport',
+    tier: 'outer',
+    template: 'audit_stamp',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.08,
+  },
+  wasa_pressure_valve: {
+    id: 'wasa_pressure_valve',
+    label: 'WASA "100% Pure" Sherbet Test',
+    banglaLabel: 'ওয়াসার শরবত পিউরিটি টেস্ট',
+    interactableId: 'wasa_pressure_valve',
+    zoneId: 'wasa_hq',
+    tier: 'outer',
+    template: 'slider_balance',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+  },
+  desco_master_breaker: {
+    id: 'desco_master_breaker',
+    label: 'Stop VIP Load-Shedding',
+    banglaLabel: 'লোডশেডিং ব্রেকার ব্যালেন্স',
+    interactableId: 'desco_master_breaker',
+    zoneId: 'desco_hq',
+    tier: 'outer',
+    template: 'toggle_grid',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+    descoPowerDelta: 20,
+  },
+  hc_case_file_desk: {
+    id: 'hc_case_file_desk',
+    label: 'Stamp "Midnight Bail" Order',
+    banglaLabel: 'আগাম জামিন ও স্টে-অর্ডার',
+    interactableId: 'hc_case_file_desk',
+    zoneId: 'high_court',
+    tier: 'core',
+    template: 'audit_stamp',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+  },
+  gulshan_atm_bkash: {
+    id: 'gulshan_atm_bkash',
+    label: 'Freeze Begum Para Hundi Wire',
+    banglaLabel: 'বেগমপাড়ার হুন্ডি ট্র্যাকিং',
+    interactableId: 'gulshan_atm_bkash',
+    zoneId: 'gulshan_circle',
+    tier: 'core',
+    template: 'toggle_grid',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.08,
+  },
+  cant_radar_console: {
+    id: 'cant_radar_console',
+    label: 'Track Unidentified Chopper',
+    banglaLabel: 'রাডারে অচেনা হেলিকপ্টার লক',
+    interactableId: 'cant_radar_console',
+    zoneId: 'army_cantonment',
+    tier: 'outer',
+    template: 'timing_lock',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+  },
+  sadar_cargo_manifest: {
+    id: 'sadar_cargo_manifest',
+    label: 'Fix Overloaded Launch Waterline',
+    banglaLabel: 'অতিরিক্ত যাত্রী নামানো',
+    interactableId: 'sadar_cargo_manifest',
+    zoneId: 'sadarghat',
+    tier: 'outer',
+    template: 'clear_sweep',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+  },
+  smuct_cse_lab: {
+    id: 'smuct_cse_lab',
+    label: 'Patch Code Before External Viva',
+    banglaLabel: 'ভাইভার আগে বাগ ফিক্স',
+    interactableId: 'smuct_cse_lab',
+    zoneId: 'smuct_campus',
+    tier: 'core',
+    template: 'toggle_grid',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+  tong_brew_tea: {
+    id: 'tong_brew_tea',
+    label: 'Pour "Chini Kom" Malai Cha',
+    banglaLabel: 'সানোয়ার চাচার মালাই চা',
+    interactableId: 'tong_brew_tea',
+    zoneId: 'national_stadium',
+    tier: 'common',
+    template: 'slider_balance',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+  tong_carrom_board: {
+    id: 'tong_carrom_board',
+    label: 'Pocket the Red Queen',
+    banglaLabel: 'ক্যারমের রেড কুইন পকেট',
+    interactableId: 'tong_carrom_board',
+    zoneId: 'national_stadium',
+    tier: 'core',
+    template: 'timing_lock',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+
+  // 10 New Satire Tasks across 5 previously taskless zones
+  sec_mosquito_bill: {
+    id: 'sec_mosquito_bill',
+    label: 'Reject ৳500 Cr Mosquito File',
+    banglaLabel: 'উন্নয়নের ভুয়া বিল আটকানো',
+    interactableId: 'sec_mosquito_bill',
+    zoneId: 'secretariat',
+    tier: 'core',
+    template: 'audit_stamp',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.08,
+  },
+  sec_shredder_rescue: {
+    id: 'sec_shredder_rescue',
+    label: 'Rescue Files From Shredder',
+    banglaLabel: 'গোপন ফাইল শ্রেডার থামানো',
+    interactableId: 'sec_shredder_rescue',
+    zoneId: 'secretariat',
+    tier: 'core',
+    template: 'timing_lock',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.08,
+  },
+  shahbagh_graffiti: {
+    id: 'shahbagh_graffiti',
+    label: 'Spray Protest Wall Graffiti',
+    banglaLabel: 'শাহবাগের দেয়াল লিখন',
+    interactableId: 'shahbagh_graffiti',
+    zoneId: 'shahbagh',
+    tier: 'common',
+    template: 'clear_sweep',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+  shahbagh_rally_mic: {
+    id: 'shahbagh_rally_mic',
+    label: 'Fix Screaming Rally Mic',
+    banglaLabel: 'মাইক চেক: হ্যালো ১-২-৩',
+    interactableId: 'shahbagh_rally_mic',
+    zoneId: 'shahbagh',
+    tier: 'core',
+    template: 'slider_balance',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+  thana_gd_desk: {
+    id: 'thana_gd_desk',
+    label: 'Survive "Server Down" GD Desk',
+    banglaLabel: 'হারানো ফোনের জিডি এন্ট্রি',
+    interactableId: 'thana_gd_desk',
+    zoneId: 'local_thana',
+    tier: 'core',
+    template: 'toggle_grid',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.06,
+  },
+  thana_exhibit_sort: {
+    id: 'thana_exhibit_sort',
+    label: 'Sort Confiscated Exhibits',
+    banglaLabel: 'আলামত লকার মিলানো',
+    interactableId: 'thana_exhibit_sort',
+    zoneId: 'local_thana',
+    tier: 'core',
+    template: 'audit_stamp',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+  },
+  bus_half_pass: {
+    id: 'bus_half_pass',
+    label: 'Win "Student Half Pass" Argument',
+    banglaLabel: 'হাফ পাস নিয়ে কন্ডাক্টরের সাথে তর্ক',
+    interactableId: 'bus_half_pass',
+    zoneId: 'bus_stand',
+    tier: 'core',
+    template: 'choice_dialogue',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+  bus_bumper_jam: {
+    id: 'bus_bumper_jam',
+    label: 'Unblock 3-Bus "Bumper Lock"',
+    banglaLabel: 'চাপিয়ে দেওয়া বাসের জ্যাম ছাড়ানো',
+    interactableId: 'bus_bumper_jam',
+    zoneId: 'bus_stand',
+    tier: 'core',
+    template: 'choice_dialogue',
+    minDurationMs: 1_200,
+    rewardTk: 250,
+    inflationDelta: -0.06,
+  },
+  hatir_tiktok_bridge: {
+    id: 'hatir_tiktok_bridge',
+    label: 'Clear Bridge "TikToker" Traffic',
+    banglaLabel: 'ব্রিজের টিকটকার সরানো',
+    interactableId: 'hatir_tiktok_bridge',
+    zoneId: 'hatirjheel',
+    tier: 'core',
+    template: 'clear_sweep',
+    minDurationMs: 1_200,
+    rewardTk: 200,
+    inflationDelta: -0.05,
+  },
+  hatir_lake_skim: {
+    id: 'hatir_lake_skim',
+    label: 'Skim Lake Plastic & Odor Check',
+    banglaLabel: 'হাতিরঝিলের পানি ও গন্ধ টেস্ট',
+    interactableId: 'hatir_lake_skim',
+    zoneId: 'hatirjheel',
+    tier: 'core',
+    template: 'clear_sweep',
+    minDurationMs: 1_200,
     rewardTk: 200,
     inflationDelta: -0.05,
   },
@@ -231,8 +593,83 @@ export const CHADA_REWARDS = {
 
 export const INTERACT_GRACE_PX = 24;
 
+export interface StartTaskPayload {
+  taskId: TaskId;
+}
+
+export interface TaskSessionReadyPayload {
+  taskId: TaskId;
+  token?: string;
+}
+
 export interface CompleteTaskPayload {
   taskId: TaskId;
+  token?: string;
+}
+
+function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    const idx = Math.max(0, Math.min(i, j));
+    const tmp = arr[i];
+    arr[i] = arr[idx];
+    arr[idx] = tmp;
+  }
+  return arr;
+}
+
+/**
+ * Pure randomized per-player task allocator:
+ * - Picks 1 match-wide Common Task shared by every player (incl. Impostors & Muscle).
+ * - Scales loadout size by lobbySize:
+ *   - <= 6 players: 5 tasks (1 Common + 2 Core + 2 Outer)
+ *   - 7–9 players:  6 tasks (1 Common + 3 Core + 2 Outer)
+ *   - >= 10 players: 7 tasks (1 Common + 3 Core + 3 Outer)
+ * - Guarantees zero duplicate task IDs and zero duplicate zones per player.
+ */
+export function assignMatchTasks(
+  playerIds: readonly string[],
+  lobbySize: number,
+  rng: () => number = Math.random,
+): Map<string, TaskId[]> {
+  const allDefs = Object.values(TASK_DEFINITIONS);
+  const commonPool = allDefs.filter((t) => t.tier === 'common');
+  const corePool = allDefs.filter((t) => t.tier === 'core');
+  const outerPool = allDefs.filter((t) => t.tier === 'outer');
+
+  const commonIdx = Math.max(
+    0,
+    Math.min(commonPool.length - 1, Math.floor(rng() * commonPool.length)),
+  );
+  const commonTask = commonPool[commonIdx];
+
+  const coreCount = lobbySize >= 7 ? 3 : 2;
+  const outerCount = lobbySize >= 10 ? 3 : 2;
+
+  const result = new Map<string, TaskId[]>();
+  for (const pid of playerIds) {
+    const assigned: TaskId[] = [commonTask.id];
+    const usedZones = new Set<ZoneId>([commonTask.zoneId]);
+
+    for (const candidate of shuffleWithRng(corePool, rng)) {
+      if (assigned.length >= 1 + coreCount) break;
+      if (usedZones.has(candidate.zoneId)) continue;
+      assigned.push(candidate.id);
+      usedZones.add(candidate.zoneId);
+    }
+
+    for (const candidate of shuffleWithRng(outerPool, rng)) {
+      if (assigned.length >= 1 + coreCount + outerCount) break;
+      if (usedZones.has(candidate.zoneId)) continue;
+      assigned.push(candidate.id);
+      usedZones.add(candidate.zoneId);
+    }
+
+    result.set(pid, assigned);
+  }
+
+  return result;
 }
 
 export interface TriggerSabotagePayload {

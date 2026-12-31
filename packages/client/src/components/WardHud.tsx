@@ -90,6 +90,7 @@ export function WardHud() {
   const abilityReadyAt = useGameStore((s) => s.abilityReadyAt);
   const abilityUsesLeft = useGameStore((s) => s.abilityUsesLeft);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
+  const startTask = useGameStore((s) => s.startTask);
   const useVent = useGameStore((s) => s.useVent);
   const skimChada = useGameStore((s) => s.skimChada);
   const killPlayer = useGameStore((s) => s.killPlayer);
@@ -245,7 +246,10 @@ export function WardHud() {
         showToast(`${task.label} already completed!`, 'success');
         return;
       }
-      setActiveModal(task.id);
+      if (!state.assignedTasks.includes(task.id)) {
+        return;
+      }
+      startTask(task.id);
       return;
     }
 
@@ -282,6 +286,7 @@ export function WardHud() {
     setActiveModal,
     showToast,
     skimChada,
+    startTask,
     toggleToilet,
     useVent,
   ]);
@@ -727,10 +732,10 @@ export function WardHud() {
               }`}
             >
               <span>
-                Ward Tasks
+                Ward Tasks{' '}
                 {phase === 'street' && myRole && !isCoalitionRole(myRole)
-                  ? ' (Fake)'
-                  : ''}
+                  ? `(Fake ${completedTasks.length}/${checklistTasks.length})`
+                  : `(${completedTasks.length}/${checklistTasks.length})`}
               </span>
               {tasksExpanded ? (
                 <ChevronUp className="h-4 w-4" />
@@ -743,7 +748,8 @@ export function WardHud() {
                 {checklistTasks.map((taskId) => {
                   const def = TASK_DEFINITIONS[taskId];
                   const isDone = completedTasks.includes(taskId);
-                  const zoneLabel = getZoneMeta(def.zoneId).label.split(' & ')[0];
+                  const zMeta = getZoneMeta(def.zoneId);
+                  const zoneLabel = zMeta.label.split(' & ')[0];
                   return (
                     <li
                       key={taskId}
@@ -761,7 +767,7 @@ export function WardHud() {
                       <span>
                         <span className="block">{def.label}</span>
                         <span className="block text-[10px] font-semibold text-slate-600 no-underline">
-                          {zoneLabel}
+                          {zoneLabel} <span className="font-bangla">({zMeta.banglaLabel})</span>
                         </span>
                       </span>
                     </li>
