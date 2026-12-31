@@ -23,6 +23,7 @@ import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
 import { RooppurGridTripModal } from './RooppurGridTripModal';
+import { ShahbaghGraffitiModal } from './ShahbaghGraffitiModal';
 import { TcbOilModal } from './TcbOilModal';
 import { WasaFloodFixModal } from './WasaFloodFixModal';
 import { AuditStampTemplate } from './templates/AuditStampTemplate';
@@ -86,6 +87,8 @@ export function TaskModalHost() {
       return <CarromBoardModal />;
     case 'bus_bumper_jam':
       return <BusJamModal />;
+    case 'shahbagh_graffiti':
+      return <ShahbaghGraffitiModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
