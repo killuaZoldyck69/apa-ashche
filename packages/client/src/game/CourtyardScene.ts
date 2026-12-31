@@ -2197,19 +2197,10 @@ export class CourtyardScene extends Phaser.Scene {
       }
     }
 
-    // Crisis fix console beacons (Bus Arson volumetric fire + petrol slick are rendered by BusArsonFireVfx)
+    // Crisis fix console beacons (Bus Arson scripted throwers & roaring fire are rendered by BusArsonFireVfx; no flat pulsing circle)
     if (this.arsonGraphics) {
       this.arsonGraphics.clear();
-      if (activeSabotage === 'bus_arson') {
-        const bz = getZoneMeta('bus_stand');
-        // Pulsing red defuse beacon around bus_arson_spot
-        const arsonSpot = getInteractableById('bus_arson_spot');
-        const ax = arsonSpot?.x ?? bz.x + 420;
-        const ay = arsonSpot?.y ?? bz.y + 242;
-        const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
-        this.arsonGraphics.lineStyle(6, 0xef4444, 0.6 + pulse * 0.4);
-        this.arsonGraphics.strokeCircle(ax, ay, 48 + pulse * 16);
-      } else if (activeSabotage === 'rooppur_grid_trip') {
+      if (activeSabotage === 'rooppur_grid_trip') {
         // Pulsing cyan-red Cherenkov beacons over both Rooppur consoles
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
         const color = Math.floor(time / 240) % 2 === 0 ? 0x06b6d4 : 0xef4444;

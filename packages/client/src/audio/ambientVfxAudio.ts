@@ -260,3 +260,82 @@ export function createPatrolHumController(): AmbientAudioController {
 
   return { update, destroy };
 }
+
+/**
+ * Distance-attenuated Web Audio glass shatter + fuel ignition "WHOOSH!" SFX (<= 950px).
+ * Cleans up and closes its transient AudioContext after playback completes.
+ */
+export function playMolotovShatterWhoosh(distancePx: number): void {
+  const MAX_DIST = 950;
+  if (distancePx > MAX_DIST || isMuted() || getVolume() <= 0) {
+    return;
+  }
+  const ctx = getSafeAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const atten = Math.max(0, 1 - distancePx / MAX_DIST);
+    const vol = atten * atten * getVolume();
+
+    // 1. Crisp glass shatter burst (high bandpass noise, 110ms)
+    const shatterLen = Math.floor(ctx.sampleRate * 0.14);
+    const shatterBuf = ctx.createBuffer(1, shatterLen, ctx.sampleRate);
+    const sData = shatterBuf.getChannelData(0);
+    for (let i = 0; i < shatterLen; i += 1) {
+      const env = Math.pow(1 - i / shatterLen, 2.2);
+      sData[i] = (Math.random() * 2 - 1) * env;
+    }
+    const shatterSrc = ctx.createBufferSource();
+    shatterSrc.buffer = shatterBuf;
+    const shatterBp = ctx.createBiquadFilter();
+    shatterBp.type = 'bandpass';
+    shatterBp.frequency.setValueAtTime(4200, now);
+    shatterBp.Q.setValueAtTime(1.4, now);
+    const shatterGain = ctx.createGain();
+    shatterGain.gain.setValueAtTime(Math.max(0.001, 0.22 * vol), now);
+    shatterSrc.connect(shatterBp);
+    shatterBp.connect(shatterGain);
+    shatterGain.connect(ctx.destination);
+    shatterSrc.start(now);
+
+    // 2. Fuel ignition "WHOOSH!" roar (swept bandpass noise, 480ms)
+    const whooshLen = Math.floor(ctx.sampleRate * 0.52);
+    const whooshBuf = ctx.createBuffer(1, whooshLen, ctx.sampleRate);
+    const wData = whooshBuf.getChannelData(0);
+    for (let i = 0; i < whooshLen; i += 1) {
+      wData[i] = Math.random() * 2 - 1;
+    }
+    const whooshSrc = ctx.createBufferSource();
+    whooshSrc.buffer = whooshBuf;
+    const whooshBp = ctx.createBiquadFilter();
+    whooshBp.type = 'bandpass';
+    whooshBp.Q.setValueAtTime(1.2, now + 0.05);
+    whooshBp.frequency.setValueAtTime(180, now + 0.05);
+    whooshBp.frequency.exponentialRampToValueAtTime(720, now + 0.2);
+    whooshBp.frequency.exponentialRampToValueAtTime(140, now + 0.53);
+    const whooshGain = ctx.createGain();
+    whooshGain.gain.setValueAtTime(0.0005, now + 0.04);
+    whooshGain.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.28 * vol), now + 0.14);
+    whooshGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.55);
+    whooshSrc.connect(whooshBp);
+    whooshBp.connect(whooshGain);
+    whooshGain.connect(ctx.destination);
+    whooshSrc.start(now + 0.04);
+
+    window.setTimeout(() => {
+      try {
+        shatterSrc.disconnect();
+        whooshSrc.disconnect();
+        void ctx.close().catch(() => {});
+      } catch {
+        // Ignore teardown errors.
+      }
+    }, 680);
+  } catch {
+    try {
+      void ctx.close().catch(() => {});
+    } catch {
+      // Ignore.
+    }
+  }
+}
