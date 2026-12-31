@@ -31,7 +31,9 @@ import {
   Hand,
   LogOut,
   Map as MapIcon,
+  Maximize2,
   Megaphone,
+  Minimize2,
   Newspaper,
   Radio,
   ShieldAlert,
@@ -45,6 +47,13 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
+import {
+  isCurrentlyFullscreen,
+  isFullscreenSupported,
+  isStandalonePwa,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from '../utils/fullscreen';
 import { buildInviteUrl } from '../utils/serverUrl';
 import { isCompactViewport, useViewportFlags } from '../utils/touchDetect';
 import { LobbyBar } from './LobbyBar';
@@ -148,10 +157,17 @@ export function WardHud() {
 
   const { isTouch, isCompact } = useViewportFlags();
   const [copied, setCopied] = useState(false);
+  const canToggleFullscreen = isFullscreenSupported() && !isStandalonePwa();
+  const [isFullscreen, setIsFullscreen] = useState(() => isCurrentlyFullscreen());
   const [tasksExpanded, setTasksExpanded] = useState(() => !isCompactViewport());
   const prevCompactRef = useRef(isCompact);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [killFlashActive, setKillFlashActive] = useState(false);
+
+  useEffect(() => {
+    if (!canToggleFullscreen) return;
+    return subscribeFullscreenChange(setIsFullscreen);
+  }, [canToggleFullscreen]);
 
   useEffect(() => {
     if (localKillFlashSeq === 0) return;
@@ -1099,6 +1115,27 @@ export function WardHud() {
               <Volume2 className="h-4 w-4" />
             )}
           </button>
+
+          {canToggleFullscreen && (
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen({ lockLandscape: isTouch })}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              aria-pressed={isFullscreen}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen (Hide Browser Bars)'}
+              className={`flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border-[3px] border-outline font-display font-bold shadow-[0_4px_0_0_#090d16] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_0_#090d16] ${
+                isFullscreen
+                  ? 'bg-civic text-outline'
+                  : 'bg-amber-50 text-outline'
+              }`}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-4 w-4" />
+              ) : (
+                <Maximize2 className="h-4 w-4" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"

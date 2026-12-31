@@ -98,7 +98,7 @@ export default function App() {
   return (
     <>
       {status === 'connected' ? (
-        <div className="relative h-dvh w-screen overflow-hidden bg-outline">
+        <div className="relative h-dvh w-dvw overflow-hidden bg-outline">
           <PhaserGame />
           <WardHud />
           <VirtualJoystick />

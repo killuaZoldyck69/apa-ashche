@@ -15,6 +15,13 @@ import {
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import {
+  enterFullscreen,
+  isCurrentlyFullscreen,
+  isFullscreenSupported,
+  isStandalonePwa,
+  isTouchDevice,
+} from '../utils/fullscreen';
+import {
   buildInviteUrl,
   getHttpHealthUrl,
   parseRoomCodeFromSearch,
@@ -57,9 +64,19 @@ export function LobbyEntry() {
   }, [checkServerHealth]);
 
   const isConnecting = status === 'connecting';
+  const showIosHomeScreenTip =
+    isTouchDevice() && !isFullscreenSupported() && !isStandalonePwa();
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (
+      isTouchDevice() &&
+      isFullscreenSupported() &&
+      !isStandalonePwa() &&
+      !isCurrentlyFullscreen()
+    ) {
+      void enterFullscreen({ lockLandscape: true });
+    }
     void connectToRoom(name, roomCode);
   };
 
@@ -83,7 +100,7 @@ export function LobbyEntry() {
   };
 
   return (
-    <div className="relative flex h-dvh w-screen items-center justify-center overflow-y-auto bg-[radial-gradient(circle_at_25%_20%,#1e3a5f_0%,#0f172a_55%,#090d16_100%)] p-4 select-none">
+    <div className="relative flex h-dvh w-dvw items-center justify-center overflow-y-auto bg-[radial-gradient(circle_at_25%_20%,#1e3a5f_0%,#0f172a_55%,#090d16_100%)] p-4 select-none">
       <section className="my-auto w-full max-w-md rounded-3xl border-[3px] border-outline bg-amber-50 p-5 text-outline shadow-[0_6px_0_0_#090d16] sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 rounded-full border-[3px] border-outline bg-panic px-3 py-1 text-white shadow-[0_3px_0_0_#090d16]">
@@ -258,6 +275,12 @@ export function LobbyEntry() {
             )}
           </button>
         </form>
+
+        {showIosHomeScreenTip && (
+          <p className="mt-3 rounded-xl border-2 border-outline/20 bg-white/80 px-3 py-2 text-center text-[11px] font-bold leading-snug text-slate-700">
+            iPhone Safari tip: tap <span className="text-outline">Share &rarr; Add to Home Screen</span> to hide top &amp; bottom browser bars.
+          </p>
+        )}
       </section>
     </div>
   );
