@@ -19,20 +19,23 @@ import {
   type BkashOfferReceivedPayload,
   type BoithokChatMessage,
   type BoithokStartedPayload,
+  type BreakingNewsPayload,
   type CctvStatePayload,
   type CooldownSyncPayload,
   type CurfewStoppedPayload,
   type EjectionResultPayload,
   type EvidenceLogSyncPayload,
   type GamePhase,
-  type HandlerStateSyncPayload,
   type HatId,
   type InteractableDef,
   type JoinRoomOptions,
+  type KillCommotionPayload,
+  type KillCooldownSyncPayload,
   type MatchEndedPayload,
   type MatchErrorPayload,
   type MatchPresetId,
   type MatchSettings,
+  type ModiStateSyncPayload,
   type RoleAssignedPayload,
   type RoleId,
   type SabotageKind,
@@ -43,6 +46,7 @@ import {
   type TransitAndToiletSyncPayload,
   type TransitArrivalPayload,
   type ZoneId,
+  getTransitStationById,
 } from '@apa-ashche/shared';
 import { create } from 'zustand';
 import type {
@@ -53,7 +57,9 @@ import {
   isMuted,
   playBkashPing,
   playBoithokBell,
+  playBreakingNewsSting,
   playEjectionSiren,
+  playKillCommotion,
   playPatrolSiren,
   playQuickChatTone,
   playSabotageAlarm,
@@ -73,6 +79,8 @@ export type ActiveModal =
   | 'sabotage_menu'
   | 'wardrobe'
   | 'bkash_bribe'
+  | 'hasina_gaslight'
+  | 'modi_leverage'
   | 'bazaar_stabilize'
   | 'match_settings'
   | 'transit_picker';
@@ -84,9 +92,26 @@ export interface RosterPlayer {
   hat: HatId;
   isHost: boolean;
   isDetained: boolean;
+  isKilled: boolean;
   hasVoted: boolean;
   walletTk: number;
   isDisconnected: boolean;
+}
+
+export interface NearbyBodyInfo {
+  bodyId: string;
+  victimName: string;
+  zoneId: ZoneId;
+}
+
+export interface NearbyKillTargetInfo {
+  sessionId: string;
+  name: string;
+}
+
+export interface NearbyObrodhSlipInfo {
+  slipId: string;
+  zoneId: ZoneId;
 }
 
 interface SavedReconnectSession {
@@ -113,10 +138,11 @@ interface GameStoreState {
   myColor: string;
   myHat: HatId;
   isDetained: boolean;
+  isKilled: boolean;
   emergencyCallsLeft: number;
   myRole: RoleId | null;
   teammates: Array<{ sessionId: string; name: string }>;
-  sleeperCount: number;
+  impostorCount: number;
   muscleCount: number;
   matchResult: MatchEndedPayload | null;
   hideRoleBadge: boolean;
@@ -124,6 +150,10 @@ interface GameStoreState {
   // Street mechanics state
   activeSabotage: ActiveSabotage;
   sabotageEndsAt: number;
+  sabotageGraceUntilMs: number;
+  cctvScrambledUntilMs: number;
+  activeObrodhInteractableId: string;
+  obrodhExpiresAtMs: number;
   rallyZoneId: ZoneId | '';
   rallyEndsAt: number;
   patrolActive: boolean;
@@ -137,10 +167,16 @@ interface GameStoreState {
   sabotageReadyAt: number;
   ventReadyAt: number;
   chadaReadyAt: number;
-  handlerFunds: number;
+  killReadyAtMs: number;
+  secondaryReadyAtMs: number;
+  secondaryUsesLeft: number;
+  modiFunds: number;
   bribeReadyAt: number;
   pendingBribeTargetId: string | null;
+  fastTrackUsesLeft: number;
   incomingBribeOffer: BkashOfferReceivedPayload | null;
+  breakingNews: BreakingNewsPayload | null;
+  lastKillCommotion: (KillCommotionPayload & { seq: number }) | null;
   abilityReadyAt: number;
   abilityUsesLeft: number;
   activeModal: ActiveModal;
@@ -158,6 +194,10 @@ interface GameStoreState {
 
   // Boithok & ejection state
   meetingCallerId: string;
+  meetingReason: 'bell' | 'body' | '';
+  meetingVictimName: string;
+  meetingZoneId: ZoneId | '';
+  meetingReporterName: string;
   votingOpenAt: number;
   boithokReadyAt: number;
   boithokChat: BoithokChatMessage[];
@@ -177,6 +217,9 @@ interface GameStoreState {
 
   // Client UI bridge state
   nearbyInteractable: InteractableDef | null;
+  nearbyBody: NearbyBodyInfo | null;
+  nearbyKillTarget: NearbyKillTargetInfo | null;
+  nearbyObrodhSlip: NearbyObrodhSlipInfo | null;
   isMapOpen: boolean;
   isCctvOpen: boolean;
   cctvViewerCount: number;
@@ -200,10 +243,15 @@ interface GameStoreState {
   resolveSabotage: (kind: SabotageKind) => void;
   useVent: (fromVentId: string) => void;
   skimChada: () => void;
+  killPlayer: (targetSessionId: string) => void;
+  reportBody: (bodyId: string) => void;
   callBoithok: () => void;
   castVote: (target: string) => void;
   sendBoithokChat: (text: string, isQuickChat?: boolean, quickKey?: string) => void;
   setNearbyInteractable: (item: InteractableDef | null) => void;
+  setNearbyBody: (body: NearbyBodyInfo | null) => void;
+  setNearbyKillTarget: (target: NearbyKillTargetInfo | null) => void;
+  setNearbyObrodhSlip: (slip: NearbyObrodhSlipInfo | null) => void;
   toggleMap: () => void;
   setMapOpen: (open: boolean) => void;
   openCctv: () => void;
@@ -213,6 +261,10 @@ interface GameStoreState {
   setCosmetics: (payload: SetCosmeticsPayload) => void;
   sendBkashBribe: (targetSessionId: string) => void;
   respondBkashBribe: (offerId: string, accept: boolean) => void;
+  useHasinaGaslight: (mode: 'broadcast' | 'frame_job') => void;
+  useClObrodh: () => void;
+  inspectObrodhSlip: (slipId: string) => void;
+  useModiLeverage: (mode: 'supply_squeeze' | 'grid_hold') => void;
   useFactCheck: () => void;
   useCivicRally: () => void;
   stabilizeBazaar: () => void;
@@ -225,8 +277,10 @@ interface GameStoreState {
 
 let activeCleanups: Array<() => void> = [];
 let toastTimer: number | null = null;
+let newsTimer: number | null = null;
 let reconnectEpoch = 0;
 let arrivalSeq = 0;
+let commotionSeq = 0;
 
 function saveReconnectSession(token: string, roomCode: string, name: string): void {
   if (!token) return;
@@ -350,6 +404,7 @@ function snapshotRoster(room: Room<unknown, WardRoomState>): RosterPlayer[] {
       hat: (p.hat || 'none') as HatId,
       isHost: p.isHost,
       isDetained: p.isDetained,
+      isKilled: Boolean(p.isKilled),
       hasVoted: p.hasVoted,
       walletTk: p.walletTk,
       isDisconnected: Boolean(p.isDisconnected),
@@ -365,10 +420,11 @@ const DEFAULT_MATCH_STATE = {
   myColor: '#3b82f6',
   myHat: 'none' as HatId,
   isDetained: false,
+  isKilled: false,
   emergencyCallsLeft: 1,
   myRole: null as RoleId | null,
   teammates: [] as Array<{ sessionId: string; name: string }>,
-  sleeperCount: 0,
+  impostorCount: 0,
   muscleCount: 0,
   matchResult: null as MatchEndedPayload | null,
   hideRoleBadge: false,
@@ -377,6 +433,10 @@ const DEFAULT_MATCH_STATE = {
 const DEFAULT_MECHANICS_STATE = {
   activeSabotage: '' as ActiveSabotage,
   sabotageEndsAt: 0,
+  sabotageGraceUntilMs: 0,
+  cctvScrambledUntilMs: 0,
+  activeObrodhInteractableId: '',
+  obrodhExpiresAtMs: 0,
   rallyZoneId: '' as ZoneId | '',
   rallyEndsAt: 0,
   patrolActive: false,
@@ -390,10 +450,16 @@ const DEFAULT_MECHANICS_STATE = {
   sabotageReadyAt: 0,
   ventReadyAt: 0,
   chadaReadyAt: 0,
-  handlerFunds: 0,
+  killReadyAtMs: 0,
+  secondaryReadyAtMs: 0,
+  secondaryUsesLeft: 0,
+  modiFunds: 0,
   bribeReadyAt: 0,
   pendingBribeTargetId: null as string | null,
+  fastTrackUsesLeft: 0,
   incomingBribeOffer: null as BkashOfferReceivedPayload | null,
+  breakingNews: null as BreakingNewsPayload | null,
+  lastKillCommotion: null as (KillCommotionPayload & { seq: number }) | null,
   abilityReadyAt: 0,
   abilityUsesLeft: 0,
   activeModal: null as ActiveModal,
@@ -410,6 +476,10 @@ const DEFAULT_MECHANICS_STATE = {
 
 const DEFAULT_BOITHOK_STATE = {
   meetingCallerId: '',
+  meetingReason: '' as 'bell' | 'body' | '',
+  meetingVictimName: '',
+  meetingZoneId: '' as ZoneId | '',
+  meetingReporterName: '',
   votingOpenAt: 0,
   boithokReadyAt: 0,
   boithokChat: [] as BoithokChatMessage[],
@@ -426,6 +496,9 @@ const DEFAULT_HUD_STATE = {
   currentZone: 'shahbagh' as ZoneId,
   walletTk: 500,
   nearbyInteractable: null as InteractableDef | null,
+  nearbyBody: null as NearbyBodyInfo | null,
+  nearbyKillTarget: null as NearbyKillTargetInfo | null,
+  nearbyObrodhSlip: null as NearbyObrodhSlipInfo | null,
   isMapOpen: false,
   isCctvOpen: false,
   cctvViewerCount: 0,
@@ -469,7 +542,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             phase: nextPhase,
             myRole: null,
             teammates: [],
-            sleeperCount: 0,
+            impostorCount: 0,
             muscleCount: 0,
             matchResult: null,
             hideRoleBadge: false,
@@ -478,6 +551,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             cctvViewerCount: 0,
             audioTapes: [],
             stampedEvidence: [],
+            isKilled: false,
+            nearbyBody: null,
+            nearbyKillTarget: null,
+            nearbyObrodhSlip: null,
             ...DEFAULT_MECHANICS_STATE,
             ...DEFAULT_BOITHOK_STATE,
           });
@@ -546,6 +623,30 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       callbacks.listen('sabotageEndsAt', (ts: number) =>
         set({ sabotageEndsAt: ts }),
       ),
+      callbacks.listen('sabotageGraceUntilMs', (ts: number) =>
+        set({ sabotageGraceUntilMs: ts }),
+      ),
+      callbacks.listen('cctvScrambledUntilMs', (ts: number) =>
+        set({ cctvScrambledUntilMs: ts }),
+      ),
+      callbacks.listen('activeObrodhInteractableId', (id: string) =>
+        set({ activeObrodhInteractableId: id }),
+      ),
+      callbacks.listen('obrodhExpiresAtMs', (ts: number) =>
+        set({ obrodhExpiresAtMs: ts }),
+      ),
+      callbacks.listen('meetingReason', (reason: 'bell' | 'body' | '') =>
+        set({ meetingReason: reason }),
+      ),
+      callbacks.listen('meetingVictimName', (name: string) =>
+        set({ meetingVictimName: name }),
+      ),
+      callbacks.listen('meetingZoneId', (zoneId: ZoneId | '') =>
+        set({ meetingZoneId: zoneId }),
+      ),
+      callbacks.listen('meetingReporterName', (name: string) =>
+        set({ meetingReporterName: name }),
+      ),
       callbacks.listen('preset', (preset: MatchPresetId) =>
         set((s) => ({
           matchSettings: { ...s.matchSettings, preset: preset || 'standard' },
@@ -605,6 +706,22 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             callbacks.listen(player, 'isDetained', (isDetained: boolean) => {
               syncRoster();
               if (sessionId === room.sessionId) set({ isDetained });
+            }),
+            callbacks.listen(player, 'isKilled', (isKilled: boolean) => {
+              syncRoster();
+              if (sessionId === room.sessionId) {
+                set({
+                  isKilled: Boolean(isKilled),
+                  ...(isKilled
+                    ? { activeModal: null, isCctvOpen: false, nearbyKillTarget: null }
+                    : {}),
+                });
+              }
+            }),
+            callbacks.listen(player, 'slowUntilMs', (ts: number) => {
+              if (sessionId === room.sessionId && ts > Date.now()) {
+                set({ activeModal: null });
+              }
             }),
             callbacks.listen(player, 'hasVoted', (hasVoted: boolean) => {
               syncRoster();
@@ -672,7 +789,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         set({
           myRole: payload.role,
           teammates: payload.teammates,
-          sleeperCount: payload.sleeperCount,
+          impostorCount: payload.impostorCount,
           muscleCount: payload.muscleCount,
           matchResult: null,
           hideRoleBadge: false,
@@ -722,6 +839,44 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const offKillCooldownSync = room.onMessage(
+      SERVER_MESSAGES.KILL_COOLDOWN_SYNC,
+      (payload: KillCooldownSyncPayload) => {
+        set({
+          killReadyAtMs: payload.killReadyAtMs,
+          secondaryReadyAtMs: payload.secondaryReadyAtMs,
+          secondaryUsesLeft: payload.secondaryUsesLeft,
+        });
+      },
+    );
+
+    const offKillCommotion = room.onMessage(
+      SERVER_MESSAGES.KILL_COMMOTION,
+      (payload: KillCommotionPayload) => {
+        commotionSeq += 1;
+        set({ lastKillCommotion: { ...payload, seq: commotionSeq } });
+        // Sound is triggered spatially in CourtyardScene based on radiusPx
+        void playKillCommotion;
+      },
+    );
+
+    const offBreakingNews = room.onMessage(
+      SERVER_MESSAGES.BREAKING_NEWS,
+      (payload: BreakingNewsPayload) => {
+        if (newsTimer !== null) {
+          window.clearTimeout(newsTimer);
+          newsTimer = null;
+        }
+        playBreakingNewsSting();
+        set({ breakingNews: payload });
+        const ms = Math.max(500, payload.endsAt - Date.now());
+        newsTimer = window.setTimeout(() => {
+          set({ breakingNews: null });
+          newsTimer = null;
+        }, ms);
+      },
+    );
+
     const offToast = room.onMessage(
       SERVER_MESSAGES.ACTION_TOAST,
       (payload: ActionToastPayload) => {
@@ -735,6 +890,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         playBoithokBell();
         set({
           meetingCallerId: payload.callerId,
+          meetingReason: payload.reason,
+          meetingVictimName: payload.victimName ?? '',
+          meetingZoneId: payload.zoneId ?? '',
+          meetingReporterName: payload.callerName,
           votingOpenAt: payload.votingOpenAt,
           phaseEndsAt: payload.endsAt,
           boithokChat: [],
@@ -787,13 +946,14 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
-    const offHandlerState = room.onMessage(
+    const offModiState = room.onMessage(
       SERVER_MESSAGES.HANDLER_STATE_SYNC,
-      (payload: HandlerStateSyncPayload) => {
+      (payload: ModiStateSyncPayload) => {
         set({
-          handlerFunds: payload.offshoreTk,
+          modiFunds: payload.offshoreTk,
           bribeReadyAt: payload.bribeReadyAt,
           pendingBribeTargetId: payload.pendingTargetId,
+          fastTrackUsesLeft: payload.fastTrackUsesLeft,
         });
       },
     );
@@ -884,6 +1044,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offError,
       offTaskSync,
       offCooldownSync,
+      offKillCooldownSync,
+      offKillCommotion,
+      offBreakingNews,
       offToast,
       offBoithokStarted,
       offBoithokChat,
@@ -891,7 +1054,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offCctvState,
       offAudioTapes,
       offEvidenceLog,
-      offHandlerState,
+      offModiState,
       offBribeReceived,
       offBribeClosed,
       offAbilitySync,
@@ -1033,13 +1196,22 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           isCctvOpen: false,
           activeSabotage: (room.state?.activeSabotage ?? '') as ActiveSabotage,
           sabotageEndsAt: room.state?.sabotageEndsAt ?? 0,
+          sabotageGraceUntilMs: room.state?.sabotageGraceUntilMs ?? 0,
+          cctvScrambledUntilMs: room.state?.cctvScrambledUntilMs ?? 0,
+          activeObrodhInteractableId: room.state?.activeObrodhInteractableId ?? '',
+          obrodhExpiresAtMs: room.state?.obrodhExpiresAtMs ?? 0,
           meetingCallerId: room.state?.meetingCallerId ?? '',
+          meetingReason: (room.state?.meetingReason ?? '') as 'bell' | 'body' | '',
+          meetingVictimName: room.state?.meetingVictimName ?? '',
+          meetingZoneId: (room.state?.meetingZoneId ?? '') as ZoneId | '',
+          meetingReporterName: room.state?.meetingReporterName ?? '',
           votingOpenAt: room.state?.votingOpenAt ?? 0,
           boithokReadyAt: room.state?.boithokReadyAt ?? 0,
           isHost: myPlayer?.isHost ?? false,
           myColor: myPlayer?.color ?? '#3b82f6',
           myHat: ((myPlayer?.hat || 'none') as HatId),
           isDetained: myPlayer?.isDetained ?? false,
+          isKilled: Boolean(myPlayer?.isKilled),
           emergencyCallsLeft: myPlayer?.emergencyCallsLeft ?? 1,
           currentZone: (myPlayer?.currentZone ?? 'shahbagh') as ZoneId,
           walletTk: myPlayer?.walletTk ?? 500,
@@ -1325,6 +1497,66 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     }
   },
 
+  killPlayer: (targetSessionId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.KILL_PLAYER, { targetSessionId });
+    } catch {
+      get().showToast('Failed to eliminate target.', 'danger');
+    }
+  },
+
+  reportBody: (bodyId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.REPORT_BODY, { bodyId });
+    } catch {
+      get().showToast('Failed to report body.', 'danger');
+    }
+  },
+
+  useHasinaGaslight: (mode) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.USE_HASINA_GASLIGHT, { mode });
+    } catch {
+      get().showToast('Failed to use Gaslight Directive.', 'danger');
+    }
+  },
+
+  useClObrodh: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.USE_CL_OBRODH);
+    } catch {
+      get().showToast('Failed to trigger Street Obrodh.', 'danger');
+    }
+  },
+
+  inspectObrodhSlip: (slipId) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.INSPECT_OBRODH_SLIP, { slipId });
+    } catch {
+      get().showToast('Failed to inspect Obrodh slip.', 'danger');
+    }
+  },
+
+  useModiLeverage: (mode) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.USE_MODI_LEVERAGE, { mode });
+    } catch {
+      get().showToast('Failed to use Diplomatic Leverage.', 'danger');
+    }
+  },
+
   callBoithok: () => {
     const room = get().room;
     if (!room) return;
@@ -1366,6 +1598,30 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       return;
     }
     set({ nearbyInteractable: item });
+  },
+
+  setNearbyBody: (body) => {
+    const current = get().nearbyBody;
+    if ((current?.bodyId ?? null) === (body?.bodyId ?? null)) {
+      return;
+    }
+    set({ nearbyBody: body });
+  },
+
+  setNearbyKillTarget: (target) => {
+    const current = get().nearbyKillTarget;
+    if ((current?.sessionId ?? null) === (target?.sessionId ?? null)) {
+      return;
+    }
+    set({ nearbyKillTarget: target });
+  },
+
+  setNearbyObrodhSlip: (slip) => {
+    const current = get().nearbyObrodhSlip;
+    if ((current?.slipId ?? null) === (slip?.slipId ?? null)) {
+      return;
+    }
+    set({ nearbyObrodhSlip: slip });
   },
 
   toggleMap: () => {
@@ -1508,7 +1764,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   boardTransit: (stationId, targetStationId) => {
     const room = get().room;
     if (!room) return;
-    playTransitChime('mrt6');
+    // Bug Fix #4: play chime matching actual transit network
+    const network = getTransitStationById(stationId)?.network ?? 'mrt6';
+    playTransitChime(network);
     try {
       room.send(CLIENT_MESSAGES.TRANSIT_BOARD, { stationId, targetStationId });
     } catch {

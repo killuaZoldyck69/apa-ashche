@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  BEAN_COLORS,
   HAT_OPTIONS,
+  KILL_CONFIG,
   MUSCLE_WEALTH_TARGET_TK,
+  ROOM_CONSTANTS,
   assignMatchRoles,
   assignPhase1Roles,
+  computeStaggeredKillReadyAt,
   evaluateWinCondition,
+  getEffectivePlayerSpeed,
+  getKillScaling,
+  getRoleKillCooldownMs,
+  isAlive,
   isCoalitionRole,
+  isGhost,
+  isImpostorRole,
   isUndergroundRole,
   isValidHatId,
   type RoleId,
@@ -18,8 +28,9 @@ function countRoles(roles: Map<string, RoleId>) {
     db_inspector: 0,
     journalist: 0,
     student_lead: 0,
-    sleeper: 0,
-    handler: 0,
+    sheikh_hasina: 0,
+    chhatra_league: 0,
+    pm_modi: 0,
     muscle: 0,
   };
   roles.forEach((role) => {
@@ -32,84 +43,101 @@ function makeIds(n: number): string[] {
   return Array.from({ length: n }, (_, i) => `p${i + 1}`);
 }
 
-test('assignMatchRoles returns exact counts for 2, 3, 4, 5, 6, 8, and 10 players', () => {
+test('ROOM_CONSTANTS and BEAN_COLORS support strict 5–12 player lobbies', () => {
+  assert.equal(ROOM_CONSTANTS.MIN_PLAYERS, 5);
+  assert.equal(ROOM_CONSTANTS.MAX_PLAYERS, 12);
+  assert.equal(BEAN_COLORS.length, 12);
+  assert.equal(new Set(BEAN_COLORS).size, 12);
+});
+
+test('assignMatchRoles rejects < 5 and > 12 players', () => {
+  for (const n of [0, 1, 2, 3, 4, 13, 20]) {
+    assert.throws(() => assignMatchRoles(makeIds(n), () => 0.42), RangeError);
+  }
+});
+
+test('assignMatchRoles returns exact counts for 5–12 players (1/2/3 impostors)', () => {
   assert.equal(assignPhase1Roles, assignMatchRoles);
-  assert.deepEqual(countRoles(assignMatchRoles(makeIds(2), () => 0.42)), {
-    sleeper: 0,
-    handler: 1,
-    db_inspector: 1,
-    journalist: 0,
-    student_lead: 0,
-    muscle: 0,
-    citizen: 0,
-  });
-  assert.deepEqual(countRoles(assignMatchRoles(makeIds(3), () => 0.42)), {
-    sleeper: 0,
-    handler: 1,
-    db_inspector: 0,
-    journalist: 1,
-    student_lead: 0,
-    muscle: 1,
-    citizen: 0,
-  });
-  assert.deepEqual(countRoles(assignMatchRoles(makeIds(4), () => 0.42)), {
-    sleeper: 1,
-    handler: 0,
-    db_inspector: 1,
-    journalist: 1,
-    student_lead: 0,
-    muscle: 1,
-    citizen: 0,
-  });
   assert.deepEqual(countRoles(assignMatchRoles(makeIds(5), () => 0.42)), {
-    sleeper: 1,
-    handler: 1,
+    sheikh_hasina: 1,
+    chhatra_league: 0,
+    pm_modi: 0,
     db_inspector: 1,
     journalist: 1,
     student_lead: 1,
     muscle: 0,
-    citizen: 0,
+    citizen: 1,
   });
   assert.deepEqual(countRoles(assignMatchRoles(makeIds(6), () => 0.42)), {
-    sleeper: 1,
-    handler: 1,
+    sheikh_hasina: 1,
+    chhatra_league: 0,
+    pm_modi: 0,
     db_inspector: 1,
     journalist: 1,
     student_lead: 1,
     muscle: 1,
-    citizen: 0,
+    citizen: 1,
   });
-  assert.deepEqual(countRoles(assignMatchRoles(makeIds(8), () => 0.42)), {
-    sleeper: 1,
-    handler: 1,
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(7), () => 0.42)), {
+    sheikh_hasina: 1,
+    chhatra_league: 1,
+    pm_modi: 0,
     db_inspector: 1,
     journalist: 1,
     student_lead: 1,
     muscle: 1,
-    citizen: 2,
+    citizen: 1,
   });
-  assert.deepEqual(countRoles(assignMatchRoles(makeIds(10), () => 0.42)), {
-    sleeper: 2,
-    handler: 1,
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(9), () => 0.42)), {
+    sheikh_hasina: 1,
+    chhatra_league: 1,
+    pm_modi: 0,
     db_inspector: 1,
     journalist: 1,
     student_lead: 1,
     muscle: 1,
     citizen: 3,
   });
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(10), () => 0.42)), {
+    sheikh_hasina: 1,
+    chhatra_league: 1,
+    pm_modi: 1,
+    db_inspector: 1,
+    journalist: 1,
+    student_lead: 1,
+    muscle: 1,
+    citizen: 3,
+  });
+  assert.deepEqual(countRoles(assignMatchRoles(makeIds(12), () => 0.42)), {
+    sheikh_hasina: 1,
+    chhatra_league: 1,
+    pm_modi: 1,
+    db_inspector: 1,
+    journalist: 1,
+    student_lead: 1,
+    muscle: 1,
+    citizen: 5,
+  });
 });
 
-test('faction helpers classify all 7 roles accurately', () => {
+test('faction and ghost helpers classify all 8 roles and killed/detained accurately', () => {
+  assert.equal(isImpostorRole, isUndergroundRole);
   for (const r of ['citizen', 'db_inspector', 'journalist', 'student_lead'] as RoleId[]) {
     assert.equal(isCoalitionRole(r), true, `${r} should be coalition`);
-    assert.equal(isUndergroundRole(r), false, `${r} should not be underground`);
+    assert.equal(isImpostorRole(r), false, `${r} should not be impostor`);
   }
-  for (const r of ['sleeper', 'handler'] as RoleId[]) {
-    assert.equal(isUndergroundRole(r), true, `${r} should be underground`);
+  for (const r of ['sheikh_hasina', 'chhatra_league', 'pm_modi'] as RoleId[]) {
+    assert.equal(isImpostorRole(r), true, `${r} should be impostor`);
     assert.equal(isCoalitionRole(r), false, `${r} should not be coalition`);
   }
   assert.equal(isCoalitionRole('muscle'), false);
-  assert.equal(isUndergroundRole('muscle'), false);
+  assert.equal(isImpostorRole('muscle'), false);
+
+  assert.equal(isAlive({ isDetained: false, isKilled: false }), true);
+  assert.equal(isGhost({ isDetained: false, isKilled: false }), false);
+  assert.equal(isGhost({ isDetained: true, isKilled: false }), true);
+  assert.equal(isGhost({ isDetained: false, isKilled: true }), true);
+  assert.equal(isAlive({ isDetained: false, isKilled: true }), false);
 });
 
 test('cosmetic hat validation accepts only the 6 defined hats', () => {
@@ -130,13 +158,38 @@ test('assignMatchRoles shuffles deterministically with a seeded RNG', () => {
     };
   };
 
-  const r1 = assignMatchRoles(makeIds(6), mkRng(123));
-  const r2 = assignMatchRoles(makeIds(6), mkRng(123));
+  const r1 = assignMatchRoles(makeIds(10), mkRng(123));
+  const r2 = assignMatchRoles(makeIds(10), mkRng(123));
   assert.deepEqual(Array.from(r1.entries()), Array.from(r2.entries()));
 });
 
-test('evaluateWinCondition requires ALL Underground agents (sleeper + handler) detained', () => {
-  // Sleeper detained but Handler still active -> match continues
+test('evaluateWinCondition enforces strict priority including impostor_parity and impostors_detained', () => {
+  // 1. Civic stability wins over everything else
+  assert.deepEqual(
+    evaluateWinCondition({
+      phase: 'street',
+      civicStability: 100,
+      returnPanic: 100,
+      players: [{ role: 'sheikh_hasina', isDetained: false, walletTk: 500 }],
+    }),
+    { winnerFaction: 'coalition', winReason: 'civic_stability' },
+  );
+
+  // 2. Return panic beats impostors_detained / parity
+  assert.deepEqual(
+    evaluateWinCondition({
+      phase: 'street',
+      civicStability: 40,
+      returnPanic: 100,
+      players: [
+        { role: 'sheikh_hasina', isDetained: true, walletTk: 500 },
+        { role: 'citizen', isDetained: false, walletTk: 500 },
+      ],
+    }),
+    { winnerFaction: 'underground', winReason: 'return_panic' },
+  );
+
+  // 3. Partial elimination -> match continues (2 citizens vs 1 active impostor)
   assert.equal(
     evaluateWinCondition({
       phase: 'street',
@@ -144,14 +197,15 @@ test('evaluateWinCondition requires ALL Underground agents (sleeper + handler) d
       returnPanic: 40,
       players: [
         { role: 'citizen', isDetained: false, walletTk: 500 },
-        { role: 'sleeper', isDetained: true, walletTk: 500 },
-        { role: 'handler', isDetained: false, walletTk: 500 },
+        { role: 'db_inspector', isDetained: false, walletTk: 500 },
+        { role: 'sheikh_hasina', isDetained: true, walletTk: 500 },
+        { role: 'pm_modi', isDetained: false, walletTk: 500 },
       ],
     }),
     null,
   );
 
-  // Both Sleeper and Handler detained -> coalition wins
+  // 4. All impostors detained/killed -> coalition wins
   assert.deepEqual(
     evaluateWinCondition({
       phase: 'street',
@@ -159,45 +213,40 @@ test('evaluateWinCondition requires ALL Underground agents (sleeper + handler) d
       returnPanic: 40,
       players: [
         { role: 'citizen', isDetained: false, walletTk: 500 },
-        { role: 'sleeper', isDetained: true, walletTk: 500 },
-        { role: 'handler', isDetained: true, walletTk: 500 },
+        { role: 'sheikh_hasina', isDetained: true, walletTk: 500 },
+        { role: 'chhatra_league', isDetained: false, isKilled: true, walletTk: 500 },
       ],
     }),
-    { winnerFaction: 'coalition', winReason: 'sleepers_detained' },
+    { winnerFaction: 'coalition', winReason: 'impostors_detained' },
   );
 
-  // Muscle wealth win
+  // 5. Parity wins (1 imp vs 1 non-imp) even if muscle hit wealth target
   assert.deepEqual(
     evaluateWinCondition({
       phase: 'street',
       civicStability: 30,
       returnPanic: 40,
       players: [
-        { role: 'handler', isDetained: false, walletTk: 500 },
+        { role: 'sheikh_hasina', isDetained: false, walletTk: 500 },
         { role: 'muscle', isDetained: false, walletTk: MUSCLE_WEALTH_TARGET_TK },
       ],
     }),
-    { winnerFaction: 'syndicate', winReason: 'muscle_wealth' },
+    { winnerFaction: 'underground', winReason: 'impostor_parity' },
   );
 
-  // Civic stability win & Return panic win
-  assert.deepEqual(
-    evaluateWinCondition({
-      phase: 'street',
-      civicStability: 100,
-      returnPanic: 25,
-      players: [{ role: 'handler', isDetained: false, walletTk: 500 }],
-    }),
-    { winnerFaction: 'coalition', winReason: 'civic_stability' },
-  );
+  // 6. Muscle wealth wins when no parity
   assert.deepEqual(
     evaluateWinCondition({
       phase: 'street',
       civicStability: 30,
-      returnPanic: 100,
-      players: [{ role: 'handler', isDetained: false, walletTk: 500 }],
+      returnPanic: 40,
+      players: [
+        { role: 'sheikh_hasina', isDetained: false, walletTk: 500 },
+        { role: 'citizen', isDetained: false, walletTk: 500 },
+        { role: 'muscle', isDetained: false, walletTk: MUSCLE_WEALTH_TARGET_TK },
+      ],
     }),
-    { winnerFaction: 'underground', winReason: 'return_panic' },
+    { winnerFaction: 'syndicate', winReason: 'muscle_wealth' },
   );
 
   // Inactive phases -> null
@@ -206,8 +255,38 @@ test('evaluateWinCondition requires ALL Underground agents (sleeper + handler) d
       phase: 'lobby',
       civicStability: 100,
       returnPanic: 100,
-      players: [{ role: 'handler', isDetained: false, walletTk: 500 }],
+      players: [{ role: 'pm_modi', isDetained: false, walletTk: 500 }],
     }),
     null,
+  );
+});
+
+test('KILL_CONFIG lobby scaling, cooldowns, stagger floor, and speed modifiers', () => {
+  assert.equal(KILL_CONFIG.KILL_RADIUS_PX, 110);
+  assert.equal(KILL_CONFIG.REPORT_RADIUS_PX, 130);
+  assert.equal(KILL_CONFIG.PANIC_ON_BODY_REPORT, 5);
+  assert.equal(KILL_CONFIG.POST_SABOTAGE_GRACE_MS, 15_000);
+
+  assert.equal(getKillScaling(5).startLockMs, 18_000);
+  assert.equal(getKillScaling(6).teamStaggerMs, 0);
+  assert.equal(getKillScaling(7).startLockMs, 22_000);
+  assert.equal(getKillScaling(9).teamStaggerMs, 8_000);
+  assert.equal(getKillScaling(10).startLockMs, 25_000);
+  assert.equal(getKillScaling(12).teamStaggerMs, 10_000);
+
+  assert.equal(getRoleKillCooldownMs('sheikh_hasina', 5), 28_000);
+  assert.equal(getRoleKillCooldownMs('chhatra_league', 8), 30_000);
+  assert.equal(getRoleKillCooldownMs('pm_modi', 12), 42_000);
+
+  assert.equal(computeStaggeredKillReadyAt(1_000, 10_000, 8_000), 18_000);
+  assert.equal(computeStaggeredKillReadyAt(25_000, 10_000, 8_000), 25_000);
+
+  // Speed modifiers stack multiplicatively
+  assert.ok(Math.abs(getEffectivePlayerSpeed(240, '', { isAdrenaline: true }) - 269) < 1e-6);
+  assert.ok(Math.abs(getEffectivePlayerSpeed(240, '', { isSlowed: true }) - 144) < 1e-6);
+  assert.ok(
+    Math.abs(
+      getEffectivePlayerSpeed(240, 'fuel_hike', { isAdrenaline: true }) - 269 * 0.88,
+    ) < 1e-6,
   );
 });

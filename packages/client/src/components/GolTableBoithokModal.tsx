@@ -1,6 +1,7 @@
 import {
   BOITHOK_CONFIG,
   QUICK_CHAT_LINES,
+  getZoneMeta,
   type QuickChatTone,
 } from '@apa-ashche/shared';
 import {
@@ -30,7 +31,13 @@ export function GolTableBoithokModal() {
   const roster = useGameStore((s) => s.roster);
   const mySessionId = useGameStore((s) => s.mySessionId);
   const isDetained = useGameStore((s) => s.isDetained);
+  const isKilled = useGameStore((s) => s.isKilled);
+  const isGhostLocal = isDetained || isKilled;
   const meetingCallerId = useGameStore((s) => s.meetingCallerId);
+  const meetingReason = useGameStore((s) => s.meetingReason);
+  const meetingVictimName = useGameStore((s) => s.meetingVictimName);
+  const meetingZoneId = useGameStore((s) => s.meetingZoneId);
+  const meetingReporterName = useGameStore((s) => s.meetingReporterName);
   const votingOpenAt = useGameStore((s) => s.votingOpenAt);
   const phaseEndsAt = useGameStore((s) => s.phaseEndsAt);
   const boithokChat = useGameStore((s) => s.boithokChat);
@@ -73,7 +80,7 @@ export function GolTableBoithokModal() {
   }, [boithokChat.length]);
 
   useEffect(() => {
-    if (phase !== 'boithok' || isDetained) return;
+    if (phase !== 'boithok' || isGhostLocal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -100,11 +107,11 @@ export function GolTableBoithokModal() {
   const discussionSec = Math.max(0, Math.ceil((votingOpenAt - nowTs) / 1000));
   const votingSec = Math.max(0, Math.ceil((phaseEndsAt - nowTs) / 1000));
   const meVoted = myVoteTarget !== null || myHasVoted;
-  const canVote = !isDiscussion && !isDetained && !meVoted;
+  const canVote = !isDiscussion && !isGhostLocal && !meVoted;
   const unreadCount =
     mobileTab === 'chat' ? 0 : Math.max(0, boithokChat.length - lastSeenChatCount);
 
-  const alivePlayers = roster.filter((p) => !p.isDetained);
+  const alivePlayers = roster.filter((p) => !p.isDetained && !p.isKilled);
   const votedCount = alivePlayers.filter((p) => p.hasVoted).length;
 
   const handleConfirmVote = (target: string) => {
@@ -115,7 +122,7 @@ export function GolTableBoithokModal() {
 
   const handleChatSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (isDetained) return;
+    if (isGhostLocal) return;
     const trimmed = chatText.trim();
     if (!trimmed) return;
     sendBoithokChat(trimmed, false);
@@ -172,10 +179,12 @@ export function GolTableBoithokModal() {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-[3px] border-outline bg-amber-50 px-4 py-2.5 shadow-[0_3px_0_0_#090d16]">
               <div>
                 <h1 className="font-display text-xl font-bold leading-none sm:text-2xl">
-                  WHO IS THE SABOTEUR?
+                  {meetingReason === 'body' ? 'DEAD BODY REPORTED!' : 'WHO IS THE IMPOSTOR?'}
                 </h1>
                 <p className="font-bangla text-xs font-bold text-slate-700 sm:text-sm">
-                  জরুরি গোল-টেবিল বৈঠক
+                  {meetingReason === 'body'
+                    ? 'লাশ উদ্ধার! জরুরি গোল-টেবিল বৈঠক'
+                    : 'জরুরি গোল-টেবিল বৈঠক'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -204,6 +213,20 @@ export function GolTableBoithokModal() {
                 </button>
               </div>
             </div>
+
+            {meetingReason === 'body' && meetingVictimName && (
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border-[3px] border-outline bg-panic px-3 py-2 text-xs font-extrabold text-white shadow-[0_3px_0_0_#090d16]">
+                <span className="font-bangla">
+                  🚨 BODY FOUND: {meetingVictimName} at{' '}
+                  {meetingZoneId
+                    ? `${getZoneMeta(meetingZoneId).label.split(' & ')[0]} (${getZoneMeta(meetingZoneId).banglaLabel})`
+                    : 'Ward 10'}
+                </span>
+                <span className="rounded-lg border-2 border-outline bg-yellow-300 px-2 py-0.5 font-mono text-[10px] text-outline">
+                  REPORTED BY: {meetingReporterName || 'Unknown'}
+                </span>
+              </div>
+            )}
 
             {/* IGP Mandate Warning Strip */}
             <div className="mb-2.5 flex items-center gap-2 rounded-xl border-[3px] border-outline bg-yellow-200 px-3 py-1.5 text-xs font-extrabold text-outline">
@@ -270,19 +293,20 @@ export function GolTableBoithokModal() {
               </div>
             )}
 
-            {/* 2x5 Player Card Grid */}
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+            {/* 2x6 Player Card Grid (scrollable up to 12 players) */}
+            <div className="grid max-h-[54dvh] min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
               {roster.map((p) => {
                 const isMe = p.sessionId === mySessionId;
                 const isCaller = p.sessionId === meetingCallerId;
                 const isSelected = selectedTarget === p.sessionId;
-                const clickable = canVote && !p.isDetained;
+                const isOut = p.isDetained || p.isKilled;
+                const clickable = canVote && !isOut;
 
                 return (
                   <div
                     key={p.sessionId}
                     className={`relative flex min-h-[76px] items-center justify-between gap-2 rounded-2xl border-[3px] border-outline p-2.5 shadow-[0_3px_0_0_#090d16] transition-colors ${
-                      p.isDetained
+                      isOut
                         ? 'bg-slate-300/80 opacity-65'
                         : isSelected
                           ? 'bg-yellow-100'
@@ -303,7 +327,7 @@ export function GolTableBoithokModal() {
                         color={p.color}
                         hat={p.hat}
                         size={48}
-                        dimmed={p.isDetained}
+                        dimmed={isOut}
                         className="shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -329,11 +353,15 @@ export function GolTableBoithokModal() {
                           <span className="rounded-md border-2 border-outline bg-chada/60 px-1.5 py-0.5 font-mono text-[10px] font-bold">
                             ৳{Math.round(p.walletTk)}
                           </span>
-                          {p.isDetained && (
+                          {p.isKilled ? (
+                            <span className="rounded-md border-2 border-outline bg-red-800 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-white">
+                              KILLED
+                            </span>
+                          ) : p.isDetained ? (
                             <span className="rounded-md border-2 border-outline bg-panic px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-white">
                               DETAINED (OSD)
                             </span>
-                          )}
+                          ) : null}
                           {p.isDisconnected && (
                             <span className="rounded-md border-2 border-outline bg-amber-300 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-outline">
                               RECONNECTING
@@ -443,7 +471,7 @@ export function GolTableBoithokModal() {
                 <button
                   key={line.key}
                   type="button"
-                  disabled={isDetained}
+                  disabled={isGhostLocal}
                   onClick={() => sendBoithokChat(line.text, true, line.key)}
                   className={`flex min-h-[38px] items-center gap-2 rounded-xl border-2 border-outline px-2.5 py-1 text-left text-xs font-bold shadow-[0_2px_0_0_#090d16] transition-transform active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50 ${QUICK_TONE_CLASSES[line.tone]}`}
                 >
@@ -488,7 +516,7 @@ export function GolTableBoithokModal() {
             </div>
 
             {/* Chat Input */}
-            {isDetained ? (
+            {isGhostLocal ? (
               <div className="rounded-xl border-2 border-outline bg-cyan-100 px-3 py-2 text-center text-[11px] font-bold text-cyan-950">
                 OSD Ghosts cannot chat with alive players.
               </div>

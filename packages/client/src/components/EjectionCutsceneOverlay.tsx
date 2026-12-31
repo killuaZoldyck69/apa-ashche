@@ -165,18 +165,18 @@ export function EjectionCutsceneOverlay() {
 
             <h1
               className={`font-display text-3xl font-bold tracking-tight sm:text-4xl ${
-                ejectionResult.wasSleeper ? 'text-civic' : 'text-rose-400'
+                ejectionResult.wasImpostor ? 'text-civic' : 'text-rose-400'
               }`}
               style={{ textShadow: '0 4px 0 #090d16' }}
             >
               {ejectionResult.targetName}{' '}
-              {ejectionResult.wasSleeper
-                ? 'was an Underground Agent.'
-                : 'was NOT an Underground Agent.'}
+              {ejectionResult.wasImpostor
+                ? 'was an Underground Impostor.'
+                : 'was NOT an Underground Impostor.'}
             </h1>
             <p className="mt-2 font-mono text-sm font-bold text-amber-200">
-              {ejectionResult.remainingSleepers} Underground Agent
-              {ejectionResult.remainingSleepers === 1 ? '' : 's'} Remain
+              {ejectionResult.remainingImpostors} Underground Impostor
+              {ejectionResult.remainingImpostors === 1 ? '' : 's'} Remain
             </p>
           </>
         ) : (
@@ -190,8 +190,8 @@ export function EjectionCutsceneOverlay() {
                 : 'No one was detained (Tie Vote)'}
             </h1>
             <p className="mt-2 font-mono text-sm font-bold text-slate-300">
-              {ejectionResult.remainingSleepers} Underground Agent
-              {ejectionResult.remainingSleepers === 1 ? '' : 's'} Remain
+              {ejectionResult.remainingImpostors} Underground Impostor
+              {ejectionResult.remainingImpostors === 1 ? '' : 's'} Remain
             </p>
           </>
         )}

@@ -364,6 +364,31 @@ export function WardMapModal() {
                   </g>
                 );
               }
+              if (item.kind === 'sabotage') {
+                return (
+                  <g key={item.id}>
+                    <circle
+                      cx={item.x}
+                      cy={item.y}
+                      r="44"
+                      fill="#dc2626"
+                      stroke="#090d16"
+                      strokeWidth="10"
+                    />
+                    <text
+                      x={item.x}
+                      y={item.y + 16}
+                      textAnchor="middle"
+                      fill="#fef08a"
+                      fontFamily="Space Mono, monospace"
+                      fontSize="44"
+                      fontWeight="700"
+                    >
+                      🔥
+                    </text>
+                  </g>
+                );
+              }
               if (item.kind === 'chada') {
                 return (
                   <g key={item.id}>

@@ -73,7 +73,7 @@ export function WardrobeModal() {
               <div className="mb-1.5 text-[11px] font-extrabold tracking-wide uppercase text-outline">
                 Bean Color
               </div>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-6 gap-2">
                 {BEAN_COLORS.map((hex) => {
                   const isMine = myColor === hex;
                   const isTaken = takenColors.has(hex);

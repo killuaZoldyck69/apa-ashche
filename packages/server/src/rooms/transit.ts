@@ -17,6 +17,7 @@ export type TransitValidationResult =
 export function canBoardTransit(params: {
   phase: GamePhase;
   isDetained: boolean;
+  isKilled?: boolean;
   isDisconnected: boolean;
   isWatchingCctv: boolean;
   hiddenInToiletId: string;
@@ -29,12 +30,20 @@ export function canBoardTransit(params: {
   stationId: string;
   targetStationId: string;
   hasPendingBoarding: boolean;
+  obrodhBlocked?: boolean;
 }): TransitValidationResult {
   if (params.phase !== 'lobby' && params.phase !== 'street') {
     return { ok: false, reason: 'Transit is closed during meetings.', tone: 'warning' };
   }
-  if (params.isDetained || params.isDisconnected || params.isWatchingCctv) {
+  if (params.isDetained || params.isKilled || params.isDisconnected || params.isWatchingCctv) {
     return { ok: false, reason: 'Cannot board transit right now.', tone: 'warning' };
+  }
+  if (params.obrodhBlocked) {
+    return {
+      ok: false,
+      reason: '🚧 Station blocked by Street Obrodh barricade!',
+      tone: 'danger',
+    };
   }
   if (params.hiddenInToiletId !== '') {
     return { ok: false, reason: 'Exit the toilet booth first.', tone: 'warning' };
@@ -108,6 +117,7 @@ export type ToiletValidationResult =
 export function canEnterToilet(params: {
   phase: GamePhase;
   isDetained: boolean;
+  isKilled?: boolean;
   isDisconnected: boolean;
   isWatchingCctv: boolean;
   hiddenInToiletId: string;
@@ -123,7 +133,7 @@ export function canEnterToilet(params: {
   if (params.phase !== 'lobby' && params.phase !== 'street') {
     return { ok: false, reason: 'Cannot hide during meetings.', tone: 'warning' };
   }
-  if (params.isDetained || params.isDisconnected || params.isWatchingCctv) {
+  if (params.isDetained || params.isKilled || params.isDisconnected || params.isWatchingCctv) {
     return { ok: false, reason: 'Cannot enter booth right now.', tone: 'warning' };
   }
   if (params.curfewFrozenUntil > params.now) {

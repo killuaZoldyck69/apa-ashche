@@ -15,7 +15,7 @@ export function RoleRevealOverlay() {
   const myColor = useGameStore((s) => s.myColor);
   const myHat = useGameStore((s) => s.myHat);
   const teammates = useGameStore((s) => s.teammates);
-  const sleeperCount = useGameStore((s) => s.sleeperCount);
+  const impostorCount = useGameStore((s) => s.impostorCount);
   const muscleCount = useGameStore((s) => s.muscleCount);
 
   const [remainingMs, setRemainingMs] = useState(ROLE_REVEAL_DURATION_MS);
@@ -87,7 +87,7 @@ export function RoleRevealOverlay() {
               <Megaphone className="h-6 w-6" />
             </span>
           )}
-          {myRole === 'handler' && (
+          {myRole === 'pm_modi' && (
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl border-[3px] border-outline bg-[#e11d48] text-white shadow-[0_4px_0_0_#090d16]">
               <Smartphone className="h-6 w-6" />
             </span>
@@ -112,14 +112,14 @@ export function RoleRevealOverlay() {
             {meta.objective}
           </p>
           <p className="mt-2.5 font-mono text-xs font-bold text-slate-700">
-            There are {sleeperCount} Underground Agent
-            {sleeperCount === 1 ? '' : 's'} and {muscleCount} Stand-Baji Muscle
+            There are {impostorCount} Underground Impostor
+            {impostorCount === 1 ? '' : 's'} and {muscleCount} Stand-Baji Muscle
             among us.
           </p>
 
           {isUndergroundRole(myRole) && teammates.length > 0 && (
             <div className="mt-3 rounded-2xl border-2 border-outline bg-red-100 px-3 py-2 text-xs font-bold text-red-900">
-              Fellow Underground Agent{teammates.length === 1 ? '' : 's'}:{' '}
+              Fellow Impostor{teammates.length === 1 ? '' : 's'}:{' '}
               {teammates.map((t) => t.name).join(', ')}
             </div>
           )}

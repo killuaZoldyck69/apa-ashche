@@ -56,6 +56,7 @@ export type TapeEventKind =
   | 'vent_activity'
   | 'chada_extortion'
   | 'bkash_bribe'
+  | 'kill_incident'
   | 'deepfake_rumor';
 
 export type AudioTapeStatus = 'unverified' | 'authentic' | 'deepfake';

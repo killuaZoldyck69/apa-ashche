@@ -14,7 +14,7 @@ export function LobbyBar() {
     return null;
   }
 
-  const canStart = playerCount >= 2;
+  const canStart = playerCount >= ROOM_CONSTANTS.MIN_PLAYERS;
 
   const rulesButton = (
     <button
@@ -65,7 +65,7 @@ export function LobbyBar() {
           title={
             canStart
               ? 'Start match now'
-              : 'Need at least 2 players (4–10 recommended)'
+              : `Need at least ${ROOM_CONSTANTS.MIN_PLAYERS} players to start`
           }
           className={
             canStart
@@ -79,7 +79,7 @@ export function LobbyBar() {
       </div>
       {!canStart && (
         <span className="rounded-lg border-2 border-outline bg-amber-50/95 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 shadow-[0_2px_0_0_#090d16]">
-          Need at least 2 players (4–10 recommended)
+          Need at least {ROOM_CONSTANTS.MIN_PLAYERS} players to start
         </span>
       )}
     </div>

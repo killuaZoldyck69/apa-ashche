@@ -5,6 +5,7 @@ import {
   CORE_OFFSET_Y,
   INTERACTABLES,
   JOYSTICK_CONFIG,
+  KILL_CONFIG,
   MAP_BOUNDS,
   PATROL_CONFIG,
   PATROL_WAYPOINTS,
@@ -14,17 +15,21 @@ import {
   getInteractableById,
   getZoneMeta,
   isCoalitionRole,
+  isGhost,
+  isImpostorRole,
   type HatId,
   type InteractableDef,
   type MoveInputPayload,
 } from '@apa-ashche/shared';
 import Phaser from 'phaser';
 import type {
+  DeadBodyState,
+  ObrodhSlipState,
   PlayerState,
   WardRoomState,
 } from '../../../server/src/rooms/WardRoom.js';
 import { useGameStore } from '../store/useGameStore';
-import { playStep } from '../utils/soundboard';
+import { playKillCommotion, playStep } from '../utils/soundboard';
 import {
   attachDebugWallsOverlay,
   isDebugWallsEnabled,
@@ -159,6 +164,8 @@ interface AvatarVisual {
   walkPhase: number;
   idlePhase: number;
   dustTimerMs: number;
+  footprintTimerMs: number;
+  footprintSide: number;
   prevX: number;
   prevY: number;
   lastWalletTk: number;
@@ -189,6 +196,29 @@ export class CourtyardScene extends Phaser.Scene {
   private rallyGraphics: Phaser.GameObjects.Graphics | null = null;
   private rallyLabelText: Phaser.GameObjects.Text | null = null;
   private cctvLedGraphics: Phaser.GameObjects.Graphics | null = null;
+  private footprintGraphics: Phaser.GameObjects.Graphics | null = null;
+  private obrodhGraphics: Phaser.GameObjects.Graphics | null = null;
+  private slipGraphics: Phaser.GameObjects.Graphics | null = null;
+  private bodyVisuals = new Map<
+    string,
+    {
+      shadow: Phaser.GameObjects.Graphics;
+      container: Phaser.GameObjects.Container;
+      x: number;
+      y: number;
+      victimName: string;
+      zoneId: DeadBodyState['zoneId'];
+      bounds: BoundsRect;
+    }
+  >();
+  private footprints: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    bornAt: number;
+    side: number;
+  }> = [];
+  private lastCommotionSeq = 0;
   private patrolContainer: Phaser.GameObjects.Container | null = null;
   private patrolBodyGroup: Phaser.GameObjects.Container | null = null;
   private patrolSweepGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -373,6 +403,7 @@ export class CourtyardScene extends Phaser.Scene {
     this.tongiOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
+    this.lastCommotionSeq = useGameStore.getState().lastKillCommotion?.seq ?? 0;
 
     drawMegaMapBackdrop(this);
     this.boomGateController = drawTypedConnectors(this);
@@ -490,6 +521,15 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.highlightGraphics = this.add.graphics();
     this.highlightGraphics.setDepth(5.5);
+
+    this.footprintGraphics = this.add.graphics();
+    this.footprintGraphics.setDepth(5.2);
+
+    this.slipGraphics = this.add.graphics();
+    this.slipGraphics.setDepth(5.8);
+
+    this.obrodhGraphics = this.add.graphics();
+    this.obrodhGraphics.setDepth(6.2);
 
     this.arsonGraphics = this.add.graphics();
     this.arsonGraphics.setDepth(18);
@@ -1544,7 +1584,107 @@ export class CourtyardScene extends Phaser.Scene {
       },
     );
 
-    this.cleanupFns.push(offAdd, offRemove);
+    const offBodyAdd = callbacks.onAdd(
+      'bodies',
+      (body: DeadBodyState, bodyId: string) => {
+        if (this.isShuttingDown) return;
+        this.spawnDeadBody(body, bodyId);
+      },
+      true,
+    );
+
+    const offBodyRemove = callbacks.onRemove(
+      'bodies',
+      (_body: DeadBodyState, bodyId: string) => {
+        this.removeDeadBody(bodyId);
+      },
+    );
+
+    this.cleanupFns.push(offAdd, offRemove, offBodyAdd, offBodyRemove);
+  }
+
+  private spawnDeadBody(body: DeadBodyState, bodyId: string): void {
+    if (this.bodyVisuals.has(bodyId)) return;
+    const colorInt = Phaser.Display.Color.HexStringToColor(
+      body.color || '#ef4444',
+    ).color;
+
+    // Oval shadow at Depth 5.5
+    const shadow = this.add.graphics();
+    shadow.setDepth(5.5);
+    shadow.fillStyle(0x090d16, 0.34);
+    shadow.fillEllipse(body.x, body.y + 10, 62, 24);
+
+    // Fallen cartoon figure + dropped sandals/sunglasses at Depth 6
+    const container = this.add.container(body.x, body.y);
+    container.setDepth(6);
+
+    const g = this.add.graphics();
+    // Fallen torso rotated on side
+    g.save();
+    g.fillStyle(colorInt, 1);
+    g.lineStyle(3.5, 0x090d16, 1);
+    g.fillRoundedRect(-26, -12, 46, 30, 14);
+    g.strokeRoundedRect(-26, -12, 46, 30, 14);
+    // Backpack nub
+    g.fillRoundedRect(-32, -8, 12, 18, 5);
+    g.strokeRoundedRect(-32, -8, 12, 18, 5);
+    // Cracked visor / shades
+    g.fillStyle(0x94a3b8, 1);
+    g.fillRoundedRect(2, -10, 14, 16, 5);
+    g.strokeRoundedRect(2, -10, 14, 16, 5);
+    g.lineStyle(2, 0x090d16, 1);
+    g.beginPath();
+    g.moveTo(4, -6);
+    g.lineTo(14, 2);
+    g.strokePath();
+    // Dropped sandal nearby
+    g.fillStyle(0x0f172a, 1);
+    g.lineStyle(2, 0xfacc15, 0.9);
+    g.fillEllipse(24, 14, 14, 7);
+    g.strokeEllipse(24, 14, 14, 7);
+    // Dropped shades
+    g.fillStyle(0x090d16, 1);
+    g.fillRect(14, -20, 9, 5);
+    g.fillRect(25, -20, 9, 5);
+    g.lineStyle(2, 0x090d16, 1);
+    g.beginPath();
+    g.moveTo(23, -18);
+    g.lineTo(25, -18);
+    g.strokePath();
+    g.restore();
+
+    container.add(g);
+
+    const tag = this.add
+      .text(0, -28, `✖ ${body.victimName}`, {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        backgroundColor: '#7f1d1d',
+        padding: { x: 4, y: 1 },
+      })
+      .setOrigin(0.5);
+    container.add(tag);
+
+    this.bodyVisuals.set(bodyId, {
+      shadow,
+      container,
+      x: body.x,
+      y: body.y,
+      victimName: body.victimName,
+      zoneId: body.zoneId,
+      bounds: { x: body.x - 50, y: body.y - 50, w: 100, h: 100 },
+    });
+  }
+
+  private removeDeadBody(bodyId: string): void {
+    const entry = this.bodyVisuals.get(bodyId);
+    if (!entry) return;
+    entry.shadow.destroy();
+    entry.container.destroy(true);
+    this.bodyVisuals.delete(bodyId);
   }
 
   private spawnPlayer(
@@ -1705,6 +1845,8 @@ export class CourtyardScene extends Phaser.Scene {
       walkPhase: 0,
       idlePhase: Math.random() * Math.PI * 2,
       dustTimerMs: 0,
+      footprintTimerMs: 0,
+      footprintSide: 1,
       prevX: player.x,
       prevY: player.y,
       lastWalletTk: player.walletTk ?? 500,
@@ -1833,6 +1975,110 @@ export class CourtyardScene extends Phaser.Scene {
       this.highlightGraphics.strokeCircle(closest.x, closest.y, ringRadius);
       this.highlightGraphics.lineStyle(2, 0x090d16, 0.55);
       this.highlightGraphics.strokeCircle(closest.x, closest.y, ringRadius + 3);
+    }
+
+    const localIsGhost = store.isDetained || store.isKilled;
+    const isHidden = Boolean(myAvatar.player.hiddenInToiletId);
+
+    // 1. Nearest Dead Body for REPORT [R]
+    let closestBody: { bodyId: string; victimName: string; zoneId: DeadBodyState['zoneId']; x: number; y: number } | null = null;
+    if (store.phase === 'street' && !localIsGhost && !isHidden) {
+      let bestSq = KILL_CONFIG.REPORT_RADIUS_PX * KILL_CONFIG.REPORT_RADIUS_PX;
+      this.bodyVisuals.forEach((b, bodyId) => {
+        const dSq = (px - b.x) ** 2 + (py - b.y) ** 2;
+        if (dSq <= bestSq) {
+          bestSq = dSq;
+          closestBody = {
+            bodyId,
+            victimName: b.victimName,
+            zoneId: b.zoneId,
+            x: b.x,
+            y: b.y,
+          };
+        }
+      });
+    }
+    if (closestBody) {
+      const b = closestBody as { bodyId: string; victimName: string; zoneId: DeadBodyState['zoneId']; x: number; y: number };
+      store.setNearbyBody({
+        bodyId: b.bodyId,
+        victimName: b.victimName,
+        zoneId: b.zoneId,
+      });
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
+      this.highlightGraphics.lineStyle(6, 0xef4444, 0.75 + pulse * 0.25);
+      this.highlightGraphics.strokeCircle(b.x, b.y, 44 + pulse * 10);
+    } else {
+      store.setNearbyBody(null);
+    }
+
+    // 2. Nearest valid Kill Victim for KILL [E] (Impostors only)
+    let closestTarget: { sessionId: string; name: string; x: number; y: number } | null = null;
+    const isLocalImpostor = store.myRole !== null && isImpostorRole(store.myRole);
+    const teammateIds = new Set(store.teammates.map((t) => t.sessionId));
+    if (store.phase === 'street' && isLocalImpostor && !localIsGhost && !isHidden) {
+      let bestSq = KILL_CONFIG.KILL_RADIUS_PX * KILL_CONFIG.KILL_RADIUS_PX;
+      this.avatars.forEach((av, sid) => {
+        if (sid === mySid || teammateIds.has(sid)) return;
+        if (isGhost(av.player) || av.player.isDisconnected) return;
+        if (av.player.hiddenInToiletId !== '') return;
+        const dSq = (px - av.player.x) ** 2 + (py - av.player.y) ** 2;
+        if (dSq <= bestSq) {
+          bestSq = dSq;
+          closestTarget = {
+            sessionId: sid,
+            name: av.player.name,
+            x: av.player.x,
+            y: av.player.y,
+          };
+        }
+      });
+    }
+    if (closestTarget) {
+      const t = closestTarget as { sessionId: string; name: string; x: number; y: number };
+      store.setNearbyKillTarget({ sessionId: t.sessionId, name: t.name });
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.013);
+      this.highlightGraphics.lineStyle(5, 0xdc2626, 0.8 + pulse * 0.2);
+      this.highlightGraphics.strokeCircle(t.x, t.y, 34 + pulse * 6);
+    } else {
+      store.setNearbyKillTarget(null);
+    }
+
+    // 3. Nearest uninspected Obrodh Slip (Coalition only)
+    let closestSlip: { slipId: string; zoneId: ObrodhSlipState['zoneId']; x: number; y: number } | null = null;
+    const room = store.room;
+    if (
+      store.phase === 'street' &&
+      !localIsGhost &&
+      !isHidden &&
+      store.myRole !== null &&
+      isCoalitionRole(store.myRole) &&
+      room?.state?.obrodhSlips
+    ) {
+      const nowMs = Date.now();
+      let bestSq = 90 * 90;
+      room.state.obrodhSlips.forEach((slip, slipId) => {
+        if (slip.inspected || nowMs >= slip.expiresAtMs) return;
+        const dSq = (px - slip.x) ** 2 + (py - slip.y) ** 2;
+        if (dSq <= bestSq) {
+          bestSq = dSq;
+          closestSlip = {
+            slipId,
+            zoneId: slip.zoneId,
+            x: slip.x,
+            y: slip.y,
+          };
+        }
+      });
+    }
+    if (closestSlip) {
+      const s = closestSlip as { slipId: string; zoneId: ObrodhSlipState['zoneId']; x: number; y: number };
+      store.setNearbyObrodhSlip({ slipId: s.slipId, zoneId: s.zoneId });
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.01);
+      this.highlightGraphics.lineStyle(4, 0xfde047, 0.85);
+      this.highlightGraphics.strokeCircle(s.x, s.y, 26 + pulse * 6);
+    } else {
+      store.setNearbyObrodhSlip(null);
     }
   }
 
@@ -2035,13 +2281,13 @@ export class CourtyardScene extends Phaser.Scene {
       }
     }
 
-    // DESCO Blackout radial darkness cutout centered on local player
+    // DESCO Blackout radial darkness cutout centered on local player (340px for all 3 Impostors)
     const showBlackout = activeSabotage === 'desco_blackout';
-    const useSleeperMask = myRole === 'sleeper';
-    const activeImg = useSleeperMask
+    const useImpostorMask = myRole !== null && isImpostorRole(myRole);
+    const activeImg = useImpostorMask
       ? this.blackoutMaskSleeper
       : this.blackoutMaskCitizen;
-    const inactiveImg = useSleeperMask
+    const inactiveImg = useImpostorMask
       ? this.blackoutMaskCitizen
       : this.blackoutMaskSleeper;
 
@@ -2090,10 +2336,13 @@ export class CourtyardScene extends Phaser.Scene {
       activeModal,
       phase,
       isDetained: localIsDetained,
+      isKilled: localIsKilled,
       curfewFrozenUntil,
       myHiddenInToiletId,
       lastTransitArrival,
+      lastKillCommotion,
     } = useGameStore.getState();
+    const localIsGhost = localIsDetained || localIsKilled;
     const nowMs = Date.now();
     const canMove =
       !isMapOpen &&
@@ -2124,6 +2373,40 @@ export class CourtyardScene extends Phaser.Scene {
         camView.x + camView.width / 2,
         camView.y + camView.height / 2,
       );
+    }
+
+    // React to Kill Commotion (spatial SFX + shockwave ring; no killer ID)
+    if (lastKillCommotion && lastKillCommotion.seq !== this.lastCommotionSeq) {
+      this.lastCommotionSeq = lastKillCommotion.seq;
+      const dist = Math.hypot(
+        lastKillCommotion.x - (camView.x + camView.width / 2),
+        lastKillCommotion.y - (camView.y + camView.height / 2),
+      );
+      if (dist <= lastKillCommotion.radiusPx) {
+        playKillCommotion(lastKillCommotion.loud);
+      }
+      if (
+        isRectInView({
+          x: lastKillCommotion.x - 100,
+          y: lastKillCommotion.y - 100,
+          w: 200,
+          h: 200,
+        })
+      ) {
+        const ring = this.add.graphics();
+        ring.setPosition(lastKillCommotion.x, lastKillCommotion.y);
+        ring.setDepth(19.1);
+        ring.lineStyle(lastKillCommotion.loud ? 7 : 5, 0xef4444, 0.9);
+        ring.strokeCircle(0, 0, 20);
+        this.tweens.add({
+          targets: ring,
+          scale: lastKillCommotion.loud ? 4.2 : 2.8,
+          alpha: 0,
+          duration: lastKillCommotion.loud ? 650 : 480,
+          ease: 'Cubic.easeOut',
+          onComplete: () => ring.destroy(),
+        });
+      }
     }
 
     if (this.cctvLedGraphics) {
@@ -2270,7 +2553,7 @@ export class CourtyardScene extends Phaser.Scene {
         avatar.bodyGroup.setAngle(swing * 3);
         avatar.bodyGroup.setScale(faceDir, 1);
 
-        if (!avatar.player.isDetained) {
+        if (!isGhost(avatar.player)) {
           avatar.dustTimerMs += delta;
           if (avatar.dustTimerMs >= 180) {
             avatar.dustTimerMs = 0;
@@ -2278,6 +2561,26 @@ export class CourtyardScene extends Phaser.Scene {
               avatar.container.x,
               avatar.container.y + 24,
             );
+          }
+          if (
+            phase === 'street' &&
+            avatar.player.footprintTrailUntilMs > nowMs
+          ) {
+            avatar.footprintTimerMs += delta;
+            if (avatar.footprintTimerMs >= 220) {
+              avatar.footprintTimerMs = 0;
+              avatar.footprintSide *= -1;
+              if (this.footprints.length >= 60) {
+                this.footprints.shift();
+              }
+              this.footprints.push({
+                x: avatar.container.x,
+                y: avatar.container.y + 20,
+                angle: Math.atan2(stepDy, stepDx),
+                bornAt: nowMs,
+                side: avatar.footprintSide,
+              });
+            }
           }
           if (sessionId === mySid) {
             playStep();
@@ -2317,8 +2620,8 @@ export class CourtyardScene extends Phaser.Scene {
         return;
       }
 
-      if (avatar.player.isDetained) {
-        avatar.container.setVisible(localIsDetained);
+      if (isGhost(avatar.player)) {
+        avatar.container.setVisible(localIsGhost);
         avatar.container.setAlpha(disconnected ? 0.35 : 0.45);
         avatar.ghostHalo.setVisible(true);
         avatar.ghostHalo.setY(haloBob);
@@ -2329,13 +2632,90 @@ export class CourtyardScene extends Phaser.Scene {
       }
     });
 
+    // Frustum-cull Dead Bodies (Spec 012)
+    this.bodyVisuals.forEach((b) => {
+      const visible = isRectInView(b.bounds);
+      b.shadow.setVisible(visible);
+      b.container.setVisible(visible);
+    });
+
+    // Render pooled fading shoeprints (Depth 5.2, frustum-culled)
+    if (this.footprintGraphics) {
+      this.footprintGraphics.clear();
+      const maxAge = KILL_CONFIG.FOOTPRINT_DURATION_MS;
+      const kept: typeof this.footprints = [];
+      for (const fp of this.footprints) {
+        const age = nowMs - fp.bornAt;
+        if (age >= maxAge) continue;
+        kept.push(fp);
+        if (!isRectInView({ x: fp.x - 16, y: fp.y - 16, w: 32, h: 32 })) {
+          continue;
+        }
+        const alphaFp = Math.max(0, 1 - age / maxAge) * 0.58;
+        const perpX = -Math.sin(fp.angle) * 6 * fp.side;
+        const perpY = Math.cos(fp.angle) * 6 * fp.side;
+        this.footprintGraphics.fillStyle(0x090d16, alphaFp);
+        this.footprintGraphics.fillCircle(fp.x + perpX, fp.y + perpY, 4.5);
+        this.footprintGraphics.fillCircle(
+          fp.x + perpX + Math.cos(fp.angle) * 4,
+          fp.y + perpY + Math.sin(fp.angle) * 4,
+          3.2,
+        );
+      }
+      this.footprints = kept;
+    }
+
+    // Render active Obrodh barricade tape (Depth 6.2, frustum-culled)
+    if (this.obrodhGraphics) {
+      this.obrodhGraphics.clear();
+      const obrodhId = storeSnapshot.activeObrodhInteractableId;
+      if (obrodhId !== '' && storeSnapshot.obrodhExpiresAtMs > nowMs) {
+        const target = getInteractableById(obrodhId);
+        if (
+          target &&
+          isRectInView({ x: target.x - 60, y: target.y - 60, w: 120, h: 120 })
+        ) {
+          this.obrodhGraphics.lineStyle(10, 0xdc2626, 0.92);
+          this.obrodhGraphics.beginPath();
+          this.obrodhGraphics.moveTo(target.x - 36, target.y - 26);
+          this.obrodhGraphics.lineTo(target.x + 36, target.y + 26);
+          this.obrodhGraphics.moveTo(target.x + 36, target.y - 26);
+          this.obrodhGraphics.lineTo(target.x - 36, target.y + 26);
+          this.obrodhGraphics.strokePath();
+          this.obrodhGraphics.lineStyle(4, 0xfacc15, 0.95);
+          this.obrodhGraphics.strokeCircle(target.x, target.y, 40);
+        }
+      }
+    }
+
+    // Render glowing yellow Obrodh Slip markers (Depth 5.8, frustum-culled)
+    if (this.slipGraphics) {
+      this.slipGraphics.clear();
+      const slips = storeSnapshot.room?.state?.obrodhSlips;
+      if (slips && phase === 'street') {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.008);
+        slips.forEach((slip) => {
+          if (slip.inspected || nowMs >= slip.expiresAtMs) return;
+          if (!isRectInView({ x: slip.x - 32, y: slip.y - 32, w: 64, h: 64 })) {
+            return;
+          }
+          this.slipGraphics!.fillStyle(0xfef08a, 0.92);
+          this.slipGraphics!.lineStyle(3, 0x090d16, 1);
+          this.slipGraphics!.fillRoundedRect(slip.x - 12, slip.y - 9, 24, 18, 3);
+          this.slipGraphics!.strokeRoundedRect(slip.x - 12, slip.y - 9, 24, 18, 3);
+          this.slipGraphics!.lineStyle(2.5, 0xfacc15, 0.4 + pulse * 0.45);
+          this.slipGraphics!.strokeCircle(slip.x, slip.y, 18 + pulse * 6);
+        });
+      }
+    }
+
     // Update animated boom-barrier gates & Public Toilet occupancy badges (frustum-culled)
     const alivePlayerPositions: Array<{ x: number; y: number }> = [];
     const occupiedToiletIds = new Set<string>();
     this.avatars.forEach((av) => {
       if (av.player.hiddenInToiletId) {
         occupiedToiletIds.add(av.player.hiddenInToiletId);
-      } else if (!av.player.isDetained && !av.player.isDisconnected) {
+      } else if (!isGhost(av.player) && !av.player.isDisconnected) {
         alivePlayerPositions.push({ x: av.container.x, y: av.container.y });
       }
     });
@@ -3160,10 +3540,25 @@ export class CourtyardScene extends Phaser.Scene {
     this.thanaAmbientGraphics = null;
     this.wardOfficeAmbientGraphics?.destroy();
     this.wardOfficeAmbientGraphics = null;
+    this.footprintGraphics?.destroy();
+    this.footprintGraphics = null;
+    this.obrodhGraphics?.destroy();
+    this.obrodhGraphics = null;
+    this.slipGraphics?.destroy();
+    this.slipGraphics = null;
+    this.footprints = [];
+    this.bodyVisuals.forEach((b) => {
+      b.shadow.destroy();
+      b.container.destroy(true);
+    });
+    this.bodyVisuals.clear();
 
     resetVirtualMoveInput();
     this.sendMoveInput(0, 0);
     useGameStore.getState().setNearbyInteractable(null);
+    useGameStore.getState().setNearbyBody(null);
+    useGameStore.getState().setNearbyKillTarget(null);
+    useGameStore.getState().setNearbyObrodhSlip(null);
 
     for (const fn of this.cleanupFns) {
       try {

@@ -3,15 +3,18 @@ import {
   BAZAAR_CONFIG,
   BAZAAR_EVENTS,
   COALITION_ABILITY_CONFIG,
+  HASINA_CONFIG,
+  PM_MODI_CONFIG,
   ROLE_METADATA,
   ROOM_CONSTANTS,
   TASK_DEFINITIONS,
   getTaskByInteractableId,
   getZoneMeta,
   isCoalitionRole,
-  isUndergroundRole,
+  isImpostorRole,
 } from '@apa-ashche/shared';
 import {
+  Ban,
   Check,
   ChevronDown,
   ChevronUp,
@@ -26,7 +29,9 @@ import {
   Map as MapIcon,
   Megaphone,
   Newspaper,
+  Radio,
   ShieldAlert,
+  Skull,
   Smartphone,
   Users,
   Volume2,
@@ -51,6 +56,10 @@ export function WardHud() {
   const phase = useGameStore((s) => s.phase);
   const myRole = useGameStore((s) => s.myRole);
   const isDetained = useGameStore((s) => s.isDetained);
+  const isKilled = useGameStore((s) => s.isKilled);
+  const isGhostLocal = isDetained || isKilled;
+  const teammates = useGameStore((s) => s.teammates);
+  const roster = useGameStore((s) => s.roster);
   const emergencyCallsLeft = useGameStore((s) => s.emergencyCallsLeft);
   const boithokReadyAt = useGameStore((s) => s.boithokReadyAt);
   const hideRoleBadge = useGameStore((s) => s.hideRoleBadge);
@@ -58,6 +67,10 @@ export function WardHud() {
 
   const activeSabotage = useGameStore((s) => s.activeSabotage);
   const sabotageEndsAt = useGameStore((s) => s.sabotageEndsAt);
+  const sabotageGraceUntilMs = useGameStore((s) => s.sabotageGraceUntilMs);
+  const activeObrodhInteractableId = useGameStore((s) => s.activeObrodhInteractableId);
+  const obrodhExpiresAtMs = useGameStore((s) => s.obrodhExpiresAtMs);
+  const breakingNews = useGameStore((s) => s.breakingNews);
   const rallyZoneId = useGameStore((s) => s.rallyZoneId);
   const rallyEndsAt = useGameStore((s) => s.rallyEndsAt);
   const activeBazaarEvent = useGameStore((s) => s.activeBazaarEvent);
@@ -68,7 +81,10 @@ export function WardHud() {
   const sabotageReadyAt = useGameStore((s) => s.sabotageReadyAt);
   const ventReadyAt = useGameStore((s) => s.ventReadyAt);
   const chadaReadyAt = useGameStore((s) => s.chadaReadyAt);
-  const handlerFunds = useGameStore((s) => s.handlerFunds);
+  const killReadyAtMs = useGameStore((s) => s.killReadyAtMs);
+  const secondaryReadyAtMs = useGameStore((s) => s.secondaryReadyAtMs);
+  const secondaryUsesLeft = useGameStore((s) => s.secondaryUsesLeft);
+  const modiFunds = useGameStore((s) => s.modiFunds);
   const bribeReadyAt = useGameStore((s) => s.bribeReadyAt);
   const pendingBribeTargetId = useGameStore((s) => s.pendingBribeTargetId);
   const abilityReadyAt = useGameStore((s) => s.abilityReadyAt);
@@ -76,6 +92,10 @@ export function WardHud() {
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const useVent = useGameStore((s) => s.useVent);
   const skimChada = useGameStore((s) => s.skimChada);
+  const killPlayer = useGameStore((s) => s.killPlayer);
+  const reportBody = useGameStore((s) => s.reportBody);
+  const useClObrodh = useGameStore((s) => s.useClObrodh);
+  const inspectObrodhSlip = useGameStore((s) => s.inspectObrodhSlip);
   const useFactCheck = useGameStore((s) => s.useFactCheck);
   const useCivicRally = useGameStore((s) => s.useCivicRally);
   const callBoithok = useGameStore((s) => s.callBoithok);
@@ -89,6 +109,9 @@ export function WardHud() {
   const currentZone = useGameStore((s) => s.currentZone);
   const walletTk = useGameStore((s) => s.walletTk);
   const nearbyInteractable = useGameStore((s) => s.nearbyInteractable);
+  const nearbyBody = useGameStore((s) => s.nearbyBody);
+  const nearbyKillTarget = useGameStore((s) => s.nearbyKillTarget);
+  const nearbyObrodhSlip = useGameStore((s) => s.nearbyObrodhSlip);
   const isMapOpen = useGameStore((s) => s.isMapOpen);
   const isSoundMuted = useGameStore((s) => s.isSoundMuted);
   const toastMessage = useGameStore((s) => s.toastMessage);
@@ -131,17 +154,38 @@ export function WardHud() {
       return;
     }
 
+    const ghostNow = state.isDetained || state.isKilled;
+
+    // Inspect Obrodh Slip for alive Coalition players
+    if (
+      state.phase === 'street' &&
+      !ghostNow &&
+      state.myRole &&
+      isCoalitionRole(state.myRole) &&
+      state.nearbyObrodhSlip
+    ) {
+      inspectObrodhSlip(state.nearbyObrodhSlip.slipId);
+      return;
+    }
+
     const item = state.nearbyInteractable;
     if (!item) {
       return;
     }
 
     // Fast Transit & Public Toilets work in BOTH lobby (preview/playtest) and street
-    if (item.kind === 'transit' && !state.isDetained) {
+    if (item.kind === 'transit' && !ghostNow) {
+      if (
+        state.activeObrodhInteractableId === item.id &&
+        state.obrodhExpiresAtMs > Date.now()
+      ) {
+        showToast('🚧 Station blocked by Street Obrodh barricade!', 'danger');
+        return;
+      }
       openTransitPicker(item.id);
       return;
     }
-    if (item.kind === 'public_toilet' && !state.isDetained) {
+    if (item.kind === 'public_toilet' && !ghostNow) {
       toggleToilet(item.id);
       return;
     }
@@ -153,13 +197,13 @@ export function WardHud() {
       return;
     }
 
-    if (item.kind === 'bell' && !state.isDetained) {
+    if (item.kind === 'bell' && !ghostNow) {
       callBoithok();
       return;
     }
 
     if (
-      !state.isDetained &&
+      !ghostNow &&
       state.activeSabotage === 'desco_blackout' &&
       item.id === 'desco_meter'
     ) {
@@ -167,7 +211,7 @@ export function WardHud() {
       return;
     }
     if (
-      !state.isDetained &&
+      !ghostNow &&
       state.activeSabotage === 'bus_arson' &&
       item.id === 'bus_arson_spot'
     ) {
@@ -176,7 +220,7 @@ export function WardHud() {
     }
 
     if (
-      !state.isDetained &&
+      !ghostNow &&
       state.activeBazaarEvent !== '' &&
       item.id === BAZAAR_EVENTS[state.activeBazaarEvent].interactableId
     ) {
@@ -186,7 +230,15 @@ export function WardHud() {
 
     const task = getTaskByInteractableId(item.id);
     if (task) {
-      if (state.isDetained && (!state.myRole || !isCoalitionRole(state.myRole))) {
+      if (ghostNow && (!state.myRole || !isCoalitionRole(state.myRole))) {
+        return;
+      }
+      if (
+        !ghostNow &&
+        state.activeObrodhInteractableId === item.id &&
+        state.obrodhExpiresAtMs > Date.now()
+      ) {
+        showToast('🚧 Blocked by Street Obrodh barricade!', 'danger');
         return;
       }
       if (state.completedTasks.includes(task.id)) {
@@ -197,13 +249,13 @@ export function WardHud() {
       return;
     }
 
-    if (!state.isDetained && item.kind === 'cctv') {
+    if (!ghostNow && item.kind === 'cctv') {
       openCctv();
       return;
     }
 
     if (
-      !state.isDetained &&
+      !ghostNow &&
       item.id === 'bus_chada_booth' &&
       state.myRole === 'muscle'
     ) {
@@ -211,7 +263,12 @@ export function WardHud() {
       return;
     }
 
-    if (!state.isDetained && item.kind === 'vent' && state.myRole === 'sleeper') {
+    if (
+      !ghostNow &&
+      item.kind === 'vent' &&
+      state.myRole &&
+      isImpostorRole(state.myRole)
+    ) {
       useVent(item.id);
       return;
     }
@@ -219,6 +276,7 @@ export function WardHud() {
     showToast(`Near: ${item.label}`, 'info');
   }, [
     callBoithok,
+    inspectObrodhSlip,
     openCctv,
     openTransitPicker,
     setActiveModal,
@@ -259,37 +317,70 @@ export function WardHud() {
         return;
       }
 
+      const ghostNow = state.isDetained || state.isKilled;
       if (
         event.code === 'Space' &&
         (state.phase === 'lobby' || state.phase === 'street')
       ) {
-        if (state.myHiddenInToiletId !== '' || state.nearbyInteractable) {
+        if (
+          state.myHiddenInToiletId !== '' ||
+          state.nearbyInteractable ||
+          state.nearbyObrodhSlip
+        ) {
           event.preventDefault();
           handleUseAction();
         }
-      } else if (key === 'r' && state.phase === 'street') {
+      } else if (key === 'r' && state.phase === 'street' && !ghostNow) {
         event.preventDefault();
-        callBoithok();
+        if (state.nearbyBody) {
+          reportBody(state.nearbyBody.bodyId);
+        } else {
+          callBoithok();
+        }
       } else if (
         key === 'q' &&
         state.phase === 'street' &&
-        !state.isDetained &&
-        state.myRole === 'sleeper'
+        !ghostNow &&
+        (state.myRole === 'sheikh_hasina' || state.myRole === 'chhatra_league')
       ) {
         event.preventDefault();
         setActiveModal('sabotage_menu');
       } else if (
         key === 'q' &&
         state.phase === 'street' &&
-        !state.isDetained &&
-        state.myRole === 'handler'
+        !ghostNow &&
+        state.myRole === 'pm_modi'
       ) {
         event.preventDefault();
         setActiveModal('bkash_bribe');
       } else if (
+        key === 'f' &&
+        state.phase === 'street' &&
+        !ghostNow &&
+        state.myRole === 'sheikh_hasina'
+      ) {
+        event.preventDefault();
+        setActiveModal('hasina_gaslight');
+      } else if (
+        key === 'f' &&
+        state.phase === 'street' &&
+        !ghostNow &&
+        state.myRole === 'chhatra_league'
+      ) {
+        event.preventDefault();
+        useClObrodh();
+      } else if (
+        key === 'f' &&
+        state.phase === 'street' &&
+        !ghostNow &&
+        state.myRole === 'pm_modi'
+      ) {
+        event.preventDefault();
+        setActiveModal('modi_leverage');
+      } else if (
         key === 'q' &&
         state.phase === 'street' &&
-        !state.isDetained &&
+        !ghostNow &&
         state.myRole === 'journalist'
       ) {
         event.preventDefault();
@@ -297,7 +388,7 @@ export function WardHud() {
       } else if (
         key === 'q' &&
         state.phase === 'street' &&
-        !state.isDetained &&
+        !ghostNow &&
         state.myRole === 'student_lead'
       ) {
         event.preventDefault();
@@ -305,8 +396,9 @@ export function WardHud() {
       } else if (
         key === 'v' &&
         state.phase === 'street' &&
-        !state.isDetained &&
-        state.myRole === 'sleeper' &&
+        !ghostNow &&
+        state.myRole &&
+        isImpostorRole(state.myRole) &&
         state.nearbyInteractable?.kind === 'vent'
       ) {
         event.preventDefault();
@@ -314,7 +406,18 @@ export function WardHud() {
       } else if (
         key === 'e' &&
         state.phase === 'street' &&
-        !state.isDetained &&
+        !ghostNow &&
+        state.myRole &&
+        isImpostorRole(state.myRole)
+      ) {
+        if (state.nearbyKillTarget) {
+          event.preventDefault();
+          killPlayer(state.nearbyKillTarget.sessionId);
+        }
+      } else if (
+        key === 'e' &&
+        state.phase === 'street' &&
+        !ghostNow &&
         state.myRole === 'muscle'
       ) {
         event.preventDefault();
@@ -330,6 +433,9 @@ export function WardHud() {
     setActiveModal,
     handleUseAction,
     callBoithok,
+    reportBody,
+    killPlayer,
+    useClObrodh,
     useVent,
     skimChada,
     useFactCheck,
@@ -364,8 +470,12 @@ export function WardHud() {
   const roleMeta = myRole ? ROLE_METADATA[myRole] : null;
 
   const sabWait = Math.max(0, Math.ceil((sabotageReadyAt - nowTs) / 1000));
+  const graceWait = Math.max(0, Math.ceil((sabotageGraceUntilMs - nowTs) / 1000));
+  const effectiveSabWait = Math.max(sabWait, graceWait);
   const ventWait = Math.max(0, Math.ceil((ventReadyAt - nowTs) / 1000));
   const chadaWait = Math.max(0, Math.ceil((chadaReadyAt - nowTs) / 1000));
+  const killWait = Math.max(0, Math.ceil((killReadyAtMs - nowTs) / 1000));
+  const secondaryWait = Math.max(0, Math.ceil((secondaryReadyAtMs - nowTs) / 1000));
   const bribeWait = Math.max(0, Math.ceil((bribeReadyAt - nowTs) / 1000));
   const abilityWait = Math.max(0, Math.ceil((abilityReadyAt - nowTs) / 1000));
   const rallyLeft =
@@ -378,24 +488,50 @@ export function WardHud() {
       ? Math.max(0, Math.ceil((sabotageEndsAt - nowTs) / 1000))
       : 0;
 
+  const canReportBody =
+    phase === 'street' &&
+    !isGhostLocal &&
+    myHiddenInToiletId === '' &&
+    nearbyBody !== null;
+
   const canRingBell =
     phase === 'street' &&
-    !isDetained &&
+    !isGhostLocal &&
+    !canReportBody &&
     emergencyCallsLeft > 0 &&
     bellWait === 0 &&
     activeSabotage === '' &&
+    !(activeObrodhInteractableId === 'boithok_bell' && obrodhExpiresAtMs > nowTs) &&
     nearbyInteractable?.kind === 'bell';
 
   const canVentHere =
     phase === 'street' &&
-    !isDetained &&
-    myRole === 'sleeper' &&
+    !isGhostLocal &&
+    myRole !== null &&
+    isImpostorRole(myRole) &&
     nearbyInteractable?.kind === 'vent' &&
     ventWait === 0;
 
+  const canKillHere =
+    phase === 'street' &&
+    !isGhostLocal &&
+    myHiddenInToiletId === '' &&
+    myRole !== null &&
+    isImpostorRole(myRole) &&
+    killWait === 0 &&
+    nearbyKillTarget !== null;
+
+  const modiAllTeammatesDown =
+    myRole === 'pm_modi' &&
+    teammates.length > 0 &&
+    teammates.every((t) => {
+      const p = roster.find((r) => r.sessionId === t.sessionId);
+      return !p || p.isDetained || p.isKilled || p.isDisconnected;
+    });
+
   const isDefuseSpot =
     phase === 'street' &&
-    !isDetained &&
+    !isGhostLocal &&
     ((activeSabotage === 'desco_blackout' &&
       nearbyInteractable?.id === 'desco_meter') ||
       (activeSabotage === 'bus_arson' &&
@@ -413,7 +549,7 @@ export function WardHud() {
       : 0;
   const isBazaarSpot =
     phase === 'street' &&
-    !isDetained &&
+    !isGhostLocal &&
     !isDefuseSpot &&
     bazaarMeta !== null &&
     nearbyInteractable?.id === bazaarMeta.interactableId;
@@ -426,17 +562,23 @@ export function WardHud() {
   const useButtonLabel =
     myHiddenInToiletId !== ''
       ? 'EXIT'
-      : nearbyInteractable?.kind === 'transit'
-        ? 'TRANSIT'
-        : nearbyInteractable?.kind === 'public_toilet'
-          ? 'HIDE'
-          : isDefuseSpot
-            ? 'FIX'
-            : isBazaarSpot
-              ? 'RESOLVE'
-              : phase === 'street' && myRole && isUndergroundRole(myRole)
-                ? 'FAKE'
-                : 'USE';
+      : phase === 'street' &&
+          !isGhostLocal &&
+          myRole &&
+          isCoalitionRole(myRole) &&
+          nearbyObrodhSlip
+        ? 'INSPECT'
+        : nearbyInteractable?.kind === 'transit'
+          ? 'TRANSIT'
+          : nearbyInteractable?.kind === 'public_toilet'
+            ? 'HIDE'
+            : isDefuseSpot
+              ? 'FIX'
+              : isBazaarSpot
+                ? 'RESOLVE'
+                : phase === 'street' && myRole && isImpostorRole(myRole)
+                  ? 'FAKE'
+                  : 'USE';
 
   const checklistTasks =
     phase === 'street' && assignedTasks.length > 0
@@ -444,39 +586,55 @@ export function WardHud() {
       : ALL_PHASE1_TASKS;
 
   const actionBtnSize =
-    isCompact || isTouch ? 'h-[64px] w-[66px] min-h-[44px]' : 'h-[78px] w-[84px]';
-  const actionIconSize = isCompact || isTouch ? 'mb-0.5 h-5 w-5' : 'mb-1 h-6 w-6';
+    isCompact || isTouch ? 'h-[60px] w-[62px] min-h-[44px]' : 'h-[74px] w-[78px]';
+  const actionIconSize = isCompact || isTouch ? 'mb-0.5 h-5 w-5' : 'mb-1 h-5 w-5';
   const showHotkeys = !isTouch;
 
   const reportButton = (
     <button
       type="button"
-      onClick={callBoithok}
-      disabled={isDetained || phase !== 'street'}
+      onClick={() => {
+        if (canReportBody && nearbyBody) {
+          reportBody(nearbyBody.bodyId);
+        } else {
+          callBoithok();
+        }
+      }}
+      disabled={isGhostLocal || phase !== 'street'}
       title={
-        isDetained
-          ? 'OSD Ghosts cannot call a Boithok'
-          : canRingBell
-            ? 'Ring Gol-Table Boithok Bell!'
-            : bellWait > 0
-              ? `Bell cooldown: ${bellWait}s`
-              : emergencyCallsLeft <= 0
-                ? 'No Boithok calls left'
-                : 'Go to Secretariat Bell'
+        isGhostLocal
+          ? 'OSD Ghosts cannot report or call a Boithok'
+          : canReportBody && nearbyBody
+            ? `Report ${nearbyBody.victimName}'s body!`
+            : canRingBell
+              ? 'Ring Gol-Table Boithok Bell!'
+              : bellWait > 0
+                ? `Bell cooldown: ${bellWait}s`
+                : emergencyCallsLeft <= 0
+                  ? 'No Boithok calls left'
+                  : 'Go to Secretariat Bell or near a Body'
       }
       className={
-        canRingBell
-          ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
-          : `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-50`
+        canReportBody
+          ? `flex ${actionBtnSize} animate-pulse cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+          : canRingBell
+            ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-500 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+            : `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/85 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16] disabled:cursor-not-allowed disabled:opacity-50`
       }
     >
       <Megaphone className={actionIconSize} />
       <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
-        {bellWait > 0 && phase === 'street' ? `${bellWait}s` : 'REPORT'}
+        {canReportBody
+          ? 'REPORT'
+          : canRingBell
+            ? 'BELL'
+            : bellWait > 0 && phase === 'street'
+              ? `${bellWait}s`
+              : 'REPORT'}
       </span>
-      {(canRingBell || showHotkeys) && (
+      {(canReportBody || canRingBell || showHotkeys) && (
         <span className="mt-0.5 font-mono text-[9px]">
-          {canRingBell ? 'BELL!' : '[R]'}
+          {canReportBody ? 'BODY! [R]' : canRingBell ? 'BELL! [R]' : '[R]'}
         </span>
       )}
     </button>
@@ -616,10 +774,27 @@ export function WardHud() {
 
         {/* TOP-CENTER: OSD Ghost badge + Live Zone + Telemetry + Sabotage Crisis Banner */}
         <div className="pointer-events-none flex min-w-0 flex-1 flex-col items-center gap-1.5">
-          {isDetained && phase === 'street' && (
+          {isGhostLocal && phase === 'street' && (
             <div className="inline-flex items-center gap-1.5 rounded-full border-[3px] border-outline bg-cyan-300 px-3 py-0.5 font-mono text-[10px] font-extrabold tracking-wider text-outline uppercase shadow-[0_3px_0_0_#090d16] sm:px-3.5 sm:py-1 sm:text-xs">
               <Ghost className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              <span>OSD Ghost</span>
+              <span>{isKilled ? 'OSD Ghost (Killed)' : 'OSD Ghost'}</span>
+            </div>
+          )}
+
+          {breakingNews && (
+            <div
+              role="alert"
+              className="pointer-events-none flex max-w-xl flex-col items-center rounded-2xl border-[3px] border-outline bg-red-700 px-3.5 py-1.5 text-center text-white shadow-[0_4px_0_0_#090d16]"
+            >
+              <span className="font-mono text-[9px] font-extrabold tracking-widest uppercase text-yellow-300">
+                📺 BREAKING NEWS
+              </span>
+              <span className="font-display text-xs font-bold leading-snug sm:text-sm">
+                {breakingNews.headline}
+              </span>
+              <span className="font-bangla text-[11px] font-bold text-amber-100">
+                {breakingNews.banglaHeadline}
+              </span>
             </div>
           )}
 
@@ -820,8 +995,7 @@ export function WardHud() {
                 <span
                   className={`rounded-lg border-2 border-outline px-2 py-0.5 text-[10px] font-extrabold uppercase sm:px-2.5 sm:text-xs ${
                     myRole === 'db_inspector' ||
-                    myRole === 'sleeper' ||
-                    myRole === 'handler' ||
+                    (myRole !== null && isImpostorRole(myRole)) ||
                     myRole === 'journalist'
                       ? 'text-white'
                       : 'text-outline'
@@ -905,9 +1079,9 @@ export function WardHud() {
                 <button
                   type="button"
                   onClick={useFactCheck}
-                  disabled={isDetained || abilityUsesLeft <= 0 || abilityWait > 0}
+                  disabled={isGhostLocal || abilityUsesLeft <= 0 || abilityWait > 0}
                   className={
-                    !isDetained && abilityUsesLeft > 0 && abilityWait === 0
+                    !isGhostLocal && abilityUsesLeft > 0 && abilityWait === 0
                       ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-sky-500 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
                       : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
                   }
@@ -928,13 +1102,13 @@ export function WardHud() {
                   type="button"
                   onClick={useCivicRally}
                   disabled={
-                    isDetained ||
+                    isGhostLocal ||
                     abilityUsesLeft <= 0 ||
                     abilityWait > 0 ||
                     rallyZoneId !== ''
                   }
                   className={
-                    !isDetained &&
+                    !isGhostLocal &&
                     abilityUsesLeft > 0 &&
                     abilityWait === 0 &&
                     rallyZoneId === ''
@@ -960,9 +1134,224 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={handleUseAction}
-                disabled={!nearbyInteractable && myHiddenInToiletId === ''}
+                disabled={
+                  !nearbyInteractable &&
+                  !nearbyObrodhSlip &&
+                  myHiddenInToiletId === ''
+                }
                 className={
-                  nearbyInteractable || myHiddenInToiletId !== ''
+                  nearbyInteractable ||
+                  nearbyObrodhSlip ||
+                  myHiddenInToiletId !== ''
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
+                        myHiddenInToiletId !== ''
+                          ? 'bg-cyan-400 text-outline'
+                          : isDefuseSpot
+                            ? 'bg-red-400 text-white'
+                            : 'bg-yellow-300'
+                      }`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
+                }
+              >
+                <Hand className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
+                  {useButtonLabel}
+                </span>
+                {(nearbyInteractable ||
+                  nearbyObrodhSlip ||
+                  myHiddenInToiletId !== '' ||
+                  showHotkeys) && (
+                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
+                    {myHiddenInToiletId !== ''
+                      ? 'Exit Booth'
+                      : nearbyObrodhSlip
+                        ? 'Obrodh Slip'
+                        : nearbyInteractable
+                          ? nearbyInteractable.label
+                          : '[Space]'}
+                  </span>
+                )}
+              </button>
+            </div>
+          ) : phase === 'street' && myRole && isImpostorRole(myRole) ? (
+            <>
+              {reportButton}
+              <button
+                type="button"
+                onClick={() => {
+                  if (nearbyKillTarget) {
+                    killPlayer(nearbyKillTarget.sessionId);
+                  }
+                }}
+                disabled={!canKillHere}
+                className={
+                  canKillHere
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/75 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
+                }
+              >
+                <Skull className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
+                  {killWait > 0 ? `${killWait}s` : 'KILL'}
+                </span>
+                {showHotkeys && (
+                  <span className="mt-0.5 font-mono text-[9px]">[E]</span>
+                )}
+              </button>
+              {myRole === 'pm_modi' ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('bkash_bribe')}
+                  disabled={isGhostLocal}
+                  className={
+                    !isGhostLocal
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-[#e2136e] p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
+                  }
+                >
+                  <Smartphone className={actionIconSize} />
+                  <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
+                    {pendingBribeTargetId
+                      ? 'WAIT'
+                      : bribeWait > 0
+                        ? `${bribeWait}s`
+                        : 'WIRE'}
+                  </span>
+                  <span className="mt-0.5 font-mono text-[8px] sm:text-[9px]">
+                    {showHotkeys
+                      ? `৳${Math.round(modiFunds)} [Q]`
+                      : `৳${Math.round(modiFunds)}`}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('sabotage_menu')}
+                  disabled={
+                    isGhostLocal ||
+                    activeSabotage !== '' ||
+                    effectiveSabWait > 0
+                  }
+                  className={
+                    !isGhostLocal &&
+                    activeSabotage === '' &&
+                    effectiveSabWait === 0
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
+                  }
+                >
+                  <Flame className={actionIconSize} />
+                  <span className="text-[9px] font-extrabold leading-none sm:text-[10px]">
+                    {effectiveSabWait > 0 ? `${effectiveSabWait}s` : 'SABOTAGE'}
+                  </span>
+                  {showHotkeys && (
+                    <span className="mt-0.5 font-mono text-[9px]">[Q]</span>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (myRole === 'sheikh_hasina') {
+                    setActiveModal('hasina_gaslight');
+                  } else if (myRole === 'chhatra_league') {
+                    useClObrodh();
+                  } else {
+                    setActiveModal('modi_leverage');
+                  }
+                }}
+                disabled={
+                  isGhostLocal ||
+                  secondaryWait > 0 ||
+                  (myRole !== 'chhatra_league' && secondaryUsesLeft <= 0)
+                }
+                className={
+                  !isGhostLocal &&
+                  secondaryWait === 0 &&
+                  (myRole === 'chhatra_league' || secondaryUsesLeft > 0)
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-400 p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-70 shadow-[0_4px_0_0_#090d16]`
+                }
+              >
+                {myRole === 'sheikh_hasina' ? (
+                  <Radio className={actionIconSize} />
+                ) : myRole === 'chhatra_league' ? (
+                  <Ban className={actionIconSize} />
+                ) : (
+                  <ShieldAlert className={actionIconSize} />
+                )}
+                <span className="text-[9px] font-extrabold leading-none sm:text-[10px]">
+                  {secondaryWait > 0
+                    ? `${secondaryWait}s`
+                    : myRole === 'sheikh_hasina'
+                      ? 'GASLIGHT'
+                      : myRole === 'chhatra_league'
+                        ? 'OBRODH'
+                        : 'LEVERAGE'}
+                </span>
+                <span className="mt-0.5 font-mono text-[8px] sm:text-[9px]">
+                  {myRole === 'sheikh_hasina'
+                    ? `${secondaryUsesLeft}/${HASINA_CONFIG.GASLIGHT_MAX_USES} [F]`
+                    : myRole === 'pm_modi'
+                      ? `${secondaryUsesLeft}/${PM_MODI_CONFIG.LEVERAGE_MAX_USES} [F]`
+                      : '[F]'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (nearbyInteractable?.kind === 'vent') {
+                    useVent(nearbyInteractable.id);
+                  }
+                }}
+                disabled={!canVentHere}
+                className={
+                  canVentHere
+                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-70 shadow-[0_4px_0_0_#090d16]`
+                }
+              >
+                <Wind className={actionIconSize} />
+                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
+                  {ventWait > 0 ? `${ventWait}s` : 'VENT'}
+                </span>
+                {showHotkeys && (
+                  <span className="mt-0.5 font-mono text-[9px]">[V]</span>
+                )}
+              </button>
+              {myRole === 'pm_modi' && modiAllTeammatesDown && (
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('sabotage_menu')}
+                  disabled={
+                    isGhostLocal ||
+                    activeSabotage !== '' ||
+                    effectiveSabWait > 0
+                  }
+                  className={
+                    !isGhostLocal &&
+                    activeSabotage === '' &&
+                    effectiveSabWait === 0
+                      ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
+                      : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
+                  }
+                >
+                  <Flame className={actionIconSize} />
+                  <span className="text-[9px] font-extrabold leading-none">
+                    {effectiveSabWait > 0 ? `${effectiveSabWait}s` : 'SABOTAGE'}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleUseAction}
+                disabled={
+                  isGhostLocal ||
+                  (!nearbyInteractable && myHiddenInToiletId === '')
+                }
+                className={
+                  !isGhostLocal &&
+                  (nearbyInteractable || myHiddenInToiletId !== '')
                     ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
                         myHiddenInToiletId !== ''
                           ? 'bg-cyan-400 text-outline'
@@ -987,122 +1376,6 @@ export function WardHud() {
                   </span>
                 )}
               </button>
-            </div>
-          ) : phase === 'street' && myRole === 'handler' ? (
-            <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
-              {reportButton}
-              <button
-                type="button"
-                onClick={() => setActiveModal('bkash_bribe')}
-                disabled={isDetained}
-                className={
-                  !isDetained
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-[#e2136e] p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
-                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
-                }
-              >
-                <Smartphone className={actionIconSize} />
-                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
-                  {pendingBribeTargetId
-                    ? 'WAIT'
-                    : bribeWait > 0
-                      ? `${bribeWait}s`
-                      : 'BRIBE'}
-                </span>
-                <span className="mt-0.5 font-mono text-[8px] sm:text-[9px]">
-                  {showHotkeys
-                    ? `৳${Math.round(handlerFunds)} [Q]`
-                    : `৳${Math.round(handlerFunds)}`}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={handleUseAction}
-                disabled={isDetained || !nearbyInteractable}
-                className={
-                  !isDetained && nearbyInteractable
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
-                        isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
-                      }`
-                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
-                }
-              >
-                <Hand className={actionIconSize} />
-                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
-                  {useButtonLabel}
-                </span>
-                {(nearbyInteractable || showHotkeys) && (
-                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
-                  </span>
-                )}
-              </button>
-            </div>
-          ) : phase === 'street' && myRole === 'sleeper' ? (
-            <>
-              {reportButton}
-              <button
-                type="button"
-                onClick={() => setActiveModal('sabotage_menu')}
-                disabled={isDetained || activeSabotage !== '' || sabWait > 0}
-                className={
-                  !isDetained && activeSabotage === '' && sabWait === 0
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-panic p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
-                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-red-300/80 p-1 text-red-950 opacity-75 shadow-[0_4px_0_0_#090d16]`
-                }
-              >
-                <Flame className={actionIconSize} />
-                <span className="text-[9px] font-extrabold leading-none sm:text-[10px]">
-                  {sabWait > 0 ? `${sabWait}s` : 'SABOTAGE'}
-                </span>
-                {showHotkeys && (
-                  <span className="mt-0.5 font-mono text-[10px]">[Q]</span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (nearbyInteractable?.kind === 'vent') {
-                    useVent(nearbyInteractable.id);
-                  }
-                }}
-                disabled={!canVentHere}
-                className={
-                  canVentHere
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
-                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-70 shadow-[0_4px_0_0_#090d16]`
-                }
-              >
-                <Wind className={actionIconSize} />
-                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
-                  {ventWait > 0 ? `${ventWait}s` : 'VENT'}
-                </span>
-                {showHotkeys && (
-                  <span className="mt-0.5 font-mono text-[10px]">[V]</span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={handleUseAction}
-                disabled={isDetained || !nearbyInteractable}
-                className={
-                  !isDetained && nearbyInteractable
-                    ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
-                        isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
-                      }`
-                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
-                }
-              >
-                <Hand className={actionIconSize} />
-                <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
-                  {useButtonLabel}
-                </span>
-                {(nearbyInteractable || showHotkeys) && (
-                  <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
-                  </span>
-                )}
-              </button>
             </>
           ) : phase === 'street' && myRole === 'muscle' ? (
             <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
@@ -1110,9 +1383,9 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={skimChada}
-                disabled={isDetained || chadaWait > 0}
+                disabled={isGhostLocal || chadaWait > 0}
                 className={
-                  !isDetained && chadaWait === 0
+                  !isGhostLocal && chadaWait === 0
                     ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-chada p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-amber-200/80 p-1 text-slate-700 opacity-75 shadow-[0_4px_0_0_#090d16]`
                 }
@@ -1128,11 +1401,19 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={handleUseAction}
-                disabled={isDetained || !nearbyInteractable}
+                disabled={
+                  isGhostLocal ||
+                  (!nearbyInteractable && myHiddenInToiletId === '')
+                }
                 className={
-                  !isDetained && nearbyInteractable
+                  !isGhostLocal &&
+                  (nearbyInteractable || myHiddenInToiletId !== '')
                     ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline p-1 text-outline shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] ${
-                        isDefuseSpot ? 'bg-red-400 text-white' : 'bg-yellow-300'
+                        myHiddenInToiletId !== ''
+                          ? 'bg-cyan-400 text-outline'
+                          : isDefuseSpot
+                            ? 'bg-red-400 text-white'
+                            : 'bg-yellow-300'
                       }`
                     : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-65 shadow-[0_4px_0_0_#090d16]`
                 }
@@ -1141,9 +1422,13 @@ export function WardHud() {
                 <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
                   {useButtonLabel}
                 </span>
-                {(nearbyInteractable || showHotkeys) && (
+                {(nearbyInteractable || myHiddenInToiletId !== '' || showHotkeys) && (
                   <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-bold leading-tight sm:text-[9px]">
-                    {nearbyInteractable ? nearbyInteractable.label : '[Space]'}
+                    {myHiddenInToiletId !== ''
+                      ? 'Exit Booth'
+                      : nearbyInteractable
+                        ? nearbyInteractable.label
+                        : '[Space]'}
                   </span>
                 )}
               </button>

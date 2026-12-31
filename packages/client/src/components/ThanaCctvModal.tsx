@@ -29,6 +29,14 @@ interface LiveFeedPlayer {
   facingLeft: boolean;
 }
 
+interface LiveFeedBody {
+  bodyId: string;
+  victimName: string;
+  color: string;
+  x: number;
+  y: number;
+}
+
 interface LiveFeedPatrol {
   active: boolean;
   x: number;
@@ -56,14 +64,18 @@ function buildSinePath(freqHz: number, phaseOffset: number): string {
 function ZoneCameraFeed({
   cam,
   players,
+  bodies,
   patrol,
   activeSabotage,
+  isScrambled,
   pulseTick,
 }: {
   cam: CctvCameraDef;
   players: LiveFeedPlayer[];
+  bodies: LiveFeedBody[];
   patrol: LiveFeedPatrol;
   activeSabotage: string;
+  isScrambled: boolean;
   pulseTick: number;
 }) {
   const [bgFailed, setBgFailed] = useState(false);
@@ -76,6 +88,13 @@ function ZoneCameraFeed({
       p.x <= zone.x + zone.w &&
       p.y >= zone.y &&
       p.y <= zone.y + zone.h,
+  );
+  const zoneBodies = bodies.filter(
+    (b) =>
+      b.x >= zone.x &&
+      b.x <= zone.x + zone.w &&
+      b.y >= zone.y &&
+      b.y <= zone.y + zone.h,
   );
   const patrolInZone =
     patrol.active &&
@@ -308,6 +327,36 @@ function ZoneCameraFeed({
             </g>
           )}
 
+          {/* Dead bodies visible on CCTV */}
+          {zoneBodies.map((b) => (
+            <g key={b.bodyId} transform={`translate(${b.x}, ${b.y})`}>
+              <ellipse cx="0" cy="14" rx="34" ry="12" fill="#090d16" fillOpacity="0.4" />
+              <g transform="rotate(-72)">
+                <rect
+                  x="-18"
+                  y="-24"
+                  width="36"
+                  height="46"
+                  rx="16"
+                  fill={b.color}
+                  stroke="#090d16"
+                  strokeWidth="6"
+                />
+                <rect
+                  x="-2"
+                  y="-14"
+                  width="18"
+                  height="11"
+                  rx="5"
+                  fill="#94a3b8"
+                  stroke="#090d16"
+                  strokeWidth="4"
+                />
+              </g>
+              <circle cx="28" cy="10" r="8" fill="#ef4444" stroke="#090d16" strokeWidth="4" />
+            </g>
+          ))}
+
           {/* Live non-detained players in this zone */}
           {zonePlayers.map((p) => (
             <g key={p.sessionId} transform={`translate(${p.x}, ${p.y})`}>
@@ -358,6 +407,21 @@ function ZoneCameraFeed({
               'repeating-linear-gradient(0deg, #090d16 0px, #090d16 1px, transparent 1px, transparent 4px)',
           }}
         />
+        {isScrambled && (
+          <div
+            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/85"
+            style={{
+              backgroundImage:
+                pulseTick % 2 === 0
+                  ? 'repeating-linear-gradient(0deg, #e2e8f0 0px, #e2e8f0 2px, transparent 2px, transparent 7px)'
+                  : 'repeating-linear-gradient(0deg, transparent 0px, transparent 3px, #94a3b8 3px, #94a3b8 6px)',
+            }}
+          >
+            <span className="rounded-lg border-2 border-red-500 bg-red-950/95 px-2.5 py-1 font-mono text-[10px] font-bold text-red-200">
+              SIGNAL SCRAMBLED
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -370,6 +434,7 @@ export function ThanaCctvModal() {
   const myRole = useGameStore((s) => s.myRole);
   const descoPower = useGameStore((s) => s.descoPower);
   const activeSabotage = useGameStore((s) => s.activeSabotage);
+  const cctvScrambledUntilMs = useGameStore((s) => s.cctvScrambledUntilMs);
   const audioTapes = useGameStore((s) => s.audioTapes);
   const stampedEvidence = useGameStore((s) => s.stampedEvidence);
   const closeCctv = useGameStore((s) => s.closeCctv);
@@ -377,6 +442,7 @@ export function ThanaCctvModal() {
   const stampEvidence = useGameStore((s) => s.stampEvidence);
 
   const [players, setPlayers] = useState<LiveFeedPlayer[]>([]);
+  const [bodies, setBodies] = useState<LiveFeedBody[]>([]);
   const [patrol, setPatrol] = useState<LiveFeedPatrol>({
     active: false,
     x: 0,
@@ -415,7 +481,7 @@ export function ThanaCctvModal() {
         lastSample = now;
         const snapshot: LiveFeedPlayer[] = [];
         room.state?.players?.forEach((p, sid) => {
-          if (p.isDetained || p.hiddenInToiletId !== '') {
+          if (p.isDetained || p.isKilled || p.hiddenInToiletId !== '') {
             return;
           }
           snapshot.push({
@@ -428,6 +494,17 @@ export function ThanaCctvModal() {
           });
         });
         setPlayers(snapshot);
+        const bodySnap: LiveFeedBody[] = [];
+        room.state?.bodies?.forEach((b) => {
+          bodySnap.push({
+            bodyId: b.bodyId,
+            victimName: b.victimName,
+            color: b.color,
+            x: b.x,
+            y: b.y,
+          });
+        });
+        setBodies(bodySnap);
         setPatrol({
           active: Boolean(room.state?.patrolActive),
           x: room.state?.patrolX ?? 0,
@@ -567,8 +644,10 @@ export function ThanaCctvModal() {
                 key={cam.id}
                 cam={cam}
                 players={players}
+                bodies={bodies}
                 patrol={patrol}
                 activeSabotage={activeSabotage}
+                isScrambled={cctvScrambledUntilMs > Date.now()}
                 pulseTick={pulseTick}
               />
             ))}

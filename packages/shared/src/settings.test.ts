@@ -129,7 +129,8 @@ test('sanitizeMatchSettings applies preset defaults first, then explicit overrid
 
 test('evaluateWinCondition honors custom muscleWinTargetTk', () => {
   const players = [
-    { role: 'handler' as const, isDetained: false, walletTk: 0 },
+    { role: 'pm_modi' as const, isDetained: false, walletTk: 0 },
+    { role: 'citizen' as const, isDetained: false, walletTk: 500 },
     { role: 'muscle' as const, isDetained: false, walletTk: 3600 },
   ];
 

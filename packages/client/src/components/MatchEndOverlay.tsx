@@ -33,7 +33,8 @@ const FACTION_BANNER: Record<
 
 const WIN_REASON_LABELS: Record<WinReason, string> = {
   civic_stability: 'Civic Stability reached 100% through Ward 10 tasks.',
-  sleepers_detained: 'All Underground Sleepers were detained or fled the ward.',
+  impostors_detained: 'All Underground Impostors were detained or fled the ward.',
+  impostor_parity: 'Underground Impostors reached parity with active Coalition members.',
   return_panic: 'Return Panic surged to 100% across Dhaka Ward 10.',
   muscle_wealth: 'Stand-Baji Muscle hit their secret Taka wealth target.',
 };
@@ -97,13 +98,13 @@ export function MatchEndOverlay() {
                 color={p.color}
                 hat={p.hat}
                 size={92}
-                dimmed={p.isDetained}
+                dimmed={p.isDetained || Boolean(p.isKilled)}
               />
               {/* 16px gap cleanly below avatar feet */}
               <div className="mt-4 flex flex-col items-center gap-1 text-center">
                 <span className="font-display text-sm font-bold text-white">
                   {p.name}
-                  {p.isDetained ? ' (OUT)' : ''}
+                  {p.isKilled ? ' (KILLED)' : p.isDetained ? ' (OUT)' : ''}
                 </span>
                 <span
                   className="rounded-xl border-2 border-outline px-2.5 py-0.5 text-[11px] font-extrabold uppercase text-outline shadow-[0_2px_0_0_#090d16]"

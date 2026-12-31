@@ -234,11 +234,20 @@ export function getInflationPanicDriftPerSec(inflation: number): number {
 export function getEffectivePlayerSpeed(
   baseSpeed: number,
   activeBazaarEvent: string,
+  modifiers?: { isAdrenaline?: boolean; isSlowed?: boolean },
 ): number {
   if (!Number.isFinite(baseSpeed) || baseSpeed <= 0) {
     return 0;
   }
-  return activeBazaarEvent === 'fuel_hike'
-    ? baseSpeed * BAZAAR_CONFIG.FUEL_HIKE_SPEED_MULT
-    : baseSpeed;
+  let speed =
+    activeBazaarEvent === 'fuel_hike'
+      ? baseSpeed * BAZAAR_CONFIG.FUEL_HIKE_SPEED_MULT
+      : baseSpeed;
+  if (modifiers?.isAdrenaline) {
+    speed *= 269 / 240;
+  }
+  if (modifiers?.isSlowed) {
+    speed *= 0.6;
+  }
+  return speed;
 }

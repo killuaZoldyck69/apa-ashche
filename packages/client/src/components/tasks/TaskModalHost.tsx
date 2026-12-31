@@ -2,7 +2,9 @@ import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { BazaarStabilizeModal } from '../BazaarStabilizeModal';
 import { BkashBribeModal } from '../BkashBribeModal';
+import { HasinaGaslightModal } from '../HasinaGaslightModal';
 import { MatchSettingsModal } from '../MatchSettingsModal';
+import { ModiLeverageModal } from '../ModiLeverageModal';
 import { SabotageMenu } from '../SabotageMenu';
 import { TransitModal } from '../TransitModal';
 import { WardrobeModal } from '../WardrobeModal';
@@ -60,6 +62,10 @@ export function TaskModalHost() {
       return <WardrobeModal />;
     case 'bkash_bribe':
       return <BkashBribeModal />;
+    case 'hasina_gaslight':
+      return <HasinaGaslightModal />;
+    case 'modi_leverage':
+      return <ModiLeverageModal />;
     case 'bazaar_stabilize':
       return <BazaarStabilizeModal />;
     case 'match_settings':

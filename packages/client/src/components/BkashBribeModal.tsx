@@ -1,4 +1,4 @@
-import { HANDLER_CONFIG } from '@apa-ashche/shared';
+import { PM_MODI_CONFIG } from '@apa-ashche/shared';
 import { Send, Smartphone, X, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
@@ -10,7 +10,8 @@ export function BkashBribeModal() {
   const mySessionId = useGameStore((s) => s.mySessionId);
   const roster = useGameStore((s) => s.roster);
   const teammates = useGameStore((s) => s.teammates);
-  const handlerFunds = useGameStore((s) => s.handlerFunds);
+  const modiFunds = useGameStore((s) => s.modiFunds);
+  const fastTrackUsesLeft = useGameStore((s) => s.fastTrackUsesLeft);
   const bribeReadyAt = useGameStore((s) => s.bribeReadyAt);
   const pendingBribeTargetId = useGameStore((s) => s.pendingBribeTargetId);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
@@ -23,7 +24,7 @@ export function BkashBribeModal() {
     return () => window.clearInterval(id);
   }, []);
 
-  if (phase !== 'street' || myRole !== 'handler') {
+  if (phase !== 'street' || myRole !== 'pm_modi') {
     return null;
   }
 
@@ -31,7 +32,11 @@ export function BkashBribeModal() {
   const waitSec = Math.max(0, Math.ceil((bribeReadyAt - nowTs) / 1000));
   const isBusy = waitSec > 0 || pendingBribeTargetId !== null;
   const targets = roster.filter(
-    (p) => p.sessionId !== mySessionId && !p.isDetained && !p.isDisconnected,
+    (p) =>
+      p.sessionId !== mySessionId &&
+      !p.isDetained &&
+      !p.isKilled &&
+      !p.isDisconnected,
   );
 
   return (
@@ -42,61 +47,61 @@ export function BkashBribeModal() {
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="Cross-Border bKash Bribe Phone"
+        aria-label="Backchannel Wire Phone"
         className="cctv-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border-[4px] border-outline bg-slate-900 p-3 text-white shadow-[0_8px_0_0_#090d16] sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Magenta mobile-wallet phone header */}
         <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border-[3px] border-outline bg-[#e2136e] px-3.5 py-2.5 shadow-[0_3px_0_0_#090d16]">
           <div className="flex items-center gap-2">
             <Smartphone className="h-6 w-6 shrink-0 text-white" />
             <div>
               <h2 className="font-display text-lg font-bold leading-none text-white">
-                bKash Offshore Wire
+                Backchannel Wire
               </h2>
               <p className="font-bangla text-[11px] font-bold text-pink-100">
-                সীমান্ত হ্যান্ডলার ফান্ড ট্রান্সফার
+                দিল্লির বিশেষ দূত ফান্ড ট্রান্সফার
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setActiveModal(null)}
-            aria-label="Close bKash phone"
+            aria-label="Close backchannel phone"
             className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border-[3px] border-outline bg-slate-900 text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
           >
             <X className="h-5 w-5 stroke-[3]" />
           </button>
         </div>
 
-        {/* Balance + status strip */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-[3px] border-outline bg-pink-50 px-3.5 py-2 text-outline">
           <div>
             <div className="text-[10px] font-extrabold uppercase text-pink-800">
-              Offshore Fund
+              Backchannel Fund
             </div>
             <div className="font-mono text-lg font-bold leading-none">
-              ৳{Math.round(handlerFunds).toLocaleString()}
+              ৳{Math.round(modiFunds).toLocaleString()}
             </div>
           </div>
-          <div className="text-right font-mono text-[11px] font-bold">
+          <div className="flex items-center gap-2 text-right font-mono text-[11px] font-bold">
+            <span className="rounded-lg border-2 border-outline bg-red-100 px-2 py-1 text-red-900">
+              BOOST: {fastTrackUsesLeft}/{PM_MODI_CONFIG.FAST_TRACK_MAX_USES}
+            </span>
             {pendingBribeTargetId !== null ? (
               <span className="rounded-lg border-2 border-outline bg-amber-300 px-2 py-1 text-outline">
-                OFFER PENDING...
+                PENDING...
               </span>
             ) : waitSec > 0 ? (
               <span className="rounded-lg border-2 border-outline bg-slate-200 px-2 py-1 text-slate-700">
-                COOLDOWN: {waitSec}s
+                CD: {waitSec}s
               </span>
             ) : (
               <span className="rounded-lg border-2 border-outline bg-civic px-2 py-1 text-outline">
-                LINE READY
+                READY
               </span>
             )}
           </div>
         </div>
 
-        {/* Target List */}
         {targets.length === 0 ? (
           <div className="rounded-2xl border-2 border-dashed border-slate-600 bg-slate-800 p-4 text-center text-xs font-bold text-slate-300">
             No active targets available right now.
@@ -106,8 +111,9 @@ export function BkashBribeModal() {
             {targets.map((p) => {
               const isTeammate = teammateIds.has(p.sessionId);
               const canAfford = isTeammate
-                ? handlerFunds >= HANDLER_CONFIG.SLEEPER_BOOST_COST_TK
-                : handlerFunds >= HANDLER_CONFIG.BRIBE_AMOUNT_TK;
+                ? fastTrackUsesLeft > 0 &&
+                  modiFunds >= PM_MODI_CONFIG.FAST_TRACK_COST_TK
+                : modiFunds >= PM_MODI_CONFIG.BRIBE_AMOUNT_TK;
               const disabled = isBusy || !canAfford;
 
               return (
@@ -124,7 +130,7 @@ export function BkashBribeModal() {
                         </span>
                         {isTeammate && (
                           <span className="rounded border border-outline bg-red-500 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-white">
-                            TEAMMATE
+                            ALLY
                           </span>
                         )}
                       </div>
@@ -146,7 +152,7 @@ export function BkashBribeModal() {
                     >
                       <Zap className="h-4 w-4 shrink-0" />
                       <span>
-                        FAST-TRACK (৳{HANDLER_CONFIG.SLEEPER_BOOST_COST_TK})
+                        FAST-TRACK ALLY (৳{PM_MODI_CONFIG.FAST_TRACK_COST_TK})
                       </span>
                     </button>
                   ) : (
@@ -161,7 +167,7 @@ export function BkashBribeModal() {
                     >
                       <Send className="h-4 w-4 shrink-0" />
                       <span>
-                        SEND bKASH BRIBE (৳{HANDLER_CONFIG.BRIBE_AMOUNT_TK})
+                        BILATERAL GRANT (৳{PM_MODI_CONFIG.BRIBE_AMOUNT_TK})
                       </span>
                     </button>
                   )}

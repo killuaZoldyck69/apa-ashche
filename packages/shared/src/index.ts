@@ -3,8 +3,9 @@ export type RoleId =
   | 'db_inspector'
   | 'journalist'
   | 'student_lead'
-  | 'sleeper'
-  | 'handler'
+  | 'sheikh_hasina'
+  | 'chhatra_league'
+  | 'pm_modi'
   | 'muscle';
 
 export {
@@ -52,7 +53,10 @@ export {
   assignMatchRoles,
   assignPhase1Roles,
   evaluateWinCondition,
+  isAlive,
   isCoalitionRole,
+  isGhost,
+  isImpostorRole,
   isUndergroundRole,
   type FactionId,
   type MatchEndedPayload,
@@ -71,11 +75,15 @@ export {
   ALL_PHASE1_TASKS,
   CHADA_REWARDS,
   INTERACT_GRACE_PX,
+  KILL_CONFIG,
   TASK_DEFINITIONS,
   VENT_CYCLE,
   calculateCivicStability,
+  computeStaggeredKillReadyAt,
   getInteractableById,
+  getKillScaling,
   getNextVentId,
+  getRoleKillCooldownMs,
   getTaskByInteractableId,
   isWithinInteractRange,
   type ActionToastPayload,
@@ -83,6 +91,8 @@ export {
   type ActiveSabotage,
   type CompleteTaskPayload,
   type CooldownSyncPayload,
+  type KillCooldownSyncPayload,
+  type KillScalingTier,
   type ResolveSabotagePayload,
   type SabotageKind,
   type TaskDefinition,
@@ -119,13 +129,15 @@ export {
 } from './cosmetics.js';
 
 export {
+  CHHATRA_LEAGUE_CONFIG,
   COALITION_ABILITY_CONFIG,
-  HANDLER_CONFIG,
+  HASINA_CONFIG,
+  PM_MODI_CONFIG,
   type AbilitySyncPayload,
   type BkashOfferClosedPayload,
   type BkashOfferReceivedPayload,
   type BribeOutcome,
-  type HandlerStateSyncPayload,
+  type ModiStateSyncPayload,
   type RespondBkashBribePayload,
   type SendBkashBribePayload,
   type SetCosmeticsPayload,
@@ -187,8 +199,8 @@ export type GamePhase =
   | 'ended';
 
 export const ROOM_CONSTANTS = {
-  MIN_PLAYERS: 4,
-  MAX_PLAYERS: 10,
+  MIN_PLAYERS: 5,
+  MAX_PLAYERS: 12,
   DEFAULT_PORT: 2567,
 } as const;
 
@@ -210,6 +222,8 @@ export const BEAN_COLORS = [
   '#06b6d4', // Cyan
   '#84cc16', // Lime
   '#f8fafc', // White
+  '#14b8a6', // Teal
+  '#92400e', // Brown
 ] as const;
 
 export const CLIENT_MESSAGES = {
@@ -221,6 +235,8 @@ export const CLIENT_MESSAGES = {
   RESOLVE_SABOTAGE: 'resolve_sabotage',
   USE_VENT: 'use_vent',
   SKIM_CHADA: 'skim_chada',
+  KILL_PLAYER: 'kill_player',
+  REPORT_BODY: 'report_body',
   CALL_BOITHOK: 'call_boithok',
   CAST_VOTE: 'cast_vote',
   SEND_BOITHOK_CHAT: 'send_boithok_chat',
@@ -231,6 +247,10 @@ export const CLIENT_MESSAGES = {
   SET_COSMETICS: 'set_cosmetics',
   SEND_BKASH_BRIBE: 'send_bkash_bribe',
   RESPOND_BKASH_BRIBE: 'respond_bkash_bribe',
+  USE_HASINA_GASLIGHT: 'use_hasina_gaslight',
+  USE_CL_OBRODH: 'use_cl_obrodh',
+  INSPECT_OBRODH_SLIP: 'inspect_obrodh_slip',
+  USE_MODI_LEVERAGE: 'use_modi_leverage',
   USE_FACT_CHECK: 'use_fact_check',
   USE_CIVIC_RALLY: 'use_civic_rally',
   STABILIZE_BAZAAR: 'stabilize_bazaar',
@@ -246,6 +266,9 @@ export const SERVER_MESSAGES = {
   TASK_SYNC: 'task_sync',
   ACTION_TOAST: 'action_toast',
   COOLDOWN_SYNC: 'cooldown_sync',
+  KILL_COOLDOWN_SYNC: 'kill_cooldown_sync',
+  KILL_COMMOTION: 'kill_commotion',
+  BREAKING_NEWS: 'breaking_news',
   BOITHOK_STARTED: 'boithok_started',
   BOITHOK_CHAT: 'boithok_chat',
   EJECTION_RESULT: 'ejection_result',
@@ -261,6 +284,40 @@ export const SERVER_MESSAGES = {
   TRANSIT_ARRIVAL: 'transit_arrival',
   TRANSIT_STATE: 'transit_state',
 } as const;
+
+export interface KillPlayerPayload {
+  targetSessionId: string;
+}
+
+export interface ReportBodyPayload {
+  bodyId: string;
+}
+
+export interface KillCommotionPayload {
+  x: number;
+  y: number;
+  radiusPx: number;
+  loud: boolean;
+}
+
+export interface BreakingNewsPayload {
+  headline: string;
+  banglaHeadline: string;
+  tone: 'danger' | 'warning' | 'info';
+  endsAt: number;
+}
+
+export interface UseHasinaGaslightPayload {
+  mode: 'broadcast' | 'frame_job';
+}
+
+export interface InspectObrodhSlipPayload {
+  slipId: string;
+}
+
+export interface UseModiLeveragePayload {
+  mode: 'supply_squeeze' | 'grid_hold';
+}
 
 export interface TransitBoardPayload {
   stationId: string;

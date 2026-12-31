@@ -6,7 +6,8 @@ export type FactionId = 'coalition' | 'underground' | 'syndicate';
 
 export type WinReason =
   | 'civic_stability'
-  | 'sleepers_detained'
+  | 'impostors_detained'
+  | 'impostor_parity'
   | 'return_panic'
   | 'muscle_wealth';
 
@@ -25,7 +26,7 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
     faction: 'coalition',
     color: '#22c55e',
     objective:
-      'Complete Ward 10 civic tasks or detain all Underground Sleepers before Return Panic hits 100%.',
+      'Complete Ward 10 civic tasks, report dead bodies, and detain all Underground Impostors before Return Panic hits 100%.',
   },
   db_inspector: {
     title: 'DB Inspector',
@@ -33,7 +34,7 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
     faction: 'coalition',
     color: '#3b82f6',
     objective:
-      'Monitor Thana CCTV, verify leaked audio tapes to expose real culprits vs AI deepfakes, and stamp verified evidence into the Boithok log.',
+      'Monitor Thana CCTV, verify leaked audio tapes (including delayed kill reports) to expose real culprits vs AI deepfakes, and stamp verified evidence.',
   },
   journalist: {
     title: 'Press Journalist',
@@ -49,23 +50,31 @@ export const ROLE_METADATA: Record<RoleId, RoleMeta> = {
     faction: 'coalition',
     color: '#10b981',
     objective:
-      'Launch Civic Rallies to block Chada extortion in your zone and pull Bazaar Inflation down.',
+      'Launch Civic Rallies to block Chada/Obrodh, clear Curfew Heat inside your zone, and pull Bazaar Inflation down.',
   },
-  sleeper: {
-    title: 'Banned Sleeper',
-    banglaTitle: 'গুপ্ত স্লিপার',
+  sheikh_hasina: {
+    title: 'Sheikh Hasina (Apa)',
+    banglaTitle: 'শেখ হাসিনা (আপা)',
     faction: 'underground',
     color: '#ef4444',
     objective:
-      'Trigger sabotages, use Storm Vents, and push Return Panic to 100% without getting caught.',
+      'Eliminate rivals, command Blackouts/Arson, trigger TV Unnoyon Broadcasts or False Case frame-jobs, and reach parity or 100% Return Panic.',
   },
-  handler: {
-    title: 'Cross-Border Handler',
-    banglaTitle: 'সীমান্ত হ্যান্ডলার',
+  chhatra_league: {
+    title: 'Chhatra League',
+    banglaTitle: 'নিষিদ্ধ ছাত্রলীগ',
+    faction: 'underground',
+    color: '#dc2626',
+    objective:
+      'Use Street Mob Adrenaline, eliminate targets, barricade interactables or shove Coalition players with Obrodh, and trigger Bus Arson.',
+  },
+  pm_modi: {
+    title: 'PM Modi',
+    banglaTitle: 'দিল্লির বিশেষ দূত (মোদি)',
     faction: 'underground',
     color: '#e11d48',
     objective:
-      'Fund underground operations with offshore bKash transfers—bribe targets to spike Return Panic or fast-track your Sleeper teammate.',
+      'Use VIP Transit Clearance, Backchannel Wires, and Diplomatic Leverage (Supply Squeeze / Grid Hold) while eliminating targets from the shadows.',
   },
   muscle: {
     title: 'Stand-Baji Muscle',
@@ -86,8 +95,28 @@ export function isCoalitionRole(role: RoleId): boolean {
   );
 }
 
-export function isUndergroundRole(role: RoleId): boolean {
-  return role === 'sleeper' || role === 'handler';
+export function isImpostorRole(role: RoleId): boolean {
+  return (
+    role === 'sheikh_hasina' ||
+    role === 'chhatra_league' ||
+    role === 'pm_modi'
+  );
+}
+
+export const isUndergroundRole = isImpostorRole;
+
+export function isGhost(player: {
+  isDetained: boolean;
+  isKilled?: boolean;
+}): boolean {
+  return Boolean(player.isDetained || player.isKilled);
+}
+
+export function isAlive(player: {
+  isDetained: boolean;
+  isKilled?: boolean;
+}): boolean {
+  return !isGhost(player);
 }
 
 export const MUSCLE_WEALTH_TARGET_TK = 5000;
@@ -96,7 +125,7 @@ export const ROLE_REVEAL_DURATION_MS = 5000;
 export interface RoleAssignedPayload {
   role: RoleId;
   teammates: Array<{ sessionId: string; name: string }>;
-  sleeperCount: number;
+  impostorCount: number;
   muscleCount: number;
 }
 
@@ -108,6 +137,7 @@ export interface MatchEndedPlayer {
   role: RoleId;
   walletTk: number;
   isDetained: boolean;
+  isKilled?: boolean;
 }
 
 export interface MatchEndedPayload {
@@ -129,6 +159,7 @@ export interface MatchErrorPayload {
 export interface WinCheckPlayer {
   role: RoleId;
   isDetained: boolean;
+  isKilled?: boolean;
   walletTk: number;
 }
 
@@ -147,19 +178,23 @@ export interface WinResult {
 
 /**
  * Deterministically shuffles session IDs using Fisher-Yates + provided RNG
- * and assigns match roles:
- * - 2 players: 1 handler, 1 db_inspector
- * - 3 players: 1 handler, 1 journalist, 1 muscle
- * - 4 players: 1 sleeper, 1 db_inspector, 1 journalist, 1 muscle
- * - 5 players: 1 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead
- * - 6 players: 1 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead, 1 muscle
- * - 7-8 players: 1 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead, 1 muscle, remaining citizen
- * - 9-10 players: 2 sleeper, 1 handler, 1 db_inspector, 1 journalist, 1 student_lead, 1 muscle, remaining citizen
+ * and assigns match roles for 5–12 players:
+ * - 5 players (1 Imp): sheikh_hasina, db_inspector, journalist, student_lead, citizen
+ * - 6 players (1 Imp): sheikh_hasina, db_inspector, journalist, student_lead, muscle, citizen
+ * - 7–9 players (2 Imps): sheikh_hasina, chhatra_league, db_inspector, journalist, student_lead, muscle, remaining citizen
+ * - 10–12 players (3 Imps): sheikh_hasina, chhatra_league, pm_modi, db_inspector, journalist, student_lead, muscle, remaining citizen
  */
 export function assignMatchRoles(
   sessionIds: readonly string[],
   rng: () => number = Math.random,
 ): Map<string, RoleId> {
+  const count = sessionIds.length;
+  if (count < 5 || count > 12) {
+    throw new RangeError(
+      `assignMatchRoles requires 5 to 12 players (received ${count}).`,
+    );
+  }
+
   const pool = [...sessionIds];
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -169,31 +204,29 @@ export function assignMatchRoles(
     pool[clampedJ] = tmp;
   }
 
-  const count = pool.length;
   let roleList: RoleId[];
-  if (count === 0) {
-    roleList = [];
-  } else if (count === 1) {
-    roleList = ['citizen'];
-  } else if (count === 2) {
-    roleList = ['handler', 'db_inspector'];
-  } else if (count === 3) {
-    roleList = ['handler', 'journalist', 'muscle'];
-  } else if (count === 4) {
-    roleList = ['sleeper', 'db_inspector', 'journalist', 'muscle'];
-  } else if (count === 5) {
+  if (count === 5) {
     roleList = [
-      'sleeper',
-      'handler',
+      'sheikh_hasina',
       'db_inspector',
       'journalist',
       'student_lead',
+      'citizen',
     ];
-  } else if (count >= 9) {
+  } else if (count === 6) {
     roleList = [
-      'sleeper',
-      'sleeper',
-      'handler',
+      'sheikh_hasina',
+      'db_inspector',
+      'journalist',
+      'student_lead',
+      'muscle',
+      'citizen',
+    ];
+  } else if (count >= 10) {
+    roleList = [
+      'sheikh_hasina',
+      'chhatra_league',
+      'pm_modi',
       'db_inspector',
       'journalist',
       'student_lead',
@@ -201,8 +234,8 @@ export function assignMatchRoles(
     ];
   } else {
     roleList = [
-      'sleeper',
-      'handler',
+      'sheikh_hasina',
+      'chhatra_league',
       'db_inspector',
       'journalist',
       'student_lead',
@@ -221,7 +254,12 @@ export function assignMatchRoles(
 export const assignPhase1Roles = assignMatchRoles;
 
 /**
- * Evaluates authoritative win conditions during active match phases.
+ * Evaluates authoritative win conditions during active match phases in strict priority order:
+ * 1. coalition — civic_stability (100%)
+ * 2. underground — return_panic (100%)
+ * 3. coalition — impostors_detained (0 active impostors)
+ * 4. underground — impostor_parity (activeImpostors >= aliveNonImpostors)
+ * 5. syndicate — muscle_wealth (alive muscle >= wealth target)
  */
 export function evaluateWinCondition(input: WinCheckInput): WinResult | null {
   if (input.phase === 'lobby' || input.phase === 'ended') {
@@ -236,11 +274,25 @@ export function evaluateWinCondition(input: WinCheckInput): WinResult | null {
     return { winnerFaction: 'underground', winReason: 'return_panic' };
   }
 
-  const activeUnderground = input.players.filter(
-    (p) => isUndergroundRole(p.role) && !p.isDetained,
-  ).length;
-  if (activeUnderground === 0) {
-    return { winnerFaction: 'coalition', winReason: 'sleepers_detained' };
+  let activeImpostors = 0;
+  let aliveNonImpostors = 0;
+  for (const p of input.players) {
+    if (!isAlive(p)) {
+      continue;
+    }
+    if (isImpostorRole(p.role)) {
+      activeImpostors += 1;
+    } else {
+      aliveNonImpostors += 1;
+    }
+  }
+
+  if (activeImpostors === 0) {
+    return { winnerFaction: 'coalition', winReason: 'impostors_detained' };
+  }
+
+  if (activeImpostors > 0 && activeImpostors >= aliveNonImpostors) {
+    return { winnerFaction: 'underground', winReason: 'impostor_parity' };
   }
 
   const wealthTarget =
@@ -250,7 +302,7 @@ export function evaluateWinCondition(input: WinCheckInput): WinResult | null {
       : MUSCLE_WEALTH_TARGET_TK;
 
   const wealthyMuscle = input.players.some(
-    (p) => p.role === 'muscle' && !p.isDetained && p.walletTk >= wealthTarget,
+    (p) => p.role === 'muscle' && isAlive(p) && p.walletTk >= wealthTarget,
   );
   if (wealthyMuscle) {
     return { winnerFaction: 'syndicate', winReason: 'muscle_wealth' };

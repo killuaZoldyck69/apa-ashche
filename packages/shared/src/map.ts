@@ -52,6 +52,8 @@ export const SHAHBAGH_SPAWN_POINTS: readonly { x: number; y: number }[] = [
   shiftCore(1112, 1064),
   shiftCore(1200, 956),
   shiftCore(1200, 1284),
+  shiftCore(1140, 990),
+  shiftCore(1260, 1250),
 ] as const;
 
 export interface ZoneRect {
@@ -179,6 +181,7 @@ export type InteractableKind =
   | 'bell'
   | 'vent'
   | 'chada'
+  | 'sabotage'
   | 'cctv'
   | 'transit'
   | 'public_toilet';
@@ -1444,7 +1447,7 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     id: 'bus_arson_spot',
     zoneId: 'bus_stand',
     label: 'Defuse BRTC Bus',
-    kind: 'chada',
+    kind: 'sabotage',
     x: 2032 + CORE_OFFSET_X,
     y: 1004 + CORE_OFFSET_Y,
     radius: 95,

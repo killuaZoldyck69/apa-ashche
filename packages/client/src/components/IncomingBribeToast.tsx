@@ -1,4 +1,4 @@
-import { HANDLER_CONFIG } from '@apa-ashche/shared';
+import { PM_MODI_CONFIG } from '@apa-ashche/shared';
 import { Check, Smartphone, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
@@ -23,7 +23,7 @@ export function IncomingBribeToast() {
   const secondsLeft = Math.max(0, Math.ceil(remainingMs / 1000));
   const pct = Math.max(
     0,
-    Math.min(100, (remainingMs / HANDLER_CONFIG.OFFER_EXPIRES_MS) * 100),
+    Math.min(100, (remainingMs / PM_MODI_CONFIG.OFFER_EXPIRES_MS) * 100),
   );
 
   return (
@@ -54,7 +54,7 @@ export function IncomingBribeToast() {
           <p className="text-xs font-bold text-slate-800">
             From: <span className="text-[#e2136e]">Anonymous Offshore Account</span>{' '}
             — Accepting adds +৳{offer.amountTk} to your wallet (+
-            {HANDLER_CONFIG.BRIBE_PANIC_DELTA}% Return Panic).
+            {PM_MODI_CONFIG.BRIBE_PANIC_DELTA}% Return Panic).
           </p>
           <div className="mt-2.5 flex gap-2">
             <button

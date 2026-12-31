@@ -228,6 +228,21 @@ export function playEjectionSiren(): void {
   playTone(620, 260, 'sine', 0.06, 480);
 }
 
+export function playKillCommotion(loud: boolean): void {
+  const peak = loud ? 0.14 : 0.08;
+  playTone(loud ? 110 : 140, loud ? 220 : 140, 'sawtooth', peak, 0, 42);
+  playTone(loud ? 520 : 420, 95, 'square', peak * 0.55, 25, 190);
+  if (loud) {
+    playTone(88, 260, 'triangle', 0.12, 90, 38);
+  }
+}
+
+export function playBreakingNewsSting(): void {
+  playTone(659.25, 100, 'square', 0.06, 0);
+  playTone(783.99, 100, 'square', 0.06, 90);
+  playTone(1046.5, 220, 'triangle', 0.08, 180);
+}
+
 /**
  * Subtle ~2.2s bandpass-filtered noise swell mimicking a passing Dhaka MRT-6 train.
  * Respects persistent mute & volume settings cleanly.

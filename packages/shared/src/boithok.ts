@@ -1,4 +1,5 @@
 import type { HatId } from './cosmetics.js';
+import type { ZoneId } from './map.js';
 
 export const BOITHOK_CONFIG = {
   CALL_COOLDOWN_MS: 25_000,
@@ -36,6 +37,9 @@ export type EjectionOutcome = 'detained' | 'skipped' | 'tie';
 export interface BoithokStartedPayload {
   callerId: string;
   callerName: string;
+  reason: 'bell' | 'body';
+  victimName?: string;
+  zoneId?: ZoneId;
   votingOpenAt: number;
   endsAt: number;
 }
@@ -55,8 +59,8 @@ export interface EjectionResultPayload {
   targetName?: string;
   targetColor?: string;
   targetHat?: HatId;
-  wasSleeper?: boolean;
-  remainingSleepers: number;
+  wasImpostor?: boolean;
+  remainingImpostors: number;
   qualityArrestTriggered: boolean;
   panicBefore: number;
   panicAfter: number;

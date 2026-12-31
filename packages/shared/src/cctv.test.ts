@@ -32,7 +32,7 @@ test('stepDescoPower drains with viewers, recharges idle, zeroes on blackout, an
 });
 
 test('buildSuspectVoiceprintPool returns culprit + 1 decoy, shuffled deterministically', () => {
-  const culprit = { sessionId: 's1', name: 'Sleeper', color: '#ef4444' };
+  const culprit = { sessionId: 's1', name: 'Hasina', color: '#ef4444' };
   const players = [
     culprit,
     { sessionId: 's2', name: 'Rahim', color: '#22c55e' },
@@ -41,16 +41,16 @@ test('buildSuspectVoiceprintPool returns culprit + 1 decoy, shuffled determinist
 
   const poolFirst = buildSuspectVoiceprintPool(culprit, players, () => 0.1);
   assert.equal(poolFirst.length, 2);
-  assert.equal(poolFirst[0].name, 'Sleeper');
+  assert.equal(poolFirst[0].name, 'Hasina');
   assert.equal(poolFirst[1].name, 'Rahim');
 
   const poolSecond = buildSuspectVoiceprintPool(culprit, players, () => 0.9);
   assert.equal(poolSecond.length, 2);
   assert.equal(poolSecond[0].name, 'Karim');
-  assert.equal(poolSecond[1].name, 'Sleeper');
+  assert.equal(poolSecond[1].name, 'Hasina');
 
   const soloPool = buildSuspectVoiceprintPool(culprit, [culprit], () => 0.5);
-  assert.deepEqual(soloPool, [{ name: 'Sleeper', color: '#ef4444' }]);
+  assert.deepEqual(soloPool, [{ name: 'Hasina', color: '#ef4444' }]);
 });
 
 test('isFrequencyMatched checks tolerance bounds and rejects non-finite inputs', () => {

@@ -1,3 +1,4 @@
+import type { RoleId } from './index.js';
 import {
   INTERACTABLES,
   type InteractableDef,
@@ -137,6 +138,90 @@ export const ACTION_COOLDOWNS_MS = {
   CHADA: 18_000,
   BUS_ARSON_DURATION: 35_000,
 } as const;
+
+export interface KillScalingTier {
+  startLockMs: number;
+  postBoithokLockMs: number;
+  hasinaCdMs: number;
+  chhatraLeagueCdMs: number;
+  pmModiCdMs: number;
+  teamStaggerMs: number;
+}
+
+export const KILL_CONFIG = {
+  KILL_RADIUS_PX: 110,
+  REPORT_RADIUS_PX: 130,
+  PANIC_ON_BODY_REPORT: 5,
+  FOOTPRINT_DURATION_MS: 6_000,
+  DELAYED_KILL_TAPE_MS: 15_000,
+  POST_SABOTAGE_GRACE_MS: 15_000,
+  COMMOTION_RADIUS_DEFAULT_PX: 550,
+  COMMOTION_RADIUS_CL_PX: 750,
+  SCALING: {
+    SMALL: {
+      startLockMs: 18_000,
+      postBoithokLockMs: 15_000,
+      hasinaCdMs: 28_000,
+      chhatraLeagueCdMs: 28_000,
+      pmModiCdMs: 28_000,
+      teamStaggerMs: 0,
+    },
+    MEDIUM: {
+      startLockMs: 22_000,
+      postBoithokLockMs: 18_000,
+      hasinaCdMs: 32_000,
+      chhatraLeagueCdMs: 30_000,
+      pmModiCdMs: 32_000,
+      teamStaggerMs: 8_000,
+    },
+    LARGE: {
+      startLockMs: 25_000,
+      postBoithokLockMs: 20_000,
+      hasinaCdMs: 38_000,
+      chhatraLeagueCdMs: 35_000,
+      pmModiCdMs: 42_000,
+      teamStaggerMs: 10_000,
+    },
+  },
+} as const;
+
+export function getKillScaling(playerCount: number): KillScalingTier {
+  if (playerCount >= 10) {
+    return KILL_CONFIG.SCALING.LARGE;
+  }
+  if (playerCount >= 7) {
+    return KILL_CONFIG.SCALING.MEDIUM;
+  }
+  return KILL_CONFIG.SCALING.SMALL;
+}
+
+export function getRoleKillCooldownMs(role: RoleId, playerCount: number): number {
+  const tier = getKillScaling(playerCount);
+  if (role === 'chhatra_league') {
+    return tier.chhatraLeagueCdMs;
+  }
+  if (role === 'pm_modi') {
+    return tier.pmModiCdMs;
+  }
+  return tier.hasinaCdMs;
+}
+
+export function computeStaggeredKillReadyAt(
+  existingReadyAtMs: number,
+  nowMs: number,
+  staggerMs: number,
+): number {
+  const safeExisting = Number.isFinite(existingReadyAtMs) ? existingReadyAtMs : 0;
+  const safeNow = Number.isFinite(nowMs) ? nowMs : 0;
+  const safeStagger = Number.isFinite(staggerMs) && staggerMs > 0 ? staggerMs : 0;
+  return Math.max(safeExisting, safeNow + safeStagger);
+}
+
+export interface KillCooldownSyncPayload {
+  killReadyAtMs: number;
+  secondaryReadyAtMs: number;
+  secondaryUsesLeft: number;
+}
 
 export const CHADA_REWARDS = {
   BOOTH_SKIM: 850,
