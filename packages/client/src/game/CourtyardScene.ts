@@ -10,6 +10,8 @@ import {
   MAP_BOUNDS,
   PATROL_CONFIG,
   PATROL_WAYPOINTS,
+  SABOTAGE_CONFIG,
+  SABOTAGE_DEFINITIONS,
   SHAHBAGH_SPAWN,
   WALL_RECTS,
   ZONE_RECTS,
@@ -199,6 +201,7 @@ export class CourtyardScene extends Phaser.Scene {
   private rallyLabelText: Phaser.GameObjects.Text | null = null;
   private cctvLedGraphics: Phaser.GameObjects.Graphics | null = null;
   private taskBeaconGraphics: Phaser.GameObjects.Graphics | null = null;
+  private floodGraphics: Phaser.GameObjects.Graphics | null = null;
   private footprintGraphics: Phaser.GameObjects.Graphics | null = null;
   private obrodhGraphics: Phaser.GameObjects.Graphics | null = null;
   private slipGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -285,6 +288,7 @@ export class CourtyardScene extends Phaser.Scene {
   private boomGateController: BoomGateController | null = null;
   private transitToiletController: TransitAndToiletController | null = null;
   private lastArrivalSeq = 0;
+  private lastVentPuffSeq = 0;
   private wallCameraCoords: Array<{ x: number; y: number }> = [];
   private debugCleanup: (() => void) | null = null;
   private isShuttingDown = false;
@@ -527,6 +531,9 @@ export class CourtyardScene extends Phaser.Scene {
 
     this.taskBeaconGraphics = this.add.graphics();
     this.taskBeaconGraphics.setDepth(4.6);
+
+    this.floodGraphics = this.add.graphics();
+    this.floodGraphics.setDepth(4.5);
 
     this.footprintGraphics = this.add.graphics();
     this.footprintGraphics.setDepth(5.2);
@@ -1393,6 +1400,11 @@ export class CourtyardScene extends Phaser.Scene {
       { x: wardZ.x + wardZ.w - 46, y: wardZ.y + 34 },
       { x: secZ.x + secZ.w - 46, y: secZ.y + 34 },
       { x: busZ.x + busZ.w - 46, y: busZ.y + 34 },
+      // 4 outer gateway cameras (Page 2 CCTV: Airport, Sadarghat, Rooppur, Tongi)
+      { x: getZoneMeta('hsia_airport').x + 120, y: getZoneMeta('hsia_airport').y + 84 },
+      { x: getZoneMeta('sadarghat').x + 160, y: getZoneMeta('sadarghat').y + 92 },
+      { x: getZoneMeta('rooppur_atomic').x + 180, y: getZoneMeta('rooppur_atomic').y + 110 },
+      { x: getZoneMeta('tongi_mazar_bosti').x + 140, y: getZoneMeta('tongi_mazar_bosti').y + 92 },
     ];
     this.wallCameraCoords = wallCameras;
     for (const cam of wallCameras) {
@@ -1953,8 +1965,11 @@ export class CourtyardScene extends Phaser.Scene {
         continue;
       }
       if (item.kind === 'task' && store.phase === 'street') {
-        const isBlackoutFix =
-          store.activeSabotage === 'desco_blackout' && item.id === 'desco_meter';
+        const activeFixIds =
+          store.activeSabotage !== ''
+            ? SABOTAGE_DEFINITIONS[store.activeSabotage].fixInteractableIds
+            : [];
+        const isSabotageFix = activeFixIds.includes(item.id);
         const isBazaarFix =
           store.activeBazaarEvent !== '' &&
           item.id === BAZAAR_EVENTS[store.activeBazaarEvent].interactableId;
@@ -1965,7 +1980,7 @@ export class CourtyardScene extends Phaser.Scene {
           store.taskSteps,
         );
         const isAssignedIncomplete = matchedTask !== undefined;
-        if (!isBlackoutFix && !isBazaarFix && !isAssignedIncomplete) {
+        if (!isSabotageFix && !isBazaarFix && !isAssignedIncomplete) {
           continue;
         }
       }
@@ -2301,6 +2316,32 @@ export class CourtyardScene extends Phaser.Scene {
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
         this.arsonGraphics.lineStyle(6, 0xef4444, 0.6 + pulse * 0.4);
         this.arsonGraphics.strokeCircle(ax, ay, 48 + pulse * 16);
+      } else if (activeSabotage === 'rooppur_grid_trip') {
+        // Pulsing cyan-red Cherenkov beacons over both Rooppur consoles
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
+        const color = Math.floor(time / 240) % 2 === 0 ? 0x06b6d4 : 0xef4444;
+        for (const id of ['rooppur_console_left', 'rooppur_console_right']) {
+          const item = getInteractableById(id);
+          if (!item) continue;
+          this.arsonGraphics.fillStyle(color, 0.18 + pulse * 0.14);
+          this.arsonGraphics.fillCircle(item.x, item.y, 44 + pulse * 16);
+          this.arsonGraphics.lineStyle(6, color, 0.7 + pulse * 0.3);
+          this.arsonGraphics.strokeCircle(item.x, item.y, 44 + pulse * 16);
+        }
+      } else if (activeSabotage === 'desco_blackout') {
+        const breaker = getInteractableById('desco_master_breaker');
+        if (breaker) {
+          const pulse = 0.5 + 0.5 * Math.sin(time * 0.012);
+          this.arsonGraphics.lineStyle(6, 0xfacc15, 0.65 + pulse * 0.35);
+          this.arsonGraphics.strokeCircle(breaker.x, breaker.y, 42 + pulse * 14);
+        }
+      } else if (activeSabotage === 'wasa_flood') {
+        const valve = getInteractableById('wasa_pressure_valve');
+        if (valve) {
+          const pulse = 0.5 + 0.5 * Math.sin(time * 0.01);
+          this.arsonGraphics.lineStyle(6, 0x38bdf8, 0.65 + pulse * 0.35);
+          this.arsonGraphics.strokeCircle(valve.x, valve.y, 42 + pulse * 14);
+        }
       }
     }
 
@@ -2355,6 +2396,7 @@ export class CourtyardScene extends Phaser.Scene {
     const {
       isMapOpen,
       isCctvOpen,
+      isRadarOpen,
       cctvViewerCount,
       activeModal,
       phase,
@@ -2364,12 +2406,15 @@ export class CourtyardScene extends Phaser.Scene {
       myHiddenInToiletId,
       lastTransitArrival,
       lastKillCommotion,
+      lastVentPuff,
+      activeSabotage,
     } = useGameStore.getState();
     const localIsGhost = localIsDetained || localIsKilled;
     const nowMs = Date.now();
     const canMove =
       !isMapOpen &&
       !isCctvOpen &&
+      !isRadarOpen &&
       activeModal === null &&
       myHiddenInToiletId === '' &&
       curfewFrozenUntil <= nowMs &&
@@ -2396,6 +2441,58 @@ export class CourtyardScene extends Phaser.Scene {
         camView.x + camView.width / 2,
         camView.y + camView.height / 2,
       );
+    }
+
+    // React to Storm Vent smoke puffs at origin & destination (Spec 012 culled)
+    if (lastVentPuff && lastVentPuff.seq !== this.lastVentPuffSeq) {
+      this.lastVentPuffSeq = lastVentPuff.seq;
+      for (const pt of [
+        { x: lastVentPuff.fromX, y: lastVentPuff.fromY },
+        { x: lastVentPuff.toX, y: lastVentPuff.toY },
+      ]) {
+        if (!isRectInView({ x: pt.x - 60, y: pt.y - 60, w: 120, h: 120 })) continue;
+        const puff = this.add.graphics();
+        puff.setPosition(pt.x, pt.y);
+        puff.setDepth(15);
+        puff.fillStyle(0x94a3b8, 0.72);
+        puff.fillCircle(0, 0, 22);
+        puff.fillStyle(0xe2e8f0, 0.55);
+        puff.fillCircle(-12, -8, 14);
+        puff.fillCircle(12, 6, 15);
+        this.tweens.add({
+          targets: puff,
+          scaleX: 2.1,
+          scaleY: 2.1,
+          alpha: 0,
+          duration: 520,
+          onComplete: () => puff.destroy(),
+        });
+      }
+    }
+
+    // Procedural WASA flood puddle ripples across flooded zones (Depth 4.5, Spec 012 culled)
+    if (this.floodGraphics) {
+      this.floodGraphics.clear();
+      if (phase === 'street' && activeSabotage === 'wasa_flood') {
+        const wave = Math.sin(time * 0.004);
+        for (const zId of SABOTAGE_CONFIG.FLOODED_ZONES) {
+          const z = getZoneMeta(zId);
+          if (!isRectInView(z)) continue;
+          this.floodGraphics.fillStyle(0x0369a1, 0.14);
+          this.floodGraphics.fillRect(z.x + 12, z.y + 12, z.w - 24, z.h - 24);
+          this.floodGraphics.lineStyle(3, 0x7dd3fc, 0.34);
+          const cols = 3;
+          const rows = 2;
+          for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
+              const px = z.x + z.w * ((c + 0.5) / cols) + wave * 12 * (r % 2 === 0 ? 1 : -1);
+              const py = z.y + z.h * ((r + 0.5) / rows);
+              if (!isRectInView({ x: px - 60, y: py - 30, w: 120, h: 60 })) continue;
+              this.floodGraphics.strokeEllipse(px, py, 86 + wave * 14, 28 + wave * 4);
+            }
+          }
+        }
+      }
     }
 
     // React to Kill Commotion (spatial SFX + shockwave ring; no killer ID)
@@ -3603,6 +3700,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.footprintGraphics = null;
     this.taskBeaconGraphics?.destroy();
     this.taskBeaconGraphics = null;
+    this.floodGraphics?.destroy();
+    this.floodGraphics = null;
     this.obrodhGraphics?.destroy();
     this.obrodhGraphics = null;
     this.slipGraphics?.destroy();

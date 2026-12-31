@@ -20,7 +20,9 @@ import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
+import { RooppurGridTripModal } from './RooppurGridTripModal';
 import { TcbOilModal } from './TcbOilModal';
+import { WasaFloodFixModal } from './WasaFloodFixModal';
 import { AuditStampTemplate } from './templates/AuditStampTemplate';
 import { ChoiceDialogueTemplate } from './templates/ChoiceDialogueTemplate';
 import { ClearSweepTemplate } from './templates/ClearSweepTemplate';
@@ -80,6 +82,14 @@ export function TaskModalHost() {
       return <TongiMazarCandleModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
+    case 'desco_blackout_fix':
+      return <DescoKeypadModal mode="blackout" />;
+    case 'rooppur_left':
+      return <RooppurGridTripModal side="left" />;
+    case 'rooppur_right':
+      return <RooppurGridTripModal side="right" />;
+    case 'wasa_flood_fix':
+      return <WasaFloodFixModal />;
     case 'sabotage_menu':
       return <SabotageMenu />;
     case 'wardrobe':

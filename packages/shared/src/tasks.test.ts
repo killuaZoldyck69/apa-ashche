@@ -258,6 +258,35 @@ test('All 3 chain tasks have 3 walkable, collision-free steps and valid step hel
   assert.equal(doneMatch, undefined);
 });
 
+test('cant_admin_radar, vent_sadarghat, and vent_wasa are inside zones, collision-free, and well-spaced', () => {
+  const clearance = 22;
+  for (const id of ['cant_admin_radar', 'vent_sadarghat', 'vent_wasa'] as const) {
+    const item = getInteractableById(id);
+    assert.ok(item, `Missing interactable ${id}`);
+    const z = getZoneMeta(item.zoneId);
+    assert.ok(
+      item.x >= z.x + clearance &&
+        item.x <= z.x + z.w - clearance &&
+        item.y >= z.y + clearance &&
+        item.y <= z.y + z.h - clearance,
+      `${id} outside ${item.zoneId} bounds`,
+    );
+    const resolved = resolveCircleWallCollisions(item.x, item.y, clearance, COLLISION_RECTS);
+    assert.ok(
+      Math.hypot(resolved.x - item.x, resolved.y - item.y) < 1e-6,
+      `${id} overlaps COLLISION_RECTS -> (${resolved.x.toFixed(1)}, ${resolved.y.toFixed(1)})`,
+    );
+    for (const other of INTERACTABLES) {
+      if (other.id === item.id || other.zoneId !== item.zoneId) continue;
+      const dist = Math.hypot(other.x - item.x, other.y - item.y);
+      assert.ok(
+        dist >= 80,
+        `${id} too close (${dist.toFixed(1)}px) to sibling ${other.id}`,
+      );
+    }
+  }
+});
+
 test('Special task metadata invariants (minDurationMs & descoPowerDelta)', () => {
   assert.equal(TASK_DEFINITIONS.deliver_tcb_oil.minDurationMs, 2_200);
   assert.equal(TASK_DEFINITIONS.swipe_family_card.minDurationMs, 450);

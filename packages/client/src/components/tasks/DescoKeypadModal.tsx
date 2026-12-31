@@ -7,19 +7,21 @@ import {
   playTaskSuccess,
 } from '../../utils/soundboard';
 
-export function DescoKeypadModal() {
-  const activeSabotage = useGameStore((s) => s.activeSabotage);
+export function DescoKeypadModal({ mode = 'task' }: { mode?: 'task' | 'blackout' }) {
   const activeTaskToken = useGameStore((s) => s.activeTaskToken);
+  const activeSabotageToken = useGameStore((s) => s.activeSabotageToken);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const completeTask = useGameStore((s) => s.completeTask);
   const resolveSabotage = useGameStore((s) => s.resolveSabotage);
 
-  const isBlackout = activeSabotage === 'desco_blackout';
+  const isBlackout = mode === 'blackout';
   const fallbackToken = useMemo(
     () => String(Math.floor(100000 + Math.random() * 900000)),
     [],
   );
-  const targetToken = !isBlackout && activeTaskToken ? activeTaskToken : fallbackToken;
+  const targetToken = isBlackout
+    ? activeSabotageToken ?? fallbackToken
+    : activeTaskToken ?? fallbackToken;
 
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
@@ -32,7 +34,7 @@ export function DescoKeypadModal() {
       setSuccess(true);
       setError(false);
       if (isBlackout) {
-        resolveSabotage('desco_blackout');
+        resolveSabotage('desco_blackout', value);
       } else {
         completeTask('desco_recharge', value);
       }
@@ -82,10 +84,10 @@ export function DescoKeypadModal() {
             <Zap className="h-6 w-6 fill-current" />
             <div>
               <h2 className="font-display text-xl font-bold leading-none">
-                DESCO Prepaid Meter
+                {isBlackout ? 'DESCO Master Breaker' : 'DESCO Prepaid Meter'}
               </h2>
               <p className="font-bangla text-xs font-bold">
-                ডেসকো প্রিপেইড মিটার
+                {isBlackout ? 'ডেসকো মেইন ব্রেকার রিসেট' : 'ডেসকো প্রিপেইড মিটার'}
               </p>
             </div>
           </div>

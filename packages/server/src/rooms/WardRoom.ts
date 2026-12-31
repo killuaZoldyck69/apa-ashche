@@ -25,13 +25,15 @@ import {
   RECONNECT_CONFIG,
   ROLE_REVEAL_DURATION_MS,
   ROOM_CONSTANTS,
+  SABOTAGE_CONFIG,
+  SABOTAGE_DEFINITIONS,
   SERVER_MESSAGES,
   SHAHBAGH_SPAWN,
   SHAHBAGH_SPAWN_POINTS,
   TASK_DEFINITIONS,
   TOILET_CONFIG,
   TRANSIT_CONFIG,
-  VENT_CYCLE,
+  VENT_ADJACENCY,
   assignMatchRoles,
   assignMatchTasks,
   buildSuspectVoiceprintPool,
@@ -44,7 +46,6 @@ import {
   getInflationPanicDriftPerSec,
   getInteractableById,
   getKillScaling,
-  getNextVentId,
   getRoleKillCooldownMs,
   getTaskTargetInteractableId,
   getTransitStationById,
@@ -52,6 +53,7 @@ import {
   getZoneMeta,
   isAlive,
   isCoalitionRole,
+  isFloodedZone,
   isFrequencyMatched,
   isGhost,
   isImpostorRole,
@@ -99,17 +101,23 @@ import {
   type MatchSettings,
   type ModiStateSyncPayload,
   type MoveInputPayload,
+  type RadarSnapshotPayload,
+  type RadarStatePayload,
+  type RadarZoneCount,
   type ReportBodyPayload,
   type ResolveSabotagePayload,
   type RespondBkashBribePayload,
   type RoleAssignedPayload,
   type RoleId,
+  type RooppurLatchPayload,
+  type SabotageFixReadyPayload,
   type SabotageKind,
   type SendBkashBribePayload,
   type SendBoithokChatPayload,
   type SetCosmeticsPayload,
   type StampEvidencePayload,
   type StampedEvidenceItem,
+  type StartSabotageFixPayload,
   type StartTaskPayload,
   type SuspectVoiceprint,
   type TapeEventKind,
@@ -125,6 +133,7 @@ import {
   type UseHasinaGaslightPayload,
   type UseModiLeveragePayload,
   type UseVentPayload,
+  type VentPuffPayload,
   type VerifyAudioTapePayload,
   type WinReason,
   type ZoneId,
@@ -172,6 +181,19 @@ export const ObrodhSlipState = schema(
 
 export type ObrodhSlipState = SchemaType<typeof ObrodhSlipState>;
 
+export const TransitLogEntry = schema(
+  {
+    id: t.string().default(''),
+    network: t.string<TransitNetwork>().default('mrt6'),
+    fromZoneId: t.string<ZoneId>().default('shahbagh'),
+    toZoneId: t.string<ZoneId>().default('high_court'),
+    departedAtMs: t.number().default(0),
+  },
+  'TransitLogEntry',
+);
+
+export type TransitLogEntry = SchemaType<typeof TransitLogEntry>;
+
 export const PlayerState = schema(
   {
     sessionId: t.string().default(''),
@@ -189,6 +211,7 @@ export const PlayerState = schema(
     emergencyCallsLeft: t.number().default(BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER),
     isDisconnected: t.boolean().default(false),
     isWatchingCctv: t.boolean().default(false),
+    isWatchingRadar: t.boolean().default(false),
     hat: t.string<HatId>().default('none'),
     curfewFrozenUntil: t.number().default(0),
     hiddenInToiletId: t.string().default(''),
@@ -213,6 +236,7 @@ export const WardRoomState = schema(
     inflation: t.number().default(1.25),
     descoPower: t.number().default(100),
     cctvViewerCount: t.number().default(0),
+    radarViewerCount: t.number().default(0),
     rallyZoneId: t.string<ZoneId | ''>().default(''),
     rallyEndsAt: t.number().default(0),
     patrolActive: t.boolean().default(false),
@@ -224,6 +248,8 @@ export const WardRoomState = schema(
     activeSabotage: t.string<ActiveSabotage>().default(''),
     sabotageEndsAt: t.number().default(0),
     sabotageGraceUntilMs: t.number().default(0),
+    rooppurLeftLatchUntilMs: t.number().default(0),
+    rooppurRightLatchUntilMs: t.number().default(0),
     cctvScrambledUntilMs: t.number().default(0),
     activeObrodhInteractableId: t.string().default(''),
     obrodhExpiresAtMs: t.number().default(0),
@@ -244,6 +270,7 @@ export const WardRoomState = schema(
     players: t.map(PlayerState),
     bodies: t.map(DeadBodyState),
     obrodhSlips: t.map(ObrodhSlipState),
+    transitLogs: t.array(TransitLogEntry),
   },
   'WardRoomState',
 );
@@ -323,6 +350,14 @@ export class WardRoom extends Room<{
   private playerTaskSteps = new Map<string, Map<TaskId, number>>();
   private completedTasks = new Map<string, Set<TaskId>>();
   private activeTaskSessions = new Map<string, ActiveTaskSession>();
+  private activeSabotageSessions = new Map<
+    string,
+    { kind: SabotageKind; side?: 'left' | 'right'; startedAtMs: number; token?: string }
+  >();
+  private rooppurLeftLatchedBy = '';
+  private rooppurRightLatchedBy = '';
+  private lastRadarBroadcastAt = 0;
+  private transitLogCounter = 0;
   private playerCooldowns = new Map<string, CooldownSyncPayload>();
   private boithokVotes = new Map<string, string>();
   private lastChatAt = new Map<string, number>();
@@ -402,6 +437,7 @@ export class WardRoom extends Room<{
         !player ||
         player.isDisconnected ||
         player.isWatchingCctv ||
+        player.isWatchingRadar ||
         player.hiddenInToiletId !== '' ||
         player.curfewFrozenUntil > Date.now()
       ) {
@@ -431,6 +467,14 @@ export class WardRoom extends Room<{
 
     this.onMessage(CLIENT_MESSAGES.TRIGGER_SABOTAGE, (client, payload: unknown) => {
       this.handleTriggerSabotage(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.START_SABOTAGE_FIX, (client, payload: unknown) => {
+      this.handleStartSabotageFix(client, payload);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.ROOPPUR_LATCH_CONSOLE, (client, payload: unknown) => {
+      this.handleRooppurLatchConsole(client, payload);
     });
 
     this.onMessage(CLIENT_MESSAGES.RESOLVE_SABOTAGE, (client, payload: unknown) => {
@@ -496,6 +540,14 @@ export class WardRoom extends Room<{
 
     this.onMessage(CLIENT_MESSAGES.CLOSE_CCTV, (client) => {
       this.handleCloseCctv(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.OPEN_RADAR, (client) => {
+      this.handleOpenRadar(client);
+    });
+
+    this.onMessage(CLIENT_MESSAGES.CLOSE_RADAR, (client) => {
+      this.handleCloseRadar(client);
     });
 
     this.onMessage(CLIENT_MESSAGES.VERIFY_AUDIO_TAPE, (client, payload: unknown) => {
@@ -573,6 +625,7 @@ export class WardRoom extends Room<{
     player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
     player.isDisconnected = false;
     player.isWatchingCctv = false;
+    player.isWatchingRadar = false;
     player.hat = 'none';
     player.curfewFrozenUntil = 0;
     player.hiddenInToiletId = '';
@@ -809,7 +862,7 @@ export class WardRoom extends Room<{
       isDetained: player.isDetained,
       isKilled: player.isKilled,
       isDisconnected: player.isDisconnected,
-      isWatchingCctv: player.isWatchingCctv,
+      isWatchingCctv: player.isWatchingCctv || player.isWatchingRadar,
       hiddenInToiletId: player.hiddenInToiletId,
       curfewFrozenUntil: player.curfewFrozenUntil,
       now,
@@ -898,6 +951,21 @@ export class WardRoom extends Room<{
         y: dest.y,
       };
       this.broadcast(SERVER_MESSAGES.TRANSIT_ARRIVAL, arrival);
+
+      // Append strictly anonymous transit telemetry log entry (street phase only)
+      if (this.state.phase === 'street') {
+        this.transitLogCounter += 1;
+        const entry = new TransitLogEntry();
+        entry.id = `tr-${this.transitLogCounter}`;
+        entry.network = dest.network;
+        entry.fromZoneId = station.zoneId;
+        entry.toZoneId = dest.zoneId;
+        entry.departedAtMs = Date.now();
+        this.state.transitLogs.push(entry);
+        while (this.state.transitLogs.length > CCTV_CONFIG.MAX_TRANSIT_LOGS) {
+          this.state.transitLogs.shift();
+        }
+      }
     }, castMs);
 
     this.pendingTransit.set(client.sessionId, {
@@ -939,7 +1007,7 @@ export class WardRoom extends Room<{
       isDetained: player.isDetained,
       isKilled: player.isKilled,
       isDisconnected: player.isDisconnected,
-      isWatchingCctv: player.isWatchingCctv,
+      isWatchingCctv: player.isWatchingCctv || player.isWatchingRadar,
       hiddenInToiletId: player.hiddenInToiletId,
       curfewFrozenUntil: player.curfewFrozenUntil,
       hasPendingBoarding: this.pendingTransit.has(client.sessionId),
@@ -1184,6 +1252,117 @@ export class WardRoom extends Room<{
       const c = this.clients.find((cl) => cl.sessionId === sid);
       c?.send(SERVER_MESSAGES.CCTV_STATE, payload);
     }
+  }
+
+  private recountRadarViewers(): void {
+    let viewers = 0;
+    this.state.players.forEach((p) => {
+      if (p.isWatchingRadar && isAlive(p) && !p.isDisconnected) {
+        viewers += 1;
+      }
+    });
+    this.state.radarViewerCount = viewers;
+  }
+
+  private closeRadarForAll(reason?: string): void {
+    const affected: string[] = [];
+    this.state.players.forEach((p, sid) => {
+      if (p.isWatchingRadar) {
+        p.isWatchingRadar = false;
+        affected.push(sid);
+      }
+    });
+    this.state.radarViewerCount = 0;
+    const payload: RadarStatePayload = reason ? { isOpen: false, reason } : { isOpen: false };
+    for (const sid of affected) {
+      const c = this.clients.find((cl) => cl.sessionId === sid);
+      c?.send(SERVER_MESSAGES.RADAR_STATE, payload);
+    }
+  }
+
+  private pushRadarSnapshots(nowMs: number): void {
+    if (this.state.radarViewerCount <= 0) {
+      return;
+    }
+    const scrambled = this.state.cctvScrambledUntilMs > nowMs;
+    const payload: RadarSnapshotPayload = scrambled
+      ? { zones: [], scrambled: true }
+      : (() => {
+          const counts = new Map<ZoneId, number>();
+          this.state.players.forEach((p) => {
+            if (!isAlive(p) || p.isDisconnected || p.hiddenInToiletId !== '') {
+              return;
+            }
+            counts.set(p.currentZone, (counts.get(p.currentZone) ?? 0) + 1);
+          });
+          const zones: RadarZoneCount[] = [];
+          counts.forEach((count, zoneId) => {
+            if (count > 0) zones.push({ zoneId, count });
+          });
+          return { zones, scrambled: false };
+        })();
+
+    this.state.players.forEach((p, sid) => {
+      if (p.isWatchingRadar && isAlive(p) && !p.isDisconnected) {
+        const c = this.clients.find((cl) => cl.sessionId === sid);
+        c?.send(SERVER_MESSAGES.RADAR_SNAPSHOT, payload);
+      }
+    });
+  }
+
+  private handleOpenRadar(client: Client): void {
+    if (this.state.phase !== 'street') return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player || isGhost(player) || player.isDisconnected) return;
+    if (this.isCurfewFrozen(client, player)) return;
+
+    const station = getInteractableById('cant_admin_radar');
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.sendToast(client, 'Move closer to the Cantonment Zone Radar.', 'warning');
+      return;
+    }
+    if (this.state.activeSabotage === 'desco_blackout') {
+      this.sendToast(client, 'DESCO Blackout active — Radar offline!', 'danger');
+      return;
+    }
+    if (this.descoPowerExact < CCTV_CONFIG.MIN_POWER_TO_OPEN) {
+      this.sendToast(
+        client,
+        `DESCO Power too low (<${CCTV_CONFIG.MIN_POWER_TO_OPEN}%) to open Radar.`,
+        'warning',
+      );
+      return;
+    }
+
+    player.isWatchingRadar = true;
+    this.activeTaskSessions.delete(client.sessionId);
+    this.activeSabotageSessions.delete(client.sessionId);
+    this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
+    this.recountRadarViewers();
+    const openPayload: RadarStatePayload = { isOpen: true };
+    client.send(SERVER_MESSAGES.RADAR_STATE, openPayload);
+    this.pushRadarSnapshots(Date.now());
+  }
+
+  private handleCloseRadar(client: Client): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    if (player.isWatchingRadar) {
+      player.isWatchingRadar = false;
+      this.recountRadarViewers();
+    }
+    const closePayload: RadarStatePayload = { isOpen: false };
+    client.send(SERVER_MESSAGES.RADAR_STATE, closePayload);
+  }
+
+  private clearRooppurLatches(): void {
+    this.rooppurLeftLatchedBy = '';
+    this.rooppurRightLatchedBy = '';
+    this.state.rooppurLeftLatchUntilMs = 0;
+    this.state.rooppurRightLatchUntilMs = 0;
   }
 
   private sanitizeTape(tape: InternalTapeRecord): AudioTapeSummary {
@@ -1854,7 +2033,8 @@ export class WardRoom extends Room<{
       !player ||
       isGhost(player) ||
       player.isDisconnected ||
-      player.isWatchingCctv
+      player.isWatchingCctv ||
+      player.isWatchingRadar
     ) {
       return;
     }
@@ -1895,7 +2075,8 @@ export class WardRoom extends Room<{
       !player ||
       isGhost(player) ||
       player.isDisconnected ||
-      player.isWatchingCctv
+      player.isWatchingCctv ||
+      player.isWatchingRadar
     ) {
       return;
     }
@@ -2022,6 +2203,10 @@ export class WardRoom extends Room<{
     this.playerTaskSteps.clear();
     this.completedTasks.clear();
     this.activeTaskSessions.clear();
+    this.activeSabotageSessions.clear();
+    this.clearRooppurLatches();
+    this.state.transitLogs.clear();
+    this.transitLogCounter = 0;
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
     this.toiletPausedKillRemainingMs.clear();
@@ -2055,6 +2240,7 @@ export class WardRoom extends Room<{
       player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
       player.isDisconnected = false;
       player.isWatchingCctv = false;
+      player.isWatchingRadar = false;
       player.slowUntilMs = 0;
       player.adrenalineUntilMs = 0;
       player.footprintTrailUntilMs = 0;
@@ -2197,6 +2383,7 @@ export class WardRoom extends Room<{
       !player ||
       player.isDisconnected ||
       player.isWatchingCctv ||
+      player.isWatchingRadar ||
       player.hiddenInToiletId !== '' ||
       this.pendingTransit.has(client.sessionId)
     ) {
@@ -2270,6 +2457,7 @@ export class WardRoom extends Room<{
       !player ||
       player.isDisconnected ||
       player.isWatchingCctv ||
+      player.isWatchingRadar ||
       player.hiddenInToiletId !== ''
     ) {
       return;
@@ -2464,16 +2652,22 @@ export class WardRoom extends Room<{
     }
 
     const kind = (payload as Partial<TriggerSabotagePayload> | null)?.kind;
-    if (kind !== 'desco_blackout' && kind !== 'bus_arson') {
+    if (
+      kind !== 'desco_blackout' &&
+      kind !== 'bus_arson' &&
+      kind !== 'rooppur_grid_trip' &&
+      kind !== 'wasa_flood'
+    ) {
       return;
     }
 
+    const def = SABOTAGE_DEFINITIONS[kind];
     const hasinaAlive = this.isImpostorActive('sheikh_hasina');
     const clAlive = this.isImpostorActive('chhatra_league');
-    if (role === 'chhatra_league' && kind === 'desco_blackout' && hasinaAlive) {
+    if (role === 'chhatra_league' && !def.isStreetSabotage && hasinaAlive) {
       this.sendToast(
         client,
-        'Only Sheikh Hasina can trigger DESCO Blackout while active.',
+        'Only Sheikh Hasina can trigger grid sabotages while active.',
         'warning',
       );
       return;
@@ -2508,37 +2702,41 @@ export class WardRoom extends Room<{
 
     cooldowns.sabotageReadyAt = now + this.state.sabotageCooldownSec * 1000;
     this.sendCooldownSync(client);
+    this.activeSabotageSessions.clear();
+    this.clearRooppurLatches();
+
+    // Clear Obrodh barricade if it sits on any fix console for this sabotage
+    if (def.fixInteractableIds.includes(this.state.activeObrodhInteractableId)) {
+      this.state.activeObrodhInteractableId = '';
+      this.state.obrodhExpiresAtMs = 0;
+    }
+
+    const durationMs =
+      this.state.preset === 'turbo' ? def.turboDurationMs : def.durationMs;
 
     if (kind === 'desco_blackout') {
       this.state.activeSabotage = 'desco_blackout';
       this.state.sabotageEndsAt = 0;
-      if (this.state.activeObrodhInteractableId === 'desco_meter') {
-        this.state.activeObrodhInteractableId = '';
-        this.state.obrodhExpiresAtMs = 0;
-      }
       this.descoPowerExact = 0;
       this.state.descoPower = 0;
-      this.adjustReturnPanic(8);
+      this.adjustReturnPanic(def.triggerPanicDelta);
       this.markCurfewHeat(client.sessionId);
       this.closeCctvForAll('DESCO Blackout active');
+      this.closeRadarForAll('DESCO Blackout active');
       this.recordAuthenticTape(
         player,
         'desco_blackout',
         player.currentZone,
-        'Power grid breaker tripped — voice intercepted',
+        'DESCO HQ master breaker tripped — voice intercepted',
       );
       this.broadcastToast(
-        '⚡ DESCO Blackout! Recharge the meter at Karwan Bazar!',
+        '⚡ DESCO Blackout! Reset Master Breaker at DESCO HQ!',
         'danger',
       );
       this.checkAndHandleWin();
-    } else {
+    } else if (kind === 'bus_arson') {
       this.state.activeSabotage = 'bus_arson';
-      this.state.sabotageEndsAt = now + ACTION_COOLDOWNS_MS.BUS_ARSON_DURATION;
-      if (this.state.activeObrodhInteractableId === 'bus_arson_spot') {
-        this.state.activeObrodhInteractableId = '';
-        this.state.obrodhExpiresAtMs = 0;
-      }
+      this.state.sabotageEndsAt = now + durationMs;
       this.markCurfewHeat(client.sessionId);
       this.recordAuthenticTape(
         player,
@@ -2547,8 +2745,191 @@ export class WardRoom extends Room<{
         'Cocktail ignition order intercepted',
       );
       this.broadcastToast(
-        '🔥 Bus Stand Cocktail Arson! Defuse at Bus Stand in 35s!',
+        `🔥 Bus Stand Cocktail Arson! Defuse at Bus Stand in ${Math.round(durationMs / 1000)}s!`,
         'danger',
+      );
+    } else if (kind === 'rooppur_grid_trip') {
+      this.state.activeSabotage = 'rooppur_grid_trip';
+      this.state.sabotageEndsAt = now + durationMs;
+      this.markCurfewHeat(client.sessionId);
+      this.recordAuthenticTape(
+        player,
+        'rooppur_grid_trip',
+        'rooppur_atomic',
+        'Rooppur reactor scram signal intercepted',
+      );
+      this.broadcastToast(
+        `☢️ Rooppur Grid Trip! 2 players must latch BOTH Reactor Consoles in ${Math.round(durationMs / 1000)}s!`,
+        'danger',
+      );
+    } else {
+      this.state.activeSabotage = 'wasa_flood';
+      this.state.sabotageEndsAt = 0;
+      this.adjustReturnPanic(def.triggerPanicDelta);
+      this.markCurfewHeat(client.sessionId);
+      this.recordAuthenticTape(
+        player,
+        'wasa_flood',
+        'wasa_hq',
+        'WASA relief sluice jammed — drain flood alert',
+      );
+      this.broadcastToast(
+        '🌊 WASA Waterlogging Flood! Drain main valve at WASA HQ! Storm Vents flooded!',
+        'danger',
+      );
+      this.checkAndHandleWin();
+    }
+  }
+
+  private handleStartSabotageFix(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') return;
+    const player = this.state.players.get(client.sessionId);
+    if (
+      !player ||
+      isGhost(player) ||
+      player.isDisconnected ||
+      player.isWatchingCctv ||
+      player.isWatchingRadar ||
+      player.hiddenInToiletId !== '' ||
+      this.pendingTransit.has(client.sessionId)
+    ) {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) return;
+
+    const candidate = payload as Partial<StartSabotageFixPayload> | null;
+    const kind = candidate?.kind;
+    if (!kind || kind !== this.state.activeSabotage) return;
+
+    let side: 'left' | 'right' | undefined;
+    let targetId = '';
+    if (kind === 'desco_blackout') {
+      targetId = 'desco_master_breaker';
+    } else if (kind === 'bus_arson') {
+      targetId = 'bus_arson_spot';
+    } else if (kind === 'wasa_flood') {
+      targetId = 'wasa_pressure_valve';
+    } else if (kind === 'rooppur_grid_trip') {
+      side = candidate?.side;
+      if (side !== 'left' && side !== 'right') return;
+      targetId = side === 'left' ? 'rooppur_console_left' : 'rooppur_console_right';
+    } else {
+      return;
+    }
+
+    const station = getInteractableById(targetId);
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.sendToast(client, 'Move closer to the crisis console!', 'warning');
+      return;
+    }
+
+    const token =
+      kind === 'desco_blackout'
+        ? String(Math.floor(100000 + Math.random() * 900000))
+        : undefined;
+    this.activeTaskSessions.delete(client.sessionId);
+    this.activeSabotageSessions.set(client.sessionId, {
+      kind,
+      side,
+      startedAtMs: Date.now(),
+      token,
+    });
+    const ready: SabotageFixReadyPayload = {
+      kind,
+      ...(token ? { token } : {}),
+      ...(side ? { side } : {}),
+    };
+    client.send(SERVER_MESSAGES.SABOTAGE_FIX_READY, ready);
+  }
+
+  private handleRooppurLatchConsole(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'street') return;
+    if (this.state.activeSabotage !== 'rooppur_grid_trip') return;
+    const player = this.state.players.get(client.sessionId);
+    if (
+      !player ||
+      isGhost(player) ||
+      player.isDisconnected ||
+      player.isWatchingCctv ||
+      player.isWatchingRadar ||
+      player.hiddenInToiletId !== ''
+    ) {
+      return;
+    }
+    if (this.isCurfewFrozen(client, player)) return;
+
+    const side = (payload as Partial<RooppurLatchPayload> | null)?.side;
+    if (side !== 'left' && side !== 'right') return;
+
+    const session = this.activeSabotageSessions.get(client.sessionId);
+    if (
+      !session ||
+      session.kind !== 'rooppur_grid_trip' ||
+      session.side !== side
+    ) {
+      this.sendToast(client, 'Open the reactor console first!', 'warning');
+      return;
+    }
+
+    const now = Date.now();
+    if (now - session.startedAtMs < SABOTAGE_CONFIG.ROOPPUR_LATCH_MIN_MS) {
+      this.sendToast(client, 'Hold the breaker firmly to latch!', 'warning');
+      return;
+    }
+
+    const targetId = side === 'left' ? 'rooppur_console_left' : 'rooppur_console_right';
+    const station = getInteractableById(targetId);
+    if (
+      !station ||
+      !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
+    ) {
+      this.activeSabotageSessions.delete(client.sessionId);
+      this.sendToast(client, 'Move closer to the reactor console!', 'warning');
+      return;
+    }
+
+    this.activeSabotageSessions.delete(client.sessionId);
+    const latchUntil = now + SABOTAGE_CONFIG.ROOPPUR_LATCH_HOLD_MS;
+    if (side === 'left') {
+      this.rooppurLeftLatchedBy = client.sessionId;
+      this.state.rooppurLeftLatchUntilMs = latchUntil;
+    } else {
+      this.rooppurRightLatchedBy = client.sessionId;
+      this.state.rooppurRightLatchUntilMs = latchUntil;
+    }
+
+    const leftPlayer = this.rooppurLeftLatchedBy
+      ? this.state.players.get(this.rooppurLeftLatchedBy)
+      : undefined;
+    const rightPlayer = this.rooppurRightLatchedBy
+      ? this.state.players.get(this.rooppurRightLatchedBy)
+      : undefined;
+    const bothActive =
+      this.state.rooppurLeftLatchUntilMs > now &&
+      this.state.rooppurRightLatchUntilMs > now &&
+      this.rooppurLeftLatchedBy !== '' &&
+      this.rooppurRightLatchedBy !== '' &&
+      this.rooppurLeftLatchedBy !== this.rooppurRightLatchedBy &&
+      Boolean(leftPlayer && isAlive(leftPlayer) && !leftPlayer.isDisconnected) &&
+      Boolean(rightPlayer && isAlive(rightPlayer) && !rightPlayer.isDisconnected);
+
+    if (bothActive) {
+      this.state.activeSabotage = '';
+      this.state.sabotageEndsAt = 0;
+      this.state.sabotageGraceUntilMs = now + KILL_CONFIG.POST_SABOTAGE_GRACE_MS;
+      this.activeSabotageSessions.clear();
+      this.clearRooppurLatches();
+      this.broadcastToast(
+        '☢️ Rooppur Dual-Console Synchronized — Grid Stabilized!',
+        'success',
+      );
+    } else {
+      this.broadcastToast(
+        `☢️ Rooppur ${side.toUpperCase()} console latched (8s) — latch the opposite console!`,
+        'warning',
       );
     }
   }
@@ -2565,33 +2946,66 @@ export class WardRoom extends Room<{
       return;
     }
 
-    const kind = (payload as Partial<ResolveSabotagePayload> | null)?.kind as
-      | SabotageKind
-      | undefined;
-    if (!kind || kind !== this.state.activeSabotage) {
+    const candidate = payload as Partial<ResolveSabotagePayload> | null;
+    const kind = candidate?.kind as SabotageKind | undefined;
+    if (!kind || kind !== this.state.activeSabotage || kind === 'rooppur_grid_trip') {
       return;
     }
 
-    const targetId = kind === 'desco_blackout' ? 'desco_meter' : 'bus_arson_spot';
+    const session = this.activeSabotageSessions.get(client.sessionId);
+    if (!session || session.kind !== kind) {
+      this.sendToast(client, 'Open the repair console first!', 'warning');
+      return;
+    }
+
+    const minMs =
+      kind === 'desco_blackout'
+        ? SABOTAGE_CONFIG.DESCO_BLACKOUT_MIN_FIX_MS
+        : kind === 'bus_arson'
+          ? SABOTAGE_CONFIG.BUS_ARSON_MIN_FIX_MS
+          : SABOTAGE_CONFIG.WASA_FLOOD_MIN_FIX_MS;
+    const now = Date.now();
+    if (now - session.startedAtMs < minMs) {
+      this.sendToast(client, 'Complete the repair procedure properly!', 'warning');
+      return;
+    }
+
+    const targetId =
+      kind === 'desco_blackout'
+        ? 'desco_master_breaker'
+        : kind === 'bus_arson'
+          ? 'bus_arson_spot'
+          : 'wasa_pressure_valve';
     const station = getInteractableById(targetId);
     if (
       !station ||
       !isWithinInteractRange(player.x, player.y, station.x, station.y, station.radius)
     ) {
+      this.activeSabotageSessions.delete(client.sessionId);
       this.sendToast(client, 'Move closer to fix this sabotage!', 'warning');
       return;
     }
 
+    if (
+      kind === 'desco_blackout' &&
+      (typeof candidate?.token !== 'string' || candidate.token !== session.token)
+    ) {
+      this.sendToast(client, 'Invalid DESCO breaker code!', 'danger');
+      return;
+    }
+
+    this.activeSabotageSessions.clear();
     this.state.activeSabotage = '';
     this.state.sabotageEndsAt = 0;
-    this.state.sabotageGraceUntilMs =
-      Date.now() + KILL_CONFIG.POST_SABOTAGE_GRACE_MS;
+    this.state.sabotageGraceUntilMs = now + KILL_CONFIG.POST_SABOTAGE_GRACE_MS;
     if (kind === 'desco_blackout') {
       this.descoPowerExact = 100;
       this.state.descoPower = 100;
-      this.broadcastToast('⚡ DESCO Power Restored!', 'success');
-    } else {
+      this.broadcastToast('⚡ DESCO Master Breaker Reset — Power Restored!', 'success');
+    } else if (kind === 'bus_arson') {
       this.broadcastToast('🧯 Bus Arson Defused!', 'success');
+    } else {
+      this.broadcastToast('🌊 WASA Relief Valve Opened — Flood Drained!', 'success');
     }
   }
 
@@ -2610,6 +3024,10 @@ export class WardRoom extends Room<{
     if (this.isCurfewFrozen(client, player)) {
       return;
     }
+    if (this.state.activeSabotage === 'wasa_flood') {
+      this.sendToast(client, 'ড্রেন পানিতে ডুবে গেছে — ভেন্ট বন্ধ!', 'danger');
+      return;
+    }
 
     const now = Date.now();
     const cooldowns = this.getCooldowns(client.sessionId);
@@ -2619,38 +3037,41 @@ export class WardRoom extends Room<{
       return;
     }
 
-    const fromVentId = (payload as Partial<UseVentPayload> | null)?.fromVentId;
-    if (
-      typeof fromVentId !== 'string' ||
-      !VENT_CYCLE.includes(fromVentId as (typeof VENT_CYCLE)[number])
-    ) {
+    const targetVentId = (payload as Partial<UseVentPayload> | null)?.targetVentId;
+    if (typeof targetVentId !== 'string' || !(targetVentId in VENT_ADJACENCY)) {
       return;
     }
 
-    const fromVent = getInteractableById(fromVentId);
-    if (
-      !fromVent ||
-      !isWithinInteractRange(
-        player.x,
-        player.y,
-        fromVent.x,
-        fromVent.y,
-        fromVent.radius,
-      )
-    ) {
+    const originVent = INTERACTABLES.find(
+      (i) =>
+        i.kind === 'vent' &&
+        isWithinInteractRange(player.x, player.y, i.x, i.y, i.radius),
+    );
+    if (!originVent) {
       this.sendToast(client, 'Move closer to a Storm Vent.', 'warning');
       return;
     }
 
-    const nextVentId = getNextVentId(fromVentId);
-    const nextVent = nextVentId ? getInteractableById(nextVentId) : undefined;
-    if (!nextVent) {
+    const connected = VENT_ADJACENCY[originVent.id] ?? [];
+    if (!connected.includes(targetVentId)) {
+      this.sendToast(client, 'That vent is on a different drainage line!', 'warning');
+      return;
+    }
+
+    const targetVent = getInteractableById(targetVentId);
+    if (!targetVent || targetVent.kind !== 'vent') {
       return;
     }
 
     const fromZone = getZoneAtPosition(player.x, player.y);
-    player.x = nextVent.x;
-    player.y = nextVent.y;
+    const puff: VentPuffPayload = {
+      fromX: originVent.x,
+      fromY: originVent.y,
+      toX: targetVent.x,
+      toY: targetVent.y,
+    };
+    player.x = targetVent.x;
+    player.y = targetVent.y;
     player.currentZone = getZoneAtPosition(player.x, player.y);
     player.footprintTrailUntilMs = now + KILL_CONFIG.FOOTPRINT_DURATION_MS;
     cooldowns.ventReadyAt = now + ACTION_COOLDOWNS_MS.VENT;
@@ -2661,8 +3082,9 @@ export class WardRoom extends Room<{
       fromZone,
       'Storm Vent grate clatter intercepted',
     );
+    this.broadcast(SERVER_MESSAGES.VENT_PUFF, puff);
     this.sendCooldownSync(client);
-    this.sendToast(client, `Vented to ${nextVent.label}`, 'info');
+    this.sendToast(client, `Vented to ${targetVent.label}`, 'info');
   }
 
   private handleKillPlayer(client: Client, payload: unknown): void {
@@ -2675,6 +3097,7 @@ export class WardRoom extends Room<{
       isGhost(killer) ||
       killer.isDisconnected ||
       killer.isWatchingCctv ||
+      killer.isWatchingRadar ||
       killer.hiddenInToiletId !== '' ||
       this.pendingTransit.has(client.sessionId)
     ) {
@@ -2741,6 +3164,16 @@ export class WardRoom extends Room<{
         reason: 'Eliminated!',
       });
     }
+    if (target.isWatchingRadar) {
+      target.isWatchingRadar = false;
+      this.recountRadarViewers();
+      const targetClient = this.clients.find((c) => c.sessionId === targetSessionId);
+      targetClient?.send(SERVER_MESSAGES.RADAR_STATE, {
+        isOpen: false,
+        reason: 'Eliminated!',
+      });
+    }
+    this.activeSabotageSessions.delete(targetSessionId);
     // Expire any pending bribe offers targeting the victim
     this.activeBribeOffers.forEach((offer, oid) => {
       if (offer.targetSessionId === targetSessionId) {
@@ -2850,6 +3283,7 @@ export class WardRoom extends Room<{
       isGhost(reporter) ||
       reporter.isDisconnected ||
       reporter.isWatchingCctv ||
+      reporter.isWatchingRadar ||
       reporter.hiddenInToiletId !== ''
     ) {
       return;
@@ -2906,7 +3340,7 @@ export class WardRoom extends Room<{
   private handleUseHasinaGaslight(client: Client, payload: unknown): void {
     if (this.state.phase !== 'street') return;
     const player = this.state.players.get(client.sessionId);
-    if (!player || isGhost(player) || player.isDisconnected || player.isWatchingCctv) {
+    if (!player || isGhost(player) || player.isDisconnected || player.isWatchingCctv || player.isWatchingRadar) {
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'sheikh_hasina') return;
@@ -3012,7 +3446,7 @@ export class WardRoom extends Room<{
   private handleUseClObrodh(client: Client): void {
     if (this.state.phase !== 'street') return;
     const player = this.state.players.get(client.sessionId);
-    if (!player || isGhost(player) || player.isDisconnected || player.isWatchingCctv) {
+    if (!player || isGhost(player) || player.isDisconnected || player.isWatchingCctv || player.isWatchingRadar) {
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'chhatra_league') return;
@@ -3026,12 +3460,10 @@ export class WardRoom extends Room<{
       return;
     }
 
-    const activeFixId =
-      this.state.activeSabotage === 'desco_blackout'
-        ? 'desco_meter'
-        : this.state.activeSabotage === 'bus_arson'
-          ? 'bus_arson_spot'
-          : '';
+    const def = this.state.activeSabotage
+      ? SABOTAGE_DEFINITIONS[this.state.activeSabotage]
+      : undefined;
+    const activeFixIds = def ? def.fixInteractableIds : [];
 
     // Priority 1: barricade nearest eligible interactable (task, transit, or boithok_bell)
     let bestInter: { id: string; label: string; x: number; y: number } | null = null;
@@ -3044,7 +3476,7 @@ export class WardRoom extends Room<{
       ) {
         continue;
       }
-      if (item.id === activeFixId) continue;
+      if (activeFixIds.includes(item.id)) continue;
       if (
         !isWithinInteractRange(
           player.x,
@@ -3205,7 +3637,7 @@ export class WardRoom extends Room<{
   private handleUseModiLeverage(client: Client, payload: unknown): void {
     if (this.state.phase !== 'street') return;
     const player = this.state.players.get(client.sessionId);
-    if (!player || isGhost(player) || player.isDisconnected || player.isWatchingCctv) {
+    if (!player || isGhost(player) || player.isDisconnected || player.isWatchingCctv || player.isWatchingRadar) {
       return;
     }
     if (this.playerRoles.get(client.sessionId) !== 'pm_modi') return;
@@ -3251,6 +3683,7 @@ export class WardRoom extends Room<{
       this.state.descoPower = Math.round(this.descoPowerExact);
       if (this.descoPowerExact <= 0) {
         this.closeCctvForAll('Cross-Border Grid Hold depleted DESCO Power');
+        this.closeRadarForAll('Cross-Border Grid Hold depleted DESCO Power');
       }
       this.broadcastBreakingNews(
         'CROSS-BORDER GRID HOLD: Power import throttled (-30% DESCO Grid)!',
@@ -3422,10 +3855,13 @@ export class WardRoom extends Room<{
   ): void {
     const now = Date.now();
     this.closeCctvForAll('Gol-Table Boithok called');
+    this.closeRadarForAll('Gol-Table Boithok called');
     this.clearAllBribeOffers('expired');
     this.clearAllTransitAndToilets();
     this.clearBodiesAndObrodh();
     this.activeTaskSessions.clear();
+    this.activeSabotageSessions.clear();
+    this.clearRooppurLatches();
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
     this.clearPatrolAndBazaarState();
@@ -3780,6 +4216,10 @@ export class WardRoom extends Room<{
     this.playerTaskSteps.clear();
     this.completedTasks.clear();
     this.activeTaskSessions.clear();
+    this.activeSabotageSessions.clear();
+    this.clearRooppurLatches();
+    this.state.transitLogs.clear();
+    this.transitLogCounter = 0;
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
     this.toiletPausedKillRemainingMs.clear();
@@ -3803,6 +4243,7 @@ export class WardRoom extends Room<{
       player.emergencyCallsLeft = BOITHOK_CONFIG.MAX_CALLS_PER_PLAYER;
       player.isDisconnected = false;
       player.isWatchingCctv = false;
+      player.isWatchingRadar = false;
       player.slowUntilMs = 0;
       player.adrenalineUntilMs = 0;
       player.footprintTrailUntilMs = 0;
@@ -3861,10 +4302,13 @@ export class WardRoom extends Room<{
     this.clearAllTimers();
     this.clearAllInputs();
     this.closeCctvForAll('Match ended');
+    this.closeRadarForAll('Match ended');
     this.clearAllBribeOffers('expired');
     this.clearAllTransitAndToilets();
     this.clearBodiesAndObrodh();
     this.activeTaskSessions.clear();
+    this.activeSabotageSessions.clear();
+    this.clearRooppurLatches();
     this.state.rallyZoneId = '';
     this.state.rallyEndsAt = 0;
     this.clearPatrolAndBazaarState();
@@ -3954,27 +4398,47 @@ export class WardRoom extends Room<{
         this.state.cctvViewerCount,
         blackoutActive,
         dtSec,
+        this.state.radarViewerCount,
       );
       this.state.descoPower = Math.round(this.descoPowerExact);
 
       if (
         !blackoutActive &&
         this.descoPowerExact <= 0 &&
-        this.state.cctvViewerCount > 0
+        (this.state.cctvViewerCount > 0 || this.state.radarViewerCount > 0)
       ) {
         this.state.players.forEach((p, sid) => {
-          if (p.isWatchingCctv) {
+          if (p.isWatchingCctv || p.isWatchingRadar) {
             const c = this.clients.find((cl) => cl.sessionId === sid);
             if (c) {
               this.sendToast(
                 c,
-                'DESCO Grid depleted! Thana CCTV offline.',
+                'DESCO Grid depleted! Surveillance offline.',
                 'danger',
               );
             }
           }
         });
         this.closeCctvForAll('DESCO Grid depleted');
+        this.closeRadarForAll('DESCO Grid depleted');
+      }
+
+      if (
+        this.state.radarViewerCount > 0 &&
+        now - this.lastRadarBroadcastAt >= CCTV_CONFIG.RADAR_SNAPSHOT_INTERVAL_MS
+      ) {
+        this.lastRadarBroadcastAt = now;
+        this.pushRadarSnapshots(now);
+      }
+
+      // Expire Rooppur console latches after 8s
+      if (this.state.rooppurLeftLatchUntilMs > 0 && now >= this.state.rooppurLeftLatchUntilMs) {
+        this.rooppurLeftLatchedBy = '';
+        this.state.rooppurLeftLatchUntilMs = 0;
+      }
+      if (this.state.rooppurRightLatchUntilMs > 0 && now >= this.state.rooppurRightLatchUntilMs) {
+        this.rooppurRightLatchedBy = '';
+        this.state.rooppurRightLatchUntilMs = 0;
       }
 
       if (this.nextRumorAt > 0 && now >= this.nextRumorAt) {
@@ -4139,6 +4603,16 @@ export class WardRoom extends Room<{
                 reason: 'Stopped by Army Patrol',
               });
             }
+            if (p.isWatchingRadar) {
+              p.isWatchingRadar = false;
+              this.recountRadarViewers();
+              const cl = this.clients.find((c) => c.sessionId === sid);
+              cl?.send(SERVER_MESSAGES.RADAR_STATE, {
+                isOpen: false,
+                reason: 'Stopped by Army Patrol',
+              });
+            }
+            this.activeSabotageSessions.delete(sid);
             const stoppedPayload: CurfewStoppedPayload = {
               sessionId: sid,
               playerName: p.name,
@@ -4162,13 +4636,41 @@ export class WardRoom extends Room<{
       this.state.sabotageEndsAt > 0 &&
       Date.now() >= this.state.sabotageEndsAt
     ) {
-      this.adjustReturnPanic(30);
+      this.adjustReturnPanic(SABOTAGE_DEFINITIONS.bus_arson.expirePanicDelta);
       this.state.activeSabotage = '';
       this.state.sabotageEndsAt = 0;
+      this.activeSabotageSessions.clear();
       this.state.sabotageGraceUntilMs =
         Date.now() + KILL_CONFIG.POST_SABOTAGE_GRACE_MS;
       this.broadcastToast(
         '🔥 Bus Arson exploded! Return Panic +30%!',
+        'danger',
+      );
+      this.checkAndHandleWin();
+      if (this.state.phase !== 'street') {
+        return;
+      }
+    }
+
+    if (
+      this.state.phase === 'street' &&
+      this.state.activeSabotage === 'rooppur_grid_trip' &&
+      this.state.sabotageEndsAt > 0 &&
+      Date.now() >= this.state.sabotageEndsAt
+    ) {
+      this.adjustReturnPanic(SABOTAGE_DEFINITIONS.rooppur_grid_trip.expirePanicDelta);
+      this.descoPowerExact = 0;
+      this.state.descoPower = 0;
+      this.state.activeSabotage = '';
+      this.state.sabotageEndsAt = 0;
+      this.activeSabotageSessions.clear();
+      this.clearRooppurLatches();
+      this.state.sabotageGraceUntilMs =
+        Date.now() + KILL_CONFIG.POST_SABOTAGE_GRACE_MS;
+      this.closeCctvForAll('Rooppur Grid Trip meltdown');
+      this.closeRadarForAll('Rooppur Grid Trip meltdown');
+      this.broadcastToast(
+        '☢️ Rooppur Grid Trip meltdown! Return Panic +35% & DESCO Power 0%!',
         'danger',
       );
       this.checkAndHandleWin();
@@ -4182,6 +4684,7 @@ export class WardRoom extends Room<{
       if (
         player.isDisconnected ||
         player.isWatchingCctv ||
+        player.isWatchingRadar ||
         player.hiddenInToiletId !== '' ||
         player.curfewFrozenUntil > simNow
       ) {
@@ -4199,10 +4702,14 @@ export class WardRoom extends Room<{
         (player.adrenalineUntilMs > simNow || this.state.activeSabotage !== '');
       const isSlowed =
         this.state.phase === 'street' && player.slowUntilMs > simNow;
+      const isFlooded =
+        this.state.phase === 'street' &&
+        this.state.activeSabotage === 'wasa_flood' &&
+        isFloodedZone(player.currentZone);
       const effectiveSpeed = getEffectivePlayerSpeed(
         PLAYER_CONFIG.SPEED,
         this.state.activeBazaarEvent,
-        { isAdrenaline, isSlowed },
+        { isAdrenaline, isSlowed, isFlooded },
       );
 
       // OSD Ghosts pass through interior walls & obstacles while staying clamped to MAP_BOUNDS
@@ -4221,6 +4728,18 @@ export class WardRoom extends Room<{
       player.x = next.x;
       player.y = next.y;
       player.currentZone = getZoneAtPosition(next.x, next.y);
+
+      if (
+        this.state.phase === 'street' &&
+        this.state.activeSabotage === 'wasa_flood' &&
+        isFloodedZone(player.currentZone) &&
+        isAlive(player)
+      ) {
+        player.footprintTrailUntilMs = Math.max(
+          player.footprintTrailUntilMs,
+          simNow + SABOTAGE_CONFIG.WASA_FLOOD_FOOTPRINT_MS,
+        );
+      }
 
       if (input.dx !== 0) {
         player.facingLeft = input.dx < 0;
@@ -4353,6 +4872,15 @@ export class WardRoom extends Room<{
     this.playerTaskSteps.delete(sessionId);
     this.completedTasks.delete(sessionId);
     this.activeTaskSessions.delete(sessionId);
+    this.activeSabotageSessions.delete(sessionId);
+    if (this.rooppurLeftLatchedBy === sessionId) {
+      this.rooppurLeftLatchedBy = '';
+      this.state.rooppurLeftLatchUntilMs = 0;
+    }
+    if (this.rooppurRightLatchedBy === sessionId) {
+      this.rooppurRightLatchedBy = '';
+      this.state.rooppurRightLatchUntilMs = 0;
+    }
     this.playerCooldowns.delete(sessionId);
     this.playerKillReadyAt.delete(sessionId);
     this.toiletPausedKillRemainingMs.delete(sessionId);
@@ -4398,6 +4926,7 @@ export class WardRoom extends Room<{
     }
 
     this.recountCctvViewers();
+    this.recountRadarViewers();
 
     if (wasHost && this.state.players.size > 0) {
       let nextHost: PlayerState | undefined;
@@ -4442,10 +4971,13 @@ export class WardRoom extends Room<{
     if (!consented && !this.isDisposing && leaving) {
       leaving.isDisconnected = true;
       leaving.isWatchingCctv = false;
+      leaving.isWatchingRadar = false;
       this.activeTaskSessions.delete(client.sessionId);
+      this.activeSabotageSessions.delete(client.sessionId);
       this.cancelPendingTransit(client.sessionId);
       this.ejectFromToilet(client.sessionId, false);
       this.recountCctvViewers();
+      this.recountRadarViewers();
       this.inputMap.set(client.sessionId, { dx: 0, dy: 0 });
       console.log(
         `[WardRoom] Disconnected ${this.state.roomCode}: ${client.sessionId} (code=${code ?? 'unknown'}), awaiting reconnect for ${RECONNECT_CONFIG.GRACE_SECONDS}s`,
@@ -4484,6 +5016,9 @@ export class WardRoom extends Room<{
     this.playerTaskSteps.clear();
     this.completedTasks.clear();
     this.activeTaskSessions.clear();
+    this.activeSabotageSessions.clear();
+    this.clearRooppurLatches();
+    this.state.transitLogs.clear();
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
     this.toiletPausedKillRemainingMs.clear();

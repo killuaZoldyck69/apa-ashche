@@ -234,7 +234,7 @@ export function getInflationPanicDriftPerSec(inflation: number): number {
 export function getEffectivePlayerSpeed(
   baseSpeed: number,
   activeBazaarEvent: string,
-  modifiers?: { isAdrenaline?: boolean; isSlowed?: boolean },
+  modifiers?: { isAdrenaline?: boolean; isSlowed?: boolean; isFlooded?: boolean },
 ): number {
   if (!Number.isFinite(baseSpeed) || baseSpeed <= 0) {
     return 0;
@@ -248,6 +248,9 @@ export function getEffectivePlayerSpeed(
   }
   if (modifiers?.isSlowed) {
     speed *= 0.6;
+  }
+  if (modifiers?.isFlooded) {
+    speed *= 0.78;
   }
   return speed;
 }

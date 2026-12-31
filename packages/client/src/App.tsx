@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { CantonmentRadarModal } from './components/CantonmentRadarModal';
 import { EjectionCutsceneOverlay } from './components/EjectionCutsceneOverlay';
 import { GolTableBoithokModal } from './components/GolTableBoithokModal';
 import { IncomingBribeToast } from './components/IncomingBribeToast';
@@ -31,6 +32,7 @@ export default function App() {
           <VirtualJoystick />
           <WardMapModal />
           <ThanaCctvModal />
+          <CantonmentRadarModal />
           <TaskModalHost />
           <IncomingBribeToast />
           <GolTableBoithokModal />

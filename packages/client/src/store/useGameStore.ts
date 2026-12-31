@@ -37,8 +37,11 @@ import {
   type MatchPresetId,
   type MatchSettings,
   type ModiStateSyncPayload,
+  type RadarSnapshotPayload,
+  type RadarStatePayload,
   type RoleAssignedPayload,
   type RoleId,
+  type SabotageFixReadyPayload,
   type SabotageKind,
   type SetCosmeticsPayload,
   type StampedEvidenceItem,
@@ -47,6 +50,8 @@ import {
   type TaskSyncPayload,
   type TransitAndToiletSyncPayload,
   type TransitArrivalPayload,
+  type TransitLogSummary,
+  type VentPuffPayload,
   type ZoneId,
   getTransitStationById,
 } from '@apa-ashche/shared';
@@ -78,6 +83,10 @@ export type ActiveModal =
   | null
   | TaskId
   | 'defuse_arson'
+  | 'desco_blackout_fix'
+  | 'rooppur_left'
+  | 'rooppur_right'
+  | 'wasa_flood_fix'
   | 'sabotage_menu'
   | 'wardrobe'
   | 'bkash_bribe'
@@ -153,6 +162,8 @@ interface GameStoreState {
   activeSabotage: ActiveSabotage;
   sabotageEndsAt: number;
   sabotageGraceUntilMs: number;
+  rooppurLeftLatchUntilMs: number;
+  rooppurRightLatchUntilMs: number;
   cctvScrambledUntilMs: number;
   activeObrodhInteractableId: string;
   obrodhExpiresAtMs: number;
@@ -184,6 +195,9 @@ interface GameStoreState {
   abilityUsesLeft: number;
   activeModal: ActiveModal;
   activeTaskToken: string | null;
+  activeSabotageToken: string | null;
+  ventPickerOriginId: string | null;
+  lastVentPuff: (VentPuffPayload & { seq: number }) | null;
 
   // Fast Transit & Public Toilet state
   activeTransitStationId: string | null;
@@ -227,6 +241,10 @@ interface GameStoreState {
   isMapOpen: boolean;
   isCctvOpen: boolean;
   cctvViewerCount: number;
+  isRadarOpen: boolean;
+  radarViewerCount: number;
+  radarSnapshot: RadarSnapshotPayload | null;
+  transitLogs: TransitLogSummary[];
   audioTapes: AudioTapeSummary[];
   stampedEvidence: StampedEvidenceItem[];
   toastMessage: string | null;
@@ -245,8 +263,11 @@ interface GameStoreState {
   startTask: (taskId: TaskId) => void;
   completeTask: (taskId: TaskId, token?: string) => void;
   triggerSabotage: (kind: SabotageKind) => void;
-  resolveSabotage: (kind: SabotageKind) => void;
-  useVent: (fromVentId: string) => void;
+  startSabotageFix: (kind: SabotageKind, side?: 'left' | 'right') => void;
+  latchRooppurConsole: (side: 'left' | 'right') => void;
+  resolveSabotage: (kind: SabotageKind, token?: string) => void;
+  useVent: (targetVentId: string) => void;
+  setVentPickerOriginId: (originVentId: string | null) => void;
   skimChada: () => void;
   killPlayer: (targetSessionId: string) => void;
   reportBody: (bodyId: string) => void;
@@ -261,6 +282,8 @@ interface GameStoreState {
   setMapOpen: (open: boolean) => void;
   openCctv: () => void;
   closeCctv: () => void;
+  openRadar: () => void;
+  closeRadar: () => void;
   verifyAudioTape: (tapeId: string, matchedFreqHz: number) => void;
   stampEvidence: (tapeId: string) => void;
   setCosmetics: (payload: SetCosmeticsPayload) => void;
@@ -286,6 +309,7 @@ let newsTimer: number | null = null;
 let reconnectEpoch = 0;
 let arrivalSeq = 0;
 let commotionSeq = 0;
+let ventPuffSeq = 0;
 
 function saveReconnectSession(token: string, roomCode: string, name: string): void {
   if (!token) return;
@@ -439,6 +463,8 @@ const DEFAULT_MECHANICS_STATE = {
   activeSabotage: '' as ActiveSabotage,
   sabotageEndsAt: 0,
   sabotageGraceUntilMs: 0,
+  rooppurLeftLatchUntilMs: 0,
+  rooppurRightLatchUntilMs: 0,
   cctvScrambledUntilMs: 0,
   activeObrodhInteractableId: '',
   obrodhExpiresAtMs: 0,
@@ -470,6 +496,9 @@ const DEFAULT_MECHANICS_STATE = {
   abilityUsesLeft: 0,
   activeModal: null as ActiveModal,
   activeTaskToken: null as string | null,
+  activeSabotageToken: null as string | null,
+  ventPickerOriginId: null as string | null,
+  lastVentPuff: null as (VentPuffPayload & { seq: number }) | null,
   activeTransitStationId: null as string | null,
   boardingStationId: null as string | null,
   boardingTargetStationId: null as string | null,
@@ -509,6 +538,10 @@ const DEFAULT_HUD_STATE = {
   isMapOpen: false,
   isCctvOpen: false,
   cctvViewerCount: 0,
+  isRadarOpen: false,
+  radarViewerCount: 0,
+  radarSnapshot: null as RadarSnapshotPayload | null,
+  transitLogs: [] as TransitLogSummary[],
   audioTapes: [] as AudioTapeSummary[],
   stampedEvidence: [] as StampedEvidenceItem[],
   toastMessage: null as string | null,
@@ -556,6 +589,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             isMapOpen: false,
             isCctvOpen: false,
             cctvViewerCount: 0,
+            isRadarOpen: false,
+            radarViewerCount: 0,
+            radarSnapshot: null,
+            transitLogs: [],
             audioTapes: [],
             stampedEvidence: [],
             isKilled: false,
@@ -575,6 +612,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             phase: nextPhase,
             isMapOpen: false,
             isCctvOpen: false,
+            isRadarOpen: false,
+            ventPickerOriginId: null,
             activeModal: null,
             incomingBribeOffer: null,
           });
@@ -598,6 +637,15 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       callbacks.listen('descoPower', (v: number) => set({ descoPower: v })),
       callbacks.listen('cctvViewerCount', (v: number) =>
         set({ cctvViewerCount: v }),
+      ),
+      callbacks.listen('radarViewerCount', (v: number) =>
+        set({ radarViewerCount: v }),
+      ),
+      callbacks.listen('rooppurLeftLatchUntilMs', (ts: number) =>
+        set({ rooppurLeftLatchUntilMs: ts }),
+      ),
+      callbacks.listen('rooppurRightLatchUntilMs', (ts: number) =>
+        set({ rooppurRightLatchUntilMs: ts }),
       ),
       callbacks.listen('rallyZoneId', (z: ZoneId | '') =>
         set({ rallyZoneId: z }),
@@ -1028,6 +1076,74 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       },
     );
 
+    const syncTransitLogs = () => {
+      const logs: TransitLogSummary[] = [];
+      room.state?.transitLogs?.forEach((entry) => {
+        if (!entry) return;
+        logs.push({
+          id: entry.id,
+          network: entry.network,
+          fromZoneId: entry.fromZoneId,
+          toZoneId: entry.toZoneId,
+          departedAtMs: entry.departedAtMs,
+        });
+      });
+      set({ transitLogs: logs });
+    };
+    cleanups.push(
+      callbacks.onAdd('transitLogs', syncTransitLogs),
+      callbacks.onRemove('transitLogs', syncTransitLogs),
+    );
+    syncTransitLogs();
+
+    const offSabotageFixReady = room.onMessage(
+      SERVER_MESSAGES.SABOTAGE_FIX_READY,
+      (payload: SabotageFixReadyPayload) => {
+        let modal: ActiveModal = null;
+        if (payload.kind === 'desco_blackout') modal = 'desco_blackout_fix';
+        else if (payload.kind === 'bus_arson') modal = 'defuse_arson';
+        else if (payload.kind === 'wasa_flood') modal = 'wasa_flood_fix';
+        else if (payload.kind === 'rooppur_grid_trip') {
+          modal = payload.side === 'left' ? 'rooppur_left' : 'rooppur_right';
+        }
+        set({
+          activeModal: modal,
+          activeSabotageToken: payload.token ?? null,
+          isMapOpen: false,
+          isCctvOpen: false,
+          isRadarOpen: false,
+        });
+      },
+    );
+
+    const offRadarState = room.onMessage(
+      SERVER_MESSAGES.RADAR_STATE,
+      (payload: RadarStatePayload) => {
+        set({
+          isRadarOpen: payload.isOpen,
+          ...(payload.isOpen ? { isMapOpen: false, isCctvOpen: false, activeModal: null } : {}),
+        });
+        if (!payload.isOpen && payload.reason) {
+          get().showToast(payload.reason, 'warning');
+        }
+      },
+    );
+
+    const offRadarSnapshot = room.onMessage(
+      SERVER_MESSAGES.RADAR_SNAPSHOT,
+      (payload: RadarSnapshotPayload) => {
+        set({ radarSnapshot: payload });
+      },
+    );
+
+    const offVentPuff = room.onMessage(
+      SERVER_MESSAGES.VENT_PUFF,
+      (payload: VentPuffPayload) => {
+        ventPuffSeq += 1;
+        set({ lastVentPuff: { ...payload, seq: ventPuffSeq } });
+      },
+    );
+
     const offCurfewStopped = room.onMessage(
       SERVER_MESSAGES.CURFEW_STOPPED,
       (payload: CurfewStoppedPayload) => {
@@ -1037,7 +1153,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             curfewFrozenUntil: payload.releasedAt,
             activeModal: null,
             isCctvOpen: false,
+            isRadarOpen: false,
             isMapOpen: false,
+            ventPickerOriginId: null,
           });
         }
       },
@@ -1102,6 +1220,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offBribeReceived,
       offBribeClosed,
       offAbilitySync,
+      offSabotageFixReady,
+      offRadarState,
+      offRadarSnapshot,
+      offVentPuff,
       offCurfewStopped,
       offBazaarSync,
       offTransitState,
@@ -1525,24 +1647,55 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     }
   },
 
-  resolveSabotage: (kind) => {
+  startSabotageFix: (kind, side) => {
     const room = get().room;
     if (!room) return;
     try {
-      room.send(CLIENT_MESSAGES.RESOLVE_SABOTAGE, { kind });
+      room.send(
+        CLIENT_MESSAGES.START_SABOTAGE_FIX,
+        side ? { kind, side } : { kind },
+      );
+    } catch {
+      get().showToast('Failed to open repair console.', 'danger');
+    }
+  },
+
+  latchRooppurConsole: (side) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.ROOPPUR_LATCH_CONSOLE, { side });
+    } catch {
+      get().showToast('Failed to latch reactor console.', 'danger');
+    }
+  },
+
+  resolveSabotage: (kind, token) => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(
+        CLIENT_MESSAGES.RESOLVE_SABOTAGE,
+        token !== undefined ? { kind, token } : { kind },
+      );
     } catch {
       get().showToast('Failed to resolve sabotage.', 'danger');
     }
   },
 
-  useVent: (fromVentId) => {
+  useVent: (targetVentId) => {
     const room = get().room;
     if (!room) return;
     try {
-      room.send(CLIENT_MESSAGES.USE_VENT, { fromVentId });
+      room.send(CLIENT_MESSAGES.USE_VENT, { targetVentId });
+      set({ ventPickerOriginId: null });
     } catch {
       get().showToast('Failed to enter Storm Vent.', 'danger');
     }
+  },
+
+  setVentPickerOriginId: (originVentId) => {
+    set({ ventPickerOriginId: originVentId });
   },
 
   skimChada: () => {
@@ -1714,6 +1867,27 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     if (!room) return;
     try {
       room.send(CLIENT_MESSAGES.CLOSE_CCTV);
+    } catch {
+      // Room may already be closing.
+    }
+  },
+
+  openRadar: () => {
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.OPEN_RADAR);
+    } catch {
+      get().showToast('Failed to access Cantonment Radar.', 'danger');
+    }
+  },
+
+  closeRadar: () => {
+    set({ isRadarOpen: false });
+    const room = get().room;
+    if (!room) return;
+    try {
+      room.send(CLIENT_MESSAGES.CLOSE_RADAR);
     } catch {
       // Room may already be closing.
     }

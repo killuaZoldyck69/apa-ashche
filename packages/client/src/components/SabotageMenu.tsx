@@ -1,4 +1,9 @@
-import { Flame, X, Zap } from 'lucide-react';
+import {
+  SABOTAGE_DEFINITIONS,
+  getZoneMeta,
+  type SabotageKind,
+} from '@apa-ashche/shared';
+import { Droplets, Flame, Radiation, X, Zap } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 
 export function SabotageMenu() {
@@ -8,6 +13,7 @@ export function SabotageMenu() {
   const activeSabotage = useGameStore((s) => s.activeSabotage);
   const sabotageReadyAt = useGameStore((s) => s.sabotageReadyAt);
   const sabotageGraceUntilMs = useGameStore((s) => s.sabotageGraceUntilMs);
+  const matchSettings = useGameStore((s) => s.matchSettings);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const triggerSabotage = useGameStore((s) => s.triggerSabotage);
 
@@ -16,10 +22,15 @@ export function SabotageMenu() {
   const graceSec = Math.max(0, Math.ceil((sabotageGraceUntilMs - now) / 1000));
   const disabled = activeSabotage !== '' || waitSec > 0 || graceSec > 0;
 
-  const anyTeammateDown = teammates.some((t) => {
-    const p = roster.find((r) => r.sessionId === t.sessionId);
-    return !p || p.isDetained || p.isKilled || p.isDisconnected;
-  });
+  const hasinaTeammate = teammates.find((t) => t.name.toLowerCase().includes('hasina'));
+  const hasinaDown =
+    myRole === 'chhatra_league' &&
+    teammates.length > 0 &&
+    teammates.some((t) => {
+      if (hasinaTeammate && t.sessionId !== hasinaTeammate.sessionId) return false;
+      const p = roster.find((r) => r.sessionId === t.sessionId);
+      return !p || p.isDetained || p.isKilled || p.isDisconnected;
+    });
   const allTeammatesDown =
     teammates.length > 0 &&
     teammates.every((t) => {
@@ -27,14 +38,64 @@ export function SabotageMenu() {
       return !p || p.isDetained || p.isKilled || p.isDisconnected;
     });
 
-  const showBlackout =
+  const canGridSabotage =
     myRole === 'sheikh_hasina' ||
-    (myRole === 'chhatra_league' && anyTeammateDown) ||
+    (myRole === 'chhatra_league' && hasinaDown) ||
     (myRole === 'pm_modi' && allTeammatesDown);
-  const showArson =
+  const canStreetSabotage =
     myRole === 'sheikh_hasina' ||
     myRole === 'chhatra_league' ||
     (myRole === 'pm_modi' && allTeammatesDown);
+
+  const isTurbo = matchSettings.preset === 'turbo';
+  const cards: Array<{
+    kind: SabotageKind;
+    allowed: boolean;
+    bg: string;
+    text: string;
+    sub: string;
+    desc: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      kind: 'desco_blackout',
+      allowed: canGridSabotage,
+      bg: 'bg-yellow-300',
+      text: 'text-outline',
+      sub: 'text-slate-800',
+      desc: 'Adds +8% Panic, sets Grid 0%, halts MRT-6, kicks CCTV/Radar. Fix at DESCO HQ Master Breaker.',
+      icon: <Zap className="mt-0.5 h-6 w-6 shrink-0 fill-current text-outline" />,
+    },
+    {
+      kind: 'bus_arson',
+      allowed: canStreetSabotage,
+      bg: 'bg-panic',
+      text: 'text-white',
+      sub: 'text-red-100',
+      desc: `${Math.round((isTurbo ? SABOTAGE_DEFINITIONS.bus_arson.turboDurationMs : SABOTAGE_DEFINITIONS.bus_arson.durationMs) / 1000)}s timer — deals +30% Panic on expiry & deploys Army Patrol.`,
+      icon: <Flame className="mt-0.5 h-6 w-6 shrink-0" />,
+    },
+    {
+      kind: 'rooppur_grid_trip',
+      allowed: canGridSabotage,
+      bg: 'bg-cyan-400',
+      text: 'text-outline',
+      sub: 'text-cyan-950',
+      desc: `${Math.round((isTurbo ? SABOTAGE_DEFINITIONS.rooppur_grid_trip.turboDurationMs : SABOTAGE_DEFINITIONS.rooppur_grid_trip.durationMs) / 1000)}s dual-console crisis! 2 players must latch both Rooppur consoles (+35% Panic & 0% Grid on expiry).`,
+      icon: <Radiation className="mt-0.5 h-6 w-6 shrink-0 text-outline" />,
+    },
+    {
+      kind: 'wasa_flood',
+      allowed: canStreetSabotage,
+      bg: 'bg-sky-500',
+      text: 'text-white',
+      sub: 'text-sky-100',
+      desc: 'Adds +5% Panic, slows low-lying zones (0.78×), creates wet footprints & floods ALL Storm Vents until drained at WASA HQ!',
+      icon: <Droplets className="mt-0.5 h-6 w-6 shrink-0" />,
+    },
+  ];
+
+  const visibleCards = cards.filter((c) => c.allowed);
 
   return (
     <div
@@ -45,7 +106,7 @@ export function SabotageMenu() {
         role="dialog"
         aria-modal="true"
         aria-label="Impostor Sabotage Menu"
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-[4px] border-outline bg-red-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border-[4px] border-outline bg-red-50 p-4 text-outline shadow-[0_8px_0_0_#090d16] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -55,12 +116,12 @@ export function SabotageMenu() {
             </h2>
             <p className="font-bangla text-xs font-bold text-red-700">
               {activeSabotage
-                ? 'A sabotage is already active!'
+                ? 'একটি স্যাবোটাজ ইতিমধ্যে চলছে!'
                 : graceSec > 0
                   ? `Post-sabotage grace: ${graceSec}s`
                   : waitSec > 0
                     ? `Cooldown: ${waitSec}s`
-                    : 'Choose a Ward 10 crisis'}
+                    : 'Choose a Ward 10 / Mega-Dhaka crisis'}
             </p>
           </div>
           <button
@@ -73,48 +134,40 @@ export function SabotageMenu() {
           </button>
         </div>
 
-        <div className="space-y-3">
-          {showBlackout && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => triggerSabotage('desco_blackout')}
-              className="flex w-full cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-outline bg-yellow-300 p-4 text-left shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              <Zap className="mt-0.5 h-6 w-6 shrink-0 fill-current text-outline" />
-              <div>
-                <div className="font-display text-base font-bold">
-                  ⚡ DESCO Prepaid Blackout
+        <div className="space-y-2.5">
+          {visibleCards.map((c) => {
+            const def = SABOTAGE_DEFINITIONS[c.kind];
+            const fixZone = getZoneMeta(def.fixZoneId);
+            return (
+              <button
+                key={c.kind}
+                type="button"
+                disabled={disabled}
+                onClick={() => triggerSabotage(c.kind)}
+                className={`flex w-full cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-outline ${c.bg} ${c.text} p-3.5 text-left shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-55`}
+              >
+                {c.icon}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-display text-base font-bold leading-tight">
+                      {def.label}
+                    </span>
+                    <span className="rounded-md border border-outline bg-white/85 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-outline uppercase">
+                      Fix: {fixZone.label.split(' & ')[0]}
+                    </span>
+                  </div>
+                  <div className={`font-bangla text-xs font-bold ${c.sub}`}>
+                    {def.banglaLabel}
+                  </div>
+                  <div className={`mt-1 text-[11px] font-bold leading-snug ${c.sub}`}>
+                    {c.desc}
+                  </div>
                 </div>
-                <div className="text-xs font-bold text-slate-800">
-                  Dims Ward 10 vision until restored at Karwan Bazar DESCO Meter.
-                  Adds +8% Return Panic.
-                </div>
-              </div>
-            </button>
-          )}
+              </button>
+            );
+          })}
 
-          {showArson && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => triggerSabotage('bus_arson')}
-              className="flex w-full cursor-pointer items-start gap-3 rounded-2xl border-[3px] border-outline bg-panic p-4 text-left text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              <Flame className="mt-0.5 h-6 w-6 shrink-0" />
-              <div>
-                <div className="font-display text-base font-bold">
-                  🔥 Bus Stand Cocktail Arson
-                </div>
-                <div className="text-xs font-bold text-red-100">
-                  35s crisis timer — deals +30% Return Panic if not defused at Bus
-                  Stand!
-                </div>
-              </div>
-            </button>
-          )}
-
-          {!showBlackout && !showArson && (
+          {visibleCards.length === 0 && (
             <div className="rounded-2xl border-2 border-dashed border-red-300 bg-white p-4 text-center text-xs font-bold text-red-800">
               Sabotage unlocks automatically if higher-ranking Impostor teammates
               are eliminated.

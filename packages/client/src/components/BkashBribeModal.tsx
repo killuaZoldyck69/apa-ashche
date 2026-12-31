@@ -1,5 +1,5 @@
 import { PM_MODI_CONFIG } from '@apa-ashche/shared';
-import { Send, Smartphone, X, Zap } from 'lucide-react';
+import { Flame, Send, Smartphone, X, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { BeanAvatarSvg } from './BeanAvatarSvg';
@@ -38,6 +38,13 @@ export function BkashBribeModal() {
       !p.isKilled &&
       !p.isDisconnected,
   );
+
+  const allTeammatesDown =
+    teammates.length > 0 &&
+    teammates.every((t) => {
+      const p = roster.find((r) => r.sessionId === t.sessionId);
+      return !p || p.isDetained || p.isKilled || p.isDisconnected;
+    });
 
   return (
     <div
@@ -101,6 +108,17 @@ export function BkashBribeModal() {
             )}
           </div>
         </div>
+
+        {allTeammatesDown && (
+          <button
+            type="button"
+            onClick={() => setActiveModal('sabotage_menu')}
+            className="mb-3 flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-[3px] border-outline bg-panic px-3 py-2 font-display text-xs font-bold uppercase text-white shadow-[0_3px_0_0_#090d16] active:translate-y-[1px]"
+          >
+            <Flame className="h-4 w-4" />
+            <span>Open Crisis Sabotage Menu (All 4 Unlocked)</span>
+          </button>
+        )}
 
         {targets.length === 0 ? (
           <div className="rounded-2xl border-2 border-dashed border-slate-600 bg-slate-800 p-4 text-center text-xs font-bold text-slate-300">

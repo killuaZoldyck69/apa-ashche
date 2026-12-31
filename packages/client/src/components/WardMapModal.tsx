@@ -3,13 +3,17 @@ import {
   INTERACTABLES,
   MAP_BOUNDS,
   PUBLIC_TOILETS,
+  SABOTAGE_DEFINITIONS,
   TRANSIT_NETWORK_META,
   TRANSIT_STATIONS,
+  VENT_NETWORKS,
   WALL_RECTS,
   ZONE_RECTS,
   findAssignedTaskAtInteractable,
   getActiveTaskStep,
+  getInteractableById,
   getTransitStationsByNetwork,
+  isImpostorRole,
   type TransitNetwork,
   type TransitNetworkHint,
 } from '@apa-ashche/shared';
@@ -57,6 +61,8 @@ export function WardMapModal() {
   const isMapOpen = useGameStore((s) => s.isMapOpen);
   const setMapOpen = useGameStore((s) => s.setMapOpen);
   const phase = useGameStore((s) => s.phase);
+  const myRole = useGameStore((s) => s.myRole);
+  const activeSabotage = useGameStore((s) => s.activeSabotage);
   const assignedTasks = useGameStore((s) => s.assignedTasks);
   const completedTasks = useGameStore((s) => s.completedTasks);
   const taskSteps = useGameStore((s) => s.taskSteps);
@@ -104,6 +110,12 @@ export function WardMapModal() {
   if (!isMapOpen) {
     return null;
   }
+
+  const activeSabotageFixIds =
+    phase === 'street' && activeSabotage !== ''
+      ? SABOTAGE_DEFINITIONS[activeSabotage].fixInteractableIds
+      : [];
+  const showVentLinks = myRole !== null && isImpostorRole(myRole);
 
   return (
     <div
@@ -323,10 +335,45 @@ export function WardMapModal() {
               </g>
             ))}
 
+            {/* Impostor-only bidirectional Storm Vent network lines */}
+            {showVentLinks &&
+              Object.values(VENT_NETWORKS).map((net) => {
+                const pts = net.vents
+                  .map((id) => getInteractableById(id))
+                  .filter((v): v is NonNullable<typeof v> => Boolean(v));
+                if (pts.length < 3) return null;
+                return (
+                  <g key={net.id}>
+                    <polygon
+                      points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
+                      fill="none"
+                      stroke="#22c55e"
+                      strokeWidth="14"
+                      strokeDasharray="34 24"
+                      strokeOpacity="0.8"
+                    />
+                    {pts.map((p) => (
+                      <circle
+                        key={p.id}
+                        cx={p.x}
+                        cy={p.y}
+                        r="34"
+                        fill="#15803d"
+                        stroke="#090d16"
+                        strokeWidth="8"
+                      />
+                    ))}
+                  </g>
+                );
+              })}
+
             {/* Core Interactables (only show assigned incomplete task markers; chain shows active step only) */}
             {INTERACTABLES.filter((i) => {
               if (i.kind === 'transit' || i.kind === 'public_toilet') {
                 return false;
+              }
+              if (activeSabotageFixIds.includes(i.id)) {
+                return true;
               }
               if (i.kind === 'task') {
                 if (phase !== 'street') return false;
@@ -341,6 +388,68 @@ export function WardMapModal() {
               }
               return true;
             }).map((item) => {
+              if (activeSabotageFixIds.includes(item.id)) {
+                return (
+                  <g key={item.id}>
+                    <circle
+                      cx={item.x}
+                      cy={item.y}
+                      r="76"
+                      fill="#ef4444"
+                      fillOpacity="0.35"
+                    >
+                      <animate
+                        attributeName="r"
+                        values="62;110;62"
+                        dur="1s"
+                        repeatCount="indefinite"
+                      />
+                    </circle>
+                    <circle
+                      cx={item.x}
+                      cy={item.y}
+                      r="52"
+                      fill="#dc2626"
+                      stroke="#fef08a"
+                      strokeWidth="12"
+                    />
+                    <text
+                      x={item.x}
+                      y={item.y + 18}
+                      textAnchor="middle"
+                      fill="#fef08a"
+                      fontFamily="Space Mono, monospace"
+                      fontSize="52"
+                      fontWeight="700"
+                    >
+                      !
+                    </text>
+                  </g>
+                );
+              }
+              if (item.kind === 'radar') {
+                return (
+                  <g key={item.id}>
+                    <circle
+                      cx={item.x}
+                      cy={item.y}
+                      r="46"
+                      fill="#10b981"
+                      stroke="#090d16"
+                      strokeWidth="10"
+                    />
+                    <circle
+                      cx={item.x}
+                      cy={item.y}
+                      r="20"
+                      fill="none"
+                      stroke="#090d16"
+                      strokeWidth="7"
+                    />
+                    <circle cx={item.x} cy={item.y} r="7" fill="#090d16" />
+                  </g>
+                );
+              }
               if (item.kind === 'task') {
                 const taskDef = findAssignedTaskAtInteractable(
                   item.id,
@@ -645,6 +754,16 @@ export function WardMapModal() {
               <span className="h-3 w-3 rounded border-2 border-outline bg-amber-500" />
               Chain (1/3)
             </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border-2 border-outline bg-emerald-500" />
+              Radar
+            </span>
+            {showVentLinks && (
+              <span className="inline-flex items-center gap-1 text-emerald-700">
+                <span className="h-0.5 w-4 border-t-2 border-dashed border-emerald-600" />
+                Vents
+              </span>
+            )}
             <span className="inline-flex items-center gap-1">
               <span className="h-3 w-3 rounded-full border-2 border-outline bg-panic" />
               Bell (B)

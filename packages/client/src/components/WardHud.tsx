@@ -7,6 +7,7 @@ import {
   PM_MODI_CONFIG,
   ROLE_METADATA,
   ROOM_CONSTANTS,
+  SABOTAGE_DEFINITIONS,
   TASK_DEFINITIONS,
   findAssignedTaskAtInteractable,
   getActiveTaskStep,
@@ -47,6 +48,7 @@ import { useGameStore } from '../store/useGameStore';
 import { buildInviteUrl } from '../utils/serverUrl';
 import { isCompactViewport, useViewportFlags } from '../utils/touchDetect';
 import { LobbyBar } from './LobbyBar';
+import { VentPickerPopover } from './VentPickerPopover';
 
 const TRANSIT_HINT_TAGS: Record<TransitNetworkHint, string> = {
   mrt6: '🚇 MRT-6',
@@ -78,6 +80,8 @@ export function WardHud() {
   const activeSabotage = useGameStore((s) => s.activeSabotage);
   const sabotageEndsAt = useGameStore((s) => s.sabotageEndsAt);
   const sabotageGraceUntilMs = useGameStore((s) => s.sabotageGraceUntilMs);
+  const rooppurLeftLatchUntilMs = useGameStore((s) => s.rooppurLeftLatchUntilMs);
+  const rooppurRightLatchUntilMs = useGameStore((s) => s.rooppurRightLatchUntilMs);
   const activeObrodhInteractableId = useGameStore((s) => s.activeObrodhInteractableId);
   const obrodhExpiresAtMs = useGameStore((s) => s.obrodhExpiresAtMs);
   const breakingNews = useGameStore((s) => s.breakingNews);
@@ -102,7 +106,9 @@ export function WardHud() {
   const abilityUsesLeft = useGameStore((s) => s.abilityUsesLeft);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const startTask = useGameStore((s) => s.startTask);
-  const useVent = useGameStore((s) => s.useVent);
+  const startSabotageFix = useGameStore((s) => s.startSabotageFix);
+  const setVentPickerOriginId = useGameStore((s) => s.setVentPickerOriginId);
+  const openRadar = useGameStore((s) => s.openRadar);
   const skimChada = useGameStore((s) => s.skimChada);
   const killPlayer = useGameStore((s) => s.killPlayer);
   const reportBody = useGameStore((s) => s.reportBody);
@@ -214,21 +220,39 @@ export function WardHud() {
       return;
     }
 
-    if (
-      !ghostNow &&
-      state.activeSabotage === 'desco_blackout' &&
-      item.id === 'desco_meter'
-    ) {
-      setActiveModal('desco_recharge');
-      return;
-    }
-    if (
-      !ghostNow &&
-      state.activeSabotage === 'bus_arson' &&
-      item.id === 'bus_arson_spot'
-    ) {
-      setActiveModal('defuse_arson');
-      return;
+    // Sabotage repair consoles ALWAYS take priority over any assigned task
+    if (!ghostNow && state.activeSabotage !== '') {
+      if (
+        state.activeSabotage === 'desco_blackout' &&
+        item.id === 'desco_master_breaker'
+      ) {
+        startSabotageFix('desco_blackout');
+        return;
+      }
+      if (
+        state.activeSabotage === 'bus_arson' &&
+        item.id === 'bus_arson_spot'
+      ) {
+        startSabotageFix('bus_arson');
+        return;
+      }
+      if (state.activeSabotage === 'rooppur_grid_trip') {
+        if (item.id === 'rooppur_console_left') {
+          startSabotageFix('rooppur_grid_trip', 'left');
+          return;
+        }
+        if (item.id === 'rooppur_console_right') {
+          startSabotageFix('rooppur_grid_trip', 'right');
+          return;
+        }
+      }
+      if (
+        state.activeSabotage === 'wasa_flood' &&
+        item.id === 'wasa_pressure_valve'
+      ) {
+        startSabotageFix('wasa_flood');
+        return;
+      }
     }
 
     if (
@@ -267,6 +291,11 @@ export function WardHud() {
       return;
     }
 
+    if (!ghostNow && item.kind === 'radar') {
+      openRadar();
+      return;
+    }
+
     if (
       !ghostNow &&
       item.id === 'bus_chada_booth' &&
@@ -282,7 +311,11 @@ export function WardHud() {
       state.myRole &&
       isImpostorRole(state.myRole)
     ) {
-      useVent(item.id);
+      if (state.activeSabotage === 'wasa_flood') {
+        showToast('ড্রেন পানিতে ডুবে গেছে — ভেন্ট বন্ধ!', 'danger');
+      } else {
+        setVentPickerOriginId(item.id);
+      }
       return;
     }
 
@@ -291,13 +324,15 @@ export function WardHud() {
     callBoithok,
     inspectObrodhSlip,
     openCctv,
+    openRadar,
     openTransitPicker,
     setActiveModal,
+    setVentPickerOriginId,
     showToast,
     skimChada,
+    startSabotageFix,
     startTask,
     toggleToilet,
-    useVent,
   ]);
 
   useEffect(() => {
@@ -416,7 +451,13 @@ export function WardHud() {
         state.nearbyInteractable?.kind === 'vent'
       ) {
         event.preventDefault();
-        useVent(state.nearbyInteractable.id);
+        if (state.activeSabotage === 'wasa_flood') {
+          showToast('ড্রেন পানিতে ডুবে গেছে — ভেন্ট বন্ধ!', 'danger');
+        } else {
+          setVentPickerOriginId(
+            state.ventPickerOriginId ? null : state.nearbyInteractable.id,
+          );
+        }
       } else if (
         key === 'e' &&
         state.phase === 'street' &&
@@ -450,10 +491,13 @@ export function WardHud() {
     reportBody,
     killPlayer,
     useClObrodh,
-    useVent,
+    setVentPickerOriginId,
     skimChada,
     useFactCheck,
     useCivicRally,
+    startSabotageFix,
+    openRadar,
+    showToast,
   ]);
 
   const handleCopy = async () => {
@@ -501,6 +545,12 @@ export function WardHud() {
     activeSabotage === 'bus_arson' && sabotageEndsAt > 0
       ? Math.max(0, Math.ceil((sabotageEndsAt - nowTs) / 1000))
       : 0;
+  const rooppurLeft =
+    activeSabotage === 'rooppur_grid_trip' && sabotageEndsAt > 0
+      ? Math.max(0, Math.ceil((sabotageEndsAt - nowTs) / 1000))
+      : 0;
+  const rooppurLLatch = Math.max(0, Math.ceil((rooppurLeftLatchUntilMs - nowTs) / 1000));
+  const rooppurRLatch = Math.max(0, Math.ceil((rooppurRightLatchUntilMs - nowTs) / 1000));
 
   const canReportBody =
     phase === 'street' &&
@@ -524,6 +574,7 @@ export function WardHud() {
     myRole !== null &&
     isImpostorRole(myRole) &&
     nearbyInteractable?.kind === 'vent' &&
+    activeSabotage !== 'wasa_flood' &&
     ventWait === 0;
 
   const canKillHere =
@@ -546,10 +597,11 @@ export function WardHud() {
   const isDefuseSpot =
     phase === 'street' &&
     !isGhostLocal &&
-    ((activeSabotage === 'desco_blackout' &&
-      nearbyInteractable?.id === 'desco_meter') ||
-      (activeSabotage === 'bus_arson' &&
-        nearbyInteractable?.id === 'bus_arson_spot'));
+    activeSabotage !== '' &&
+    nearbyInteractable !== null &&
+    SABOTAGE_DEFINITIONS[activeSabotage].fixInteractableIds.includes(
+      nearbyInteractable.id,
+    );
 
   const isFrozen = curfewFrozenUntil > nowTs;
   const curfewLeft = isFrozen
@@ -932,13 +984,21 @@ export function WardHud() {
           {activeSabotage !== '' && (
             <div
               role="alert"
-              className={`animate-pulse rounded-2xl border-[3px] border-outline bg-panic text-center font-display font-bold tracking-wide text-white uppercase shadow-[0_4px_0_0_#090d16] ${
-                isCompact ? 'px-2.5 py-1 text-[10px]' : 'px-4 py-1.5 text-xs sm:text-sm'
-              }`}
+              className={`animate-pulse rounded-2xl border-[3px] border-outline text-center font-display font-bold tracking-wide uppercase shadow-[0_4px_0_0_#090d16] ${
+                activeSabotage === 'wasa_flood'
+                  ? 'bg-sky-600 text-white'
+                  : activeSabotage === 'rooppur_grid_trip'
+                    ? 'bg-cyan-400 text-outline'
+                    : 'bg-panic text-white'
+              } ${isCompact ? 'px-2.5 py-1 text-[10px]' : 'px-4 py-1.5 text-xs sm:text-sm'}`}
             >
               {activeSabotage === 'desco_blackout'
-                ? '⚡ DESCO BLACKOUT — Karwan Bazar Meter!'
-                : `🔥 BUS ARSON — Defuse in ${arsonLeft}s!`}
+                ? '⚡ DESCO BLACKOUT — Reset Master Breaker at DESCO HQ!'
+                : activeSabotage === 'bus_arson'
+                  ? `🔥 BUS ARSON — Defuse at Bus Stand in ${arsonLeft}s!`
+                  : activeSabotage === 'rooppur_grid_trip'
+                    ? `☢️ ROOPPUR GRID TRIP — ${rooppurLeft}s! [L:${rooppurLLatch > 0 ? `${rooppurLLatch}s` : 'OPEN'} | R:${rooppurRLatch > 0 ? `${rooppurRLatch}s` : 'OPEN'}]`
+                    : '🌊 WASA FLOOD — Vents Closed! Drain Valve at WASA HQ!'}
             </div>
           )}
 
@@ -1147,11 +1207,13 @@ export function WardHud() {
         </div>
 
         {/* Bottom-Right Role-Aware Arcade Action Cluster */}
-        <div
-          className={`pointer-events-auto grid shrink-0 grid-cols-2 ${
-            isCompact || isTouch ? 'gap-2' : 'gap-2.5'
-          } ${isFrozen ? 'pointer-events-none opacity-45 grayscale' : ''}`}
-        >
+        <div className="pointer-events-none flex shrink-0 flex-col items-end">
+          <VentPickerPopover />
+          <div
+            className={`pointer-events-auto grid shrink-0 grid-cols-2 ${
+              isCompact || isTouch ? 'gap-2' : 'gap-2.5'
+            } ${isFrozen ? 'pointer-events-none opacity-45 grayscale' : ''}`}
+          >
           {phase === 'street' && myRole && isCoalitionRole(myRole) ? (
             <div className="col-span-2 flex justify-end gap-2 sm:gap-2.5">
               {reportButton}
@@ -1374,22 +1436,34 @@ export function WardHud() {
               <button
                 type="button"
                 onClick={() => {
+                  if (activeSabotage === 'wasa_flood') {
+                    showToast('ড্রেন পানিতে ডুবে গেছে — ভেন্ট বন্ধ!', 'danger');
+                    return;
+                  }
                   if (nearbyInteractable?.kind === 'vent') {
-                    useVent(nearbyInteractable.id);
+                    setVentPickerOriginId(nearbyInteractable.id);
                   }
                 }}
                 disabled={!canVentHere}
                 className={
                   canVentHere
                     ? `flex ${actionBtnSize} cursor-pointer flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-700 p-1 text-white shadow-[0_4px_0_0_#090d16] active:translate-y-[2px]`
-                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline bg-slate-300/80 p-1 text-slate-600 opacity-70 shadow-[0_4px_0_0_#090d16]`
+                    : `flex ${actionBtnSize} cursor-not-allowed flex-col items-center justify-center rounded-2xl border-[3px] border-outline ${
+                        activeSabotage === 'wasa_flood'
+                          ? 'bg-sky-200 text-sky-900'
+                          : 'bg-slate-300/80 text-slate-600'
+                      } p-1 opacity-75 shadow-[0_4px_0_0_#090d16]`
                 }
               >
                 <Wind className={actionIconSize} />
                 <span className="text-[10px] font-extrabold leading-none sm:text-[11px]">
-                  {ventWait > 0 ? `${ventWait}s` : 'VENT'}
+                  {activeSabotage === 'wasa_flood'
+                    ? '💧 Flooded'
+                    : ventWait > 0
+                      ? `${ventWait}s`
+                      : 'VENT'}
                 </span>
-                {showHotkeys && (
+                {showHotkeys && activeSabotage !== 'wasa_flood' && (
                   <span className="mt-0.5 font-mono text-[9px]">[V]</span>
                 )}
               </button>
@@ -1554,6 +1628,7 @@ export function WardHud() {
               </button>
             </>
           )}
+          </div>
         </div>
       </div>
     </div>

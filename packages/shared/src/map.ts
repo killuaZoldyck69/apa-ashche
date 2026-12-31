@@ -183,6 +183,7 @@ export type InteractableKind =
   | 'chada'
   | 'sabotage'
   | 'cctv'
+  | 'radar'
   | 'transit'
   | 'public_toilet';
 
@@ -1748,6 +1749,34 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     kind: 'task',
     x: 4960,
     y: 3560,
+    radius: 90,
+  },
+  // Cantonment Admin Zone Radar & Outer River Storm Vents
+  {
+    id: 'cant_admin_radar',
+    zoneId: 'army_cantonment',
+    label: 'Cantonment Zone Radar',
+    kind: 'radar',
+    x: 3198,
+    y: 1694,
+    radius: 90,
+  },
+  {
+    id: 'vent_sadarghat',
+    zoneId: 'sadarghat',
+    label: 'Storm Vent (Sadarghat)',
+    kind: 'vent',
+    x: 3540,
+    y: 5624,
+    radius: 90,
+  },
+  {
+    id: 'vent_wasa',
+    zoneId: 'wasa_hq',
+    label: 'Storm Vent (WASA HQ)',
+    kind: 'vent',
+    x: 1557,
+    y: 4378,
     radius: 90,
   },
   // Fast Transit stations

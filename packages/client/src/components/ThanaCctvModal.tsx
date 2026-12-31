@@ -3,9 +3,11 @@ import {
   CCTV_CONFIG,
   WALL_RECTS,
   getZoneMeta,
+  isFloodedZone,
   isFrequencyMatched,
   type AudioTapeSummary,
   type CctvCameraDef,
+  type TransitNetwork,
 } from '@apa-ashche/shared';
 import {
   CheckCircle2,
@@ -267,6 +269,28 @@ function ZoneCameraFeed({
             </>
           )}
 
+          {/* Crisis overlays: Rooppur Cherenkov alert & WASA flood shimmer */}
+          {cam.zoneId === 'rooppur_atomic' && activeSabotage === 'rooppur_grid_trip' && (
+            <rect
+              x={zone.x}
+              y={zone.y}
+              width={zone.w}
+              height={zone.h}
+              fill={pulseTick % 2 === 0 ? '#ef4444' : '#06b6d4'}
+              fillOpacity="0.28"
+            />
+          )}
+          {activeSabotage === 'wasa_flood' && isFloodedZone(cam.zoneId) && (
+            <rect
+              x={zone.x}
+              y={zone.y}
+              width={zone.w}
+              height={zone.h}
+              fill="#0284c7"
+              fillOpacity={pulseTick % 2 === 0 ? '0.24' : '0.16'}
+            />
+          )}
+
           {/* Walls clipped to viewport */}
           {WALL_RECTS.filter(
             (w) =>
@@ -435,6 +459,7 @@ export function ThanaCctvModal() {
   const descoPower = useGameStore((s) => s.descoPower);
   const activeSabotage = useGameStore((s) => s.activeSabotage);
   const cctvScrambledUntilMs = useGameStore((s) => s.cctvScrambledUntilMs);
+  const transitLogs = useGameStore((s) => s.transitLogs);
   const audioTapes = useGameStore((s) => s.audioTapes);
   const stampedEvidence = useGameStore((s) => s.stampedEvidence);
   const closeCctv = useGameStore((s) => s.closeCctv);
@@ -453,6 +478,7 @@ export function ThanaCctvModal() {
   const [selectedTapeId, setSelectedTapeId] = useState<string | null>(null);
   const [tunerHz, setTunerHz] = useState(500);
   const [mobileTab, setMobileTab] = useState<'feeds' | 'audio'>('feeds');
+  const [camPage, setCamPage] = useState<1 | 2>(1);
 
   useEffect(() => {
     if (!isCctvOpen) {
@@ -633,24 +659,102 @@ export function ThanaCctvModal() {
 
         {/* Main Split: ~65% 2x2 Camera Grid / ~35% Leaked Audio Verifier */}
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 md:flex-row">
-          {/* Left: 2x2 Live Camera Grid */}
+          {/* Left: 2-Page Switcher + 2x2 Live Camera Grid + Anonymous Transit Logs */}
           <div
-            className={`grid grid-cols-2 gap-2 md:w-[65%] ${
-              mobileTab === 'feeds' ? 'grid' : 'hidden md:grid'
+            className={`flex flex-col gap-2 md:w-[65%] ${
+              mobileTab === 'feeds' ? 'flex' : 'hidden md:flex'
             }`}
           >
-            {CCTV_CAMERAS.map((cam) => (
-              <ZoneCameraFeed
-                key={cam.id}
-                cam={cam}
-                players={players}
-                bodies={bodies}
-                patrol={patrol}
-                activeSabotage={activeSabotage}
-                isScrambled={cctvScrambledUntilMs > Date.now()}
-                pulseTick={pulseTick}
-              />
-            ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCamPage(1)}
+                className={`min-h-[34px] flex-1 cursor-pointer rounded-xl border-2 border-outline px-3 font-mono text-[10px] font-bold uppercase transition-colors ${
+                  camPage === 1
+                    ? 'bg-emerald-400 text-outline'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                Page 1: Core Dhaka (CAM 01–04)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCamPage(2)}
+                className={`min-h-[34px] flex-1 cursor-pointer rounded-xl border-2 border-outline px-3 font-mono text-[10px] font-bold uppercase transition-colors ${
+                  camPage === 2
+                    ? 'bg-sky-400 text-outline'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                Page 2: Outer Gateways (CAM 05–08)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {CCTV_CAMERAS.filter((cam) => cam.page === camPage).map((cam) => (
+                <ZoneCameraFeed
+                  key={cam.id}
+                  cam={cam}
+                  players={players}
+                  bodies={bodies}
+                  patrol={patrol}
+                  activeSabotage={activeSabotage}
+                  isScrambled={cctvScrambledUntilMs > Date.now()}
+                  pulseTick={pulseTick}
+                />
+              ))}
+            </div>
+
+            {/* Anonymous Public Transit Telemetry Log */}
+            <div className="relative overflow-hidden rounded-xl border-2 border-outline bg-slate-900 px-2.5 py-2">
+              <div className="mb-1 flex items-center justify-between font-mono text-[9px] font-bold uppercase text-cyan-300">
+                <span>Transit Telemetry Log (Anonymous)</span>
+                <span>{transitLogs.length}/{CCTV_CONFIG.MAX_TRANSIT_LOGS}</span>
+              </div>
+              {transitLogs.length === 0 ? (
+                <div className="font-mono text-[10px] text-slate-400">
+                  No recent MRT-6, Water Taxi, or Grid Shuttle departures logged.
+                </div>
+              ) : (
+                <ul className="space-y-0.5 font-mono text-[10px] text-slate-200">
+                  {[...transitLogs].reverse().map((log) => {
+                    const secAgo = Math.max(0, Math.round((Date.now() - log.departedAtMs) / 1000));
+                    const netLabel: Record<TransitNetwork, string> = {
+                      mrt6: '🚇 MRT-6',
+                      water_taxi: '🚤 Water Taxi',
+                      shuttle: '🚐 Shuttle',
+                    };
+                    const fromName = getZoneMeta(log.fromZoneId).label.split(' & ')[0];
+                    const toName = getZoneMeta(log.toZoneId).label.split(' & ')[0];
+                    return (
+                      <li key={log.id} className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          <span className="text-amber-300">{netLabel[log.network]}</span>
+                          {' · '}
+                          {fromName} → {toName}
+                        </span>
+                        <span className="shrink-0 text-slate-400">{secAgo}s ago</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {cctvScrambledUntilMs > Date.now() && (
+                <div
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/90"
+                  style={{
+                    backgroundImage:
+                      pulseTick % 2 === 0
+                        ? 'repeating-linear-gradient(0deg, #e2e8f0 0px, #e2e8f0 2px, transparent 2px, transparent 6px)'
+                        : 'repeating-linear-gradient(0deg, transparent 0px, transparent 2px, #94a3b8 2px, #94a3b8 5px)',
+                  }}
+                >
+                  <span className="rounded border border-red-400 bg-red-950 px-2 py-0.5 font-mono text-[9px] font-bold text-red-200">
+                    TELEMETRY SCRAMBLED
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right: Leaked Audio Verifier Panel */}

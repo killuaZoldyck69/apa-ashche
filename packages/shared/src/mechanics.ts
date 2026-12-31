@@ -68,7 +68,11 @@ export type TaskId =
   | 'chain_signature_odyssey'
   | 'chain_offshore_money'
   | 'chain_monsoon_report';
-export type SabotageKind = 'desco_blackout' | 'bus_arson';
+export type SabotageKind =
+  | 'desco_blackout'
+  | 'bus_arson'
+  | 'rooppur_grid_trip'
+  | 'wasa_flood';
 export type ActiveSabotage = '' | SabotageKind;
 export type ActionToastTone = 'success' | 'warning' | 'danger' | 'info';
 
@@ -670,19 +674,157 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
   },
 };
 
+export type VentNetworkId = 'core' | 'river';
+
+export interface VentNetworkDef {
+  id: VentNetworkId;
+  label: string;
+  banglaLabel: string;
+  vents: readonly string[];
+}
+
+export const VENT_NETWORKS: Record<VentNetworkId, VentNetworkDef> = {
+  core: {
+    id: 'core',
+    label: 'Core Drainage Line',
+    banglaLabel: 'মূল ড্রেনেজ লাইন',
+    vents: ['vent_karwan', 'vent_bus', 'vent_thana'],
+  },
+  river: {
+    id: 'river',
+    label: 'Outer River Line',
+    banglaLabel: 'নদী ড্রেনেজ লাইন',
+    vents: ['vent_tongi', 'vent_wasa', 'vent_sadarghat'],
+  },
+} as const;
+
+export const VENT_ADJACENCY: Record<string, readonly string[]> = {
+  // Core Drainage Line
+  vent_karwan: ['vent_bus', 'vent_thana'],
+  vent_bus: ['vent_thana', 'vent_karwan'],
+  vent_thana: ['vent_karwan', 'vent_bus'],
+  // Outer River Line
+  vent_tongi: ['vent_wasa', 'vent_sadarghat'],
+  vent_wasa: ['vent_sadarghat', 'vent_tongi'],
+  vent_sadarghat: ['vent_tongi', 'vent_wasa'],
+} as const;
+
 export const VENT_CYCLE = [
   'vent_karwan',
   'vent_bus',
   'vent_thana',
   'vent_tongi',
+  'vent_wasa',
+  'vent_sadarghat',
 ] as const;
 
 export const ACTION_COOLDOWNS_MS = {
   SABOTAGE: 30_000,
   VENT: 5_000,
   CHADA: 18_000,
-  BUS_ARSON_DURATION: 35_000,
+  BUS_ARSON_DURATION: 50_000,
+  BUS_ARSON_TURBO_DURATION: 40_000,
+  ROOPPUR_DURATION: 65_000,
+  ROOPPUR_TURBO_DURATION: 55_000,
 } as const;
+
+export interface SabotageDef {
+  id: SabotageKind;
+  label: string;
+  banglaLabel: string;
+  fixZoneId: ZoneId;
+  fixInteractableIds: readonly string[];
+  durationMs: number;
+  turboDurationMs: number;
+  triggerPanicDelta: number;
+  expirePanicDelta: number;
+  isStreetSabotage: boolean;
+}
+
+export const SABOTAGE_CONFIG = {
+  FLOODED_ZONES: [
+    'wasa_hq',
+    'sadarghat',
+    'hatirjheel',
+    'karwan_bazar',
+    'bus_stand',
+    'tongi_mazar_bosti',
+    'khilkhet_lake_city',
+  ] as readonly ZoneId[],
+  WASA_FLOOD_SPEED_MULT: 0.78,
+  WASA_FLOOD_FOOTPRINT_MS: 5_000,
+  ROOPPUR_LATCH_HOLD_MS: 8_000,
+  ROOPPUR_LATCH_DURATION_MS: 2_000,
+  ROOPPUR_LATCH_MIN_MS: 1_800,
+  DESCO_BLACKOUT_MIN_FIX_MS: 1_200,
+  BUS_ARSON_MIN_FIX_MS: 2_200,
+  WASA_FLOOD_MIN_FIX_MS: 2_200,
+} as const;
+
+export const SABOTAGE_DEFINITIONS: Record<SabotageKind, SabotageDef> = {
+  desco_blackout: {
+    id: 'desco_blackout',
+    label: 'DESCO Master Blackout',
+    banglaLabel: 'ডেসকো মেইন ব্ল্যাকআউট',
+    fixZoneId: 'desco_hq',
+    fixInteractableIds: ['desco_master_breaker'],
+    durationMs: 0,
+    turboDurationMs: 0,
+    triggerPanicDelta: 8,
+    expirePanicDelta: 0,
+    isStreetSabotage: false,
+  },
+  bus_arson: {
+    id: 'bus_arson',
+    label: 'Bus Stand Cocktail Arson',
+    banglaLabel: 'বাস স্ট্যান্ডে ককটেল আগুন',
+    fixZoneId: 'bus_stand',
+    fixInteractableIds: ['bus_arson_spot'],
+    durationMs: ACTION_COOLDOWNS_MS.BUS_ARSON_DURATION,
+    turboDurationMs: ACTION_COOLDOWNS_MS.BUS_ARSON_TURBO_DURATION,
+    triggerPanicDelta: 0,
+    expirePanicDelta: 30,
+    isStreetSabotage: true,
+  },
+  rooppur_grid_trip: {
+    id: 'rooppur_grid_trip',
+    label: 'Rooppur Dual-Console Grid Trip',
+    banglaLabel: 'রূপপুর গ্রিড ট্রিপ (ডুয়াল কনসোল)',
+    fixZoneId: 'rooppur_atomic',
+    fixInteractableIds: ['rooppur_console_left', 'rooppur_console_right'],
+    durationMs: ACTION_COOLDOWNS_MS.ROOPPUR_DURATION,
+    turboDurationMs: ACTION_COOLDOWNS_MS.ROOPPUR_TURBO_DURATION,
+    triggerPanicDelta: 0,
+    expirePanicDelta: 35,
+    isStreetSabotage: false,
+  },
+  wasa_flood: {
+    id: 'wasa_flood',
+    label: 'WASA Urban Waterlogging Flood',
+    banglaLabel: 'ওয়াসা জলাবদ্ধতা সংকট',
+    fixZoneId: 'wasa_hq',
+    fixInteractableIds: ['wasa_pressure_valve'],
+    durationMs: 0,
+    turboDurationMs: 0,
+    triggerPanicDelta: 5,
+    expirePanicDelta: 0,
+    isStreetSabotage: true,
+  },
+};
+
+export function isFloodedZone(zoneId: ZoneId): boolean {
+  return SABOTAGE_CONFIG.FLOODED_ZONES.includes(zoneId);
+}
+
+export function getConnectedVents(originVentId: string): readonly string[] {
+  return VENT_ADJACENCY[originVentId] ?? [];
+}
+
+export function getVentNetworkId(ventId: string): VentNetworkId | null {
+  if (VENT_NETWORKS.core.vents.includes(ventId)) return 'core';
+  if (VENT_NETWORKS.river.vents.includes(ventId)) return 'river';
+  return null;
+}
 
 export interface KillScalingTier {
   startLockMs: number;
@@ -888,12 +1030,35 @@ export interface TriggerSabotagePayload {
   kind: SabotageKind;
 }
 
+export interface StartSabotageFixPayload {
+  kind: SabotageKind;
+  side?: 'left' | 'right';
+}
+
+export interface SabotageFixReadyPayload {
+  kind: SabotageKind;
+  token?: string;
+  side?: 'left' | 'right';
+}
+
+export interface RooppurLatchPayload {
+  side: 'left' | 'right';
+}
+
 export interface ResolveSabotagePayload {
   kind: SabotageKind;
+  token?: string;
 }
 
 export interface UseVentPayload {
-  fromVentId: string;
+  targetVentId: string;
+}
+
+export interface VentPuffPayload {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
 }
 
 export interface TaskSyncPayload {
@@ -992,11 +1157,8 @@ export function calculateCivicStability(
 }
 
 export function getNextVentId(currentVentId: string): string | null {
-  const index = VENT_CYCLE.indexOf(currentVentId as (typeof VENT_CYCLE)[number]);
-  if (index === -1) {
-    return null;
-  }
-  return VENT_CYCLE[(index + 1) % VENT_CYCLE.length];
+  const adj = VENT_ADJACENCY[currentVentId];
+  return adj && adj.length > 0 ? adj[0] : null;
 }
 
 export function isWithinInteractRange(
