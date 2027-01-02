@@ -23,6 +23,7 @@ import { CustomsXrayModal } from './CustomsXrayModal';
 import { DescoBreakerModal } from './DescoBreakerModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
+import { HatirSkimModal } from './HatirSkimModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
 import { RooppurAuditModal } from './RooppurAuditModal';
@@ -116,6 +117,8 @@ export function TaskModalHost() {
       return <RooppurAuditModal />;
     case 'karwan_scale_magnet':
       return <ScaleMagnetModal />;
+    case 'hatir_lake_skim':
+      return <HatirSkimModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
@@ -195,6 +198,14 @@ export function TaskModalHost() {
         if (activeStep?.interactableId === 'rooppur_console_left') {
           return (
             <RooppurAuditModal
+              taskId={taskId}
+              subtitleBn={activeStep.titleBn}
+            />
+          );
+        }
+        if (activeStep?.interactableId === 'hatir_lake_skim') {
+          return (
+            <HatirSkimModal
               taskId={taskId}
               subtitleBn={activeStep.titleBn}
             />
