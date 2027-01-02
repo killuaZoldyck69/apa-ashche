@@ -51,6 +51,7 @@ import { TongiEvidenceModal } from './TongiEvidenceModal';
 import { TongiInformantModal } from './TongiInformantModal';
 import { TongiMazarCandleModal } from './TongiMazarCandleModal';
 import { TongiNeshaModal } from './TongiNeshaModal';
+import { TongiRoomModal } from './TongiRoomModal';
 
 const TRANSIT_PILL_LABELS: Record<TransitNetworkHint, string> = {
   mrt6: '🚇 MRT-6',
@@ -125,6 +126,8 @@ export function TaskModalHost() {
       return <HighCourtWaxSealModal />;
     case 'tongi_bosti_nesha':
       return <TongiNeshaModal />;
+    case 'tongi_bosti_room':
+      return <TongiRoomModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':

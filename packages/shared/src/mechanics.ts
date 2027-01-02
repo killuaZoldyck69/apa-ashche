@@ -66,6 +66,7 @@ export type TaskId =
   | 'hatir_lake_skim'
   | 'karwan_scale_magnet'
   | 'tongi_bosti_nesha'
+  | 'tongi_bosti_room'
   // 3 multi-zone transit chain tasks
   | 'chain_signature_odyssey'
   | 'chain_offshore_money'
@@ -122,6 +123,7 @@ export const ALL_TASKS: readonly TaskId[] = [
   'hatir_lake_skim',
   'karwan_scale_magnet',
   'tongi_bosti_nesha',
+  'tongi_bosti_room',
   ...CHAIN_TASK_IDS,
 ] as const;
 
@@ -544,6 +546,18 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     minDurationMs: 1_500,
     rewardTk: 200,
     inflationDelta: -0.05,
+  },
+  tongi_bosti_room: {
+    id: 'tongi_bosti_room',
+    label: 'Shona Banu Red-Light Room',
+    banglaLabel: 'সোনা বানুর লাল বাতির ঘর',
+    interactableId: 'tongi_bosti_room',
+    zoneId: 'tongi_mazar_bosti',
+    tier: 'core',
+    template: 'legacy',
+    minDurationMs: 1_500,
+    rewardTk: 200,
+    inflationDelta: -0.04,
   },
 
   // 3 Multi-Zone Transit Chain Tasks

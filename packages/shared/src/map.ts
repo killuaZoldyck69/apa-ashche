@@ -1678,6 +1678,15 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     y: 420,
     radius: 90,
   },
+  {
+    id: 'tongi_bosti_room',
+    zoneId: 'tongi_mazar_bosti',
+    label: 'Shona Banu Red-Light Room / সোনা বানুর লাল বাতির ঘর',
+    kind: 'task',
+    x: 890,
+    y: 442,
+    radius: 90,
+  },
   // 10 New Satire Tasks across the 5 previously taskless zones
   {
     id: 'sec_mosquito_bill',

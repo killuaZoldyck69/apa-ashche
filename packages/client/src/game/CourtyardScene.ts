@@ -250,6 +250,10 @@ export class CourtyardScene extends Phaser.Scene {
   private hadCompletedTongiNesha = false;
   private neshaSmokeUntilMs = 0;
   private neshaSmokeNextAtMs = 0;
+  private hadCompletedTongiRoom = false;
+  private roomHeartsUntilMs = 0;
+  private roomHeartsNextAtMs = 0;
+  private roomGlowCircle: Phaser.GameObjects.Arc | null = null;
   private failedZoneAssets = new Set<string>();
   private shahbaghOverheadImage: Phaser.GameObjects.Image | null = null;
   private karwanOverheadImage: Phaser.GameObjects.Image | null = null;
@@ -427,6 +431,13 @@ export class CourtyardScene extends Phaser.Scene {
       .completedTasks.includes('tongi_bosti_nesha');
     this.neshaSmokeUntilMs = 0;
     this.neshaSmokeNextAtMs = 0;
+    this.hadCompletedTongiRoom = useGameStore
+      .getState()
+      .completedTasks.includes('tongi_bosti_room');
+    this.roomHeartsUntilMs = 0;
+    this.roomHeartsNextAtMs = 0;
+    this.roomGlowCircle?.destroy();
+    this.roomGlowCircle = null;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
     this.lastCommotionSeq = useGameStore.getState().lastKillCommotion?.seq ?? 0;
 
@@ -2556,6 +2567,11 @@ export class CourtyardScene extends Phaser.Scene {
       this.hadCompletedTongiNesha = false;
       this.neshaSmokeUntilMs = 0;
       this.neshaSmokeNextAtMs = 0;
+      this.hadCompletedTongiRoom = false;
+      this.roomHeartsUntilMs = 0;
+      this.roomHeartsNextAtMs = 0;
+      this.roomGlowCircle?.destroy();
+      this.roomGlowCircle = null;
     } else {
       const hasNeshaDone = storeSnapshot.completedTasks.includes('tongi_bosti_nesha');
       if (phase === 'street' && hasNeshaDone && !this.hadCompletedTongiNesha) {
@@ -2563,6 +2579,66 @@ export class CourtyardScene extends Phaser.Scene {
         this.neshaSmokeNextAtMs = time;
       }
       this.hadCompletedTongiNesha = hasNeshaDone;
+
+      const hasRoomDone = storeSnapshot.completedTasks.includes('tongi_bosti_room');
+      if (phase === 'street' && hasRoomDone && !this.hadCompletedTongiRoom) {
+        this.roomHeartsUntilMs = time + 3_000;
+        this.roomHeartsNextAtMs = time;
+      }
+      this.hadCompletedTongiRoom = hasRoomDone;
+    }
+
+    if (phase === 'street' && time < this.roomHeartsUntilMs) {
+      const roomPt = getInteractableById('tongi_bosti_room');
+      if (roomPt) {
+        const hx = roomPt.x;
+        const hy = roomPt.y;
+        const camView = this.cameras.main.worldView;
+        const inView =
+          hx >= camView.x - 150 &&
+          hx <= camView.right + 150 &&
+          hy >= camView.y - 150 &&
+          hy <= camView.bottom + 150;
+        if (inView) {
+          if (!this.roomGlowCircle) {
+            this.roomGlowCircle = this.add
+              .circle(hx, hy - 18, 42, 0xe11d48, 0.24)
+              .setDepth(17);
+          }
+          const rem = Math.max(0, (this.roomHeartsUntilMs - time) / 3_000);
+          this.roomGlowCircle.setAlpha(
+            (0.18 + Math.sin(time * 0.014) * 0.08) * rem,
+          );
+
+          if (time >= this.roomHeartsNextAtMs) {
+            this.roomHeartsNextAtMs = time + 600;
+            const offsetX = (Math.random() - 0.5) * 32;
+            const heart = this.add
+              .text(hx + offsetX, hy - 28, '♥', {
+                fontFamily: 'Fredoka, sans-serif',
+                fontSize: '20px',
+                color: '#fb7185',
+                stroke: '#090d16',
+                strokeThickness: 3,
+              })
+              .setOrigin(0.5)
+              .setDepth(19);
+            this.tweens.add({
+              targets: heart,
+              y: hy - 74 - Math.random() * 14,
+              x: hx + offsetX + (Math.random() - 0.5) * 18,
+              alpha: 0,
+              scale: 1.35,
+              duration: 950,
+              ease: 'Quad.easeOut',
+              onComplete: () => heart.destroy(),
+            });
+          }
+        }
+      }
+    } else if (this.roomGlowCircle) {
+      this.roomGlowCircle.destroy();
+      this.roomGlowCircle = null;
     }
 
     if (
