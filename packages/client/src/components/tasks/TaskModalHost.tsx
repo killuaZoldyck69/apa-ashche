@@ -16,6 +16,7 @@ import { TransitModal } from '../TransitModal';
 import { WardrobeModal } from '../WardrobeModal';
 import { BusArsonDefuseModal } from './BusArsonDefuseModal';
 import { BusJamModal } from './BusJamModal';
+import { CantRadarModal } from './CantRadarModal';
 import { CarromBoardModal } from './CarromBoardModal';
 import { ConeDrillModal } from './ConeDrillModal';
 import { CustomsXrayModal } from './CustomsXrayModal';
@@ -107,6 +108,8 @@ export function TaskModalHost() {
       return <TeaPourModal />;
     case 'sadar_cargo_manifest':
       return <SadarLaunchModal />;
+    case 'cant_radar_console':
+      return <CantRadarModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
