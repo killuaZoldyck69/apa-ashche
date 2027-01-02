@@ -425,8 +425,8 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
   },
   shahbagh_graffiti: {
     id: 'shahbagh_graffiti',
-    label: 'Spray Protest Wall Graffiti',
-    banglaLabel: 'শাহবাগের দেয়াল লিখন',
+    label: 'Protest Wall Art',
+    banglaLabel: 'শাহবাগে দেয়াল চিত্র আঁকুন',
     interactableId: 'shahbagh_graffiti',
     zoneId: 'shahbagh',
     tier: 'common',
@@ -944,6 +944,7 @@ export interface TaskSessionReadyPayload {
 export interface CompleteTaskPayload {
   taskId: TaskId;
   token?: string;
+  graffitiArtwork?: import('./graffitiArt.js').GraffitiArtworkPayload;
 }
 
 function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {

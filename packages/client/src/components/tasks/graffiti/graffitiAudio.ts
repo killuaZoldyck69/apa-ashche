@@ -268,6 +268,41 @@ export function playStencilPeelVictory(): void {
   }
 }
 
+export function playStampPffsh(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+    const masterVol = getVolume();
+    const src = ctx.createBufferSource();
+    src.buffer = getWhiteNoiseBuffer(ctx);
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(1600, now);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(3400, now);
+    bp.Q.setValueAtTime(1.1, now);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.16 * masterVol, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+    src.connect(hp);
+    hp.connect(bp);
+    bp.connect(g);
+    g.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.13);
+  } catch {
+    // Ignore transient errors
+  }
+}
+
 export function disposeGraffitiAudio(): void {
   if (!activeHiss) return;
   const nodes = activeHiss;

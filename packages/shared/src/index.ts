@@ -227,6 +227,26 @@ export {
   type VoteTallyResult,
 } from './boithok.js';
 
+export {
+  GRAFFITI_PALETTE,
+  GRAFFITI_STAMP_IDS,
+  MAX_ARTWORK_JSON_BYTES,
+  MAX_GRAFFITI_STAMPS,
+  MAX_GRAFFITI_STROKES,
+  MAX_POINTS_PER_STROKE,
+  MAX_SHAHBAGH_MURALS,
+  computeArtworkEffortRatio,
+  createFallbackGraffitiArtwork,
+  pickNextMuralSlot,
+  sanitizeGraffitiArtwork,
+  type GraffitiArtworkPayload,
+  type GraffitiStampId,
+  type GraffitiStampPlacement,
+  type GraffitiStroke,
+  type PublishedShahbaghMural,
+  type ShahbaghMuralPostedPayload,
+} from './graffitiArt.js';
+
 export type GamePhase =
   | 'lobby'
   | 'role_reveal'
@@ -333,6 +353,7 @@ export const SERVER_MESSAGES = {
   BAZAAR_EVENT_SYNC: 'bazaar_event_sync',
   TRANSIT_ARRIVAL: 'transit_arrival',
   TRANSIT_STATE: 'transit_state',
+  SHAHBAGH_MURAL_POSTED: 'shahbagh_mural_posted',
 } as const;
 
 export interface KillPlayerPayload {

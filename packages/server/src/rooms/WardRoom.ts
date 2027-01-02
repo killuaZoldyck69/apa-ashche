@@ -18,6 +18,7 @@ import {
   INTERACTABLES,
   KILL_CONFIG,
   MATCH_PRESETS,
+  MAX_ARTWORK_JSON_BYTES,
   PATROL_CONFIG,
   PATROL_WAYPOINTS,
   PLAYER_CONFIG,
@@ -40,6 +41,7 @@ import {
   buildSuspectVoiceprintPool,
   calculateCivicStability,
   computeStaggeredKillReadyAt,
+  createFallbackGraffitiArtwork,
   evaluateWinCondition,
   generateRoomCode,
   getActiveTaskStep,
@@ -61,7 +63,9 @@ import {
   isValidHatId,
   isWithinInteractRange,
   normalizeRoomCode,
+  pickNextMuralSlot,
   resolveCircleWallCollisions,
+  sanitizeGraffitiArtwork,
   sanitizeMatchSettings,
   shouldTriggerCurfewHold,
   stepDescoPower,
@@ -117,6 +121,7 @@ import {
   type SendBkashBribePayload,
   type SendBoithokChatPayload,
   type SetCosmeticsPayload,
+  type ShahbaghMuralPostedPayload,
   type StampEvidencePayload,
   type StampedEvidenceItem,
   type StartSabotageFixPayload,
@@ -197,6 +202,21 @@ export const TransitLogEntry = schema(
 
 export type TransitLogEntry = SchemaType<typeof TransitLogEntry>;
 
+export const ShahbaghMuralSchema = schema(
+  {
+    id: t.string().default(''),
+    slotIndex: t.number().default(0),
+    artistSessionId: t.string().default(''),
+    artistName: t.string().default(''),
+    artistColor: t.string().default(BEAN_COLORS[0]),
+    createdAtMs: t.number().default(0),
+    artworkJson: t.string().default(''),
+  },
+  'ShahbaghMuralSchema',
+);
+
+export type ShahbaghMuralSchema = SchemaType<typeof ShahbaghMuralSchema>;
+
 export const PlayerState = schema(
   {
     sessionId: t.string().default(''),
@@ -274,6 +294,7 @@ export const WardRoomState = schema(
     bodies: t.map(DeadBodyState),
     obrodhSlips: t.map(ObrodhSlipState),
     transitLogs: t.array(TransitLogEntry),
+    shahbaghMurals: t.array(ShahbaghMuralSchema),
   },
   'WardRoomState',
 );
@@ -2209,6 +2230,7 @@ export class WardRoom extends Room<{
     this.activeSabotageSessions.clear();
     this.clearRooppurLatches();
     this.state.transitLogs.clear();
+    this.state.shahbaghMurals.clear();
     this.transitLogCounter = 0;
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
@@ -2565,6 +2587,43 @@ export class WardRoom extends Room<{
 
     done.add(taskId);
     this.sendTaskSync(client);
+
+    if (taskId === 'shahbagh_graffiti') {
+      const sanitized = sanitizeGraffitiArtwork(candidate?.graffitiArtwork);
+      let artwork = sanitized ?? createFallbackGraffitiArtwork(0);
+      let artworkJson = JSON.stringify(artwork);
+      if (Buffer.byteLength(artworkJson, 'utf8') > MAX_ARTWORK_JSON_BYTES) {
+        artwork = createFallbackGraffitiArtwork(0);
+        artworkJson = JSON.stringify(artwork);
+      }
+
+      const existing = Array.from(this.state.shahbaghMurals).map((m) => ({
+        slotIndex: m.slotIndex,
+        createdAtMs: m.createdAtMs,
+      }));
+      const slotIndex = pickNextMuralSlot(existing);
+      for (let i = this.state.shahbaghMurals.length - 1; i >= 0; i--) {
+        if (this.state.shahbaghMurals[i].slotIndex === slotIndex) {
+          this.state.shahbaghMurals.splice(i, 1);
+        }
+      }
+
+      const mural = new ShahbaghMuralSchema();
+      mural.id = `mural_${slotIndex}_${Date.now()}`;
+      mural.slotIndex = slotIndex;
+      mural.artistSessionId = client.sessionId;
+      mural.artistName = player.name;
+      mural.artistColor = player.color;
+      mural.createdAtMs = Date.now();
+      mural.artworkJson = artworkJson;
+      this.state.shahbaghMurals.push(mural);
+
+      const postedPayload: ShahbaghMuralPostedPayload = {
+        slotIndex,
+        artistName: player.name,
+      };
+      this.broadcast(SERVER_MESSAGES.SHAHBAGH_MURAL_POSTED, postedPayload);
+    }
 
     if (isCoalition) {
       player.walletTk += def.rewardTk;
@@ -4241,6 +4300,7 @@ export class WardRoom extends Room<{
     this.activeSabotageSessions.clear();
     this.clearRooppurLatches();
     this.state.transitLogs.clear();
+    this.state.shahbaghMurals.clear();
     this.transitLogCounter = 0;
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
@@ -5081,6 +5141,7 @@ export class WardRoom extends Room<{
     this.activeSabotageSessions.clear();
     this.clearRooppurLatches();
     this.state.transitLogs.clear();
+    this.state.shahbaghMurals.clear();
     this.playerCooldowns.clear();
     this.playerKillReadyAt.clear();
     this.toiletPausedKillRemainingMs.clear();

@@ -52,6 +52,10 @@ import {
   type BusArsonFireVfx,
 } from './vfx/createBusArsonFireVfx';
 import { createRealisticVfxTextures } from './vfx/createRealisticVfxTextures';
+import {
+  createShahbaghWallMurals,
+  type ShahbaghWallMuralController,
+} from './vfx/createShahbaghWallMurals';
 import { drawNewZoneProcedural } from './drawNewZonesProcedural';
 import {
   createTransitAndToiletController,
@@ -235,6 +239,7 @@ export class CourtyardScene extends Phaser.Scene {
   private lastLocalKillFlashSeq = 0;
   private busArsonFireVfx: BusArsonFireVfx | null = null;
   private armyPatrolVfx: ArmyPatrolVfx | null = null;
+  private shahbaghWallMurals: ShahbaghWallMuralController | null = null;
   private blackoutMaskCitizen: Phaser.GameObjects.Image | null = null;
   private blackoutMaskSleeper: Phaser.GameObjects.Image | null = null;
   private blackoutFill: Phaser.GameObjects.Graphics | null = null;
@@ -574,6 +579,7 @@ export class CourtyardScene extends Phaser.Scene {
     createRealisticVfxTextures(this);
     this.busArsonFireVfx = createBusArsonFireVfx(this);
     this.armyPatrolVfx = createArmyPatrolVfx(this);
+    this.shahbaghWallMurals = createShahbaghWallMurals(this);
     this.setupBlackoutOverlay();
 
     this.cameras.main.setBounds(0, 0, MAP_BOUNDS.WIDTH, MAP_BOUNDS.HEIGHT);
@@ -2840,6 +2846,15 @@ export class CourtyardScene extends Phaser.Scene {
       camCenterY,
     });
 
+    this.shahbaghWallMurals?.update({
+      murals: storeForVfx.shahbaghMurals,
+      postedEvent: storeForVfx.lastShahbaghMuralPosted,
+      viewMinX,
+      viewMaxX,
+      viewMinY,
+      viewMaxY,
+    });
+
     this.armyPatrolVfx?.update({
       active: Boolean(roomState?.patrolActive) && phase === 'street',
       targetX: roomState?.patrolX ?? 0,
@@ -3572,6 +3587,8 @@ export class CourtyardScene extends Phaser.Scene {
     this.busArsonFireVfx = null;
     this.armyPatrolVfx?.destroy();
     this.armyPatrolVfx = null;
+    this.shahbaghWallMurals?.destroy();
+    this.shahbaghWallMurals = null;
     this.metroController?.destroy();
     this.metroController = null;
     this.karwanTrainController?.destroy();

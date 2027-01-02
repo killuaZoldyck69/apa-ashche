@@ -27,6 +27,7 @@ import {
   type EjectionResultPayload,
   type EvidenceLogSyncPayload,
   type GamePhase,
+  type GraffitiArtworkPayload,
   type HatId,
   type InteractableDef,
   type JoinRoomOptions,
@@ -37,6 +38,7 @@ import {
   type MatchPresetId,
   type MatchSettings,
   type ModiStateSyncPayload,
+  type PublishedShahbaghMural,
   type RadarSnapshotPayload,
   type RadarStatePayload,
   type RoleAssignedPayload,
@@ -45,6 +47,7 @@ import {
   type SabotageFixReadyPayload,
   type SabotageKind,
   type SetCosmeticsPayload,
+  type ShahbaghMuralPostedPayload,
   type StampedEvidenceItem,
   type TaskId,
   type TaskSessionReadyPayload,
@@ -251,6 +254,8 @@ interface GameStoreState {
   radarViewerCount: number;
   radarSnapshot: RadarSnapshotPayload | null;
   transitLogs: TransitLogSummary[];
+  shahbaghMurals: PublishedShahbaghMural[];
+  lastShahbaghMuralPosted: (ShahbaghMuralPostedPayload & { seq: number }) | null;
   audioTapes: AudioTapeSummary[];
   stampedEvidence: StampedEvidenceItem[];
   toastMessage: string | null;
@@ -267,7 +272,11 @@ interface GameStoreState {
   toggleSoundMuted: () => void;
   setActiveModal: (modal: ActiveModal) => void;
   startTask: (taskId: TaskId) => void;
-  completeTask: (taskId: TaskId, token?: string) => void;
+  completeTask: (
+    taskId: TaskId,
+    token?: string,
+    graffitiArtwork?: GraffitiArtworkPayload,
+  ) => void;
   triggerSabotage: (kind: SabotageKind) => void;
   startSabotageFix: (kind: SabotageKind, side?: 'left' | 'right') => void;
   latchRooppurConsole: (side: 'left' | 'right') => void;
@@ -320,6 +329,7 @@ let arrivalSeq = 0;
 let commotionSeq = 0;
 let ventPuffSeq = 0;
 let localKillFlashCounter = 0;
+let shahbaghMuralPostedSeq = 0;
 
 function saveReconnectSession(token: string, roomCode: string, name: string): void {
   if (!token) return;
@@ -556,6 +566,8 @@ const DEFAULT_HUD_STATE = {
   radarViewerCount: 0,
   radarSnapshot: null as RadarSnapshotPayload | null,
   transitLogs: [] as TransitLogSummary[],
+  shahbaghMurals: [] as PublishedShahbaghMural[],
+  lastShahbaghMuralPosted: null as (ShahbaghMuralPostedPayload & { seq: number }) | null,
   audioTapes: [] as AudioTapeSummary[],
   stampedEvidence: [] as StampedEvidenceItem[],
   toastMessage: null as string | null,
@@ -609,6 +621,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             radarViewerCount: 0,
             radarSnapshot: null,
             transitLogs: [],
+            shahbaghMurals: [],
+            lastShahbaghMuralPosted: null,
             audioTapes: [],
             stampedEvidence: [],
             isKilled: false,
@@ -1140,6 +1154,47 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     );
     syncTransitLogs();
 
+    const syncShahbaghMurals = () => {
+      const murals: PublishedShahbaghMural[] = [];
+      room.state?.shahbaghMurals?.forEach((m) => {
+        if (!m) return;
+        murals.push({
+          id: m.id,
+          slotIndex: m.slotIndex,
+          artistSessionId: m.artistSessionId,
+          artistName: m.artistName,
+          artistColor: m.artistColor,
+          createdAtMs: m.createdAtMs,
+          artworkJson: m.artworkJson,
+        });
+      });
+      set({ shahbaghMurals: murals });
+    };
+    cleanups.push(
+      callbacks.onAdd('shahbaghMurals', syncShahbaghMurals),
+      callbacks.onRemove('shahbaghMurals', syncShahbaghMurals),
+    );
+    syncShahbaghMurals();
+
+    const offShahbaghMuralPosted = room.onMessage(
+      SERVER_MESSAGES.SHAHBAGH_MURAL_POSTED,
+      (payload: ShahbaghMuralPostedPayload) => {
+        shahbaghMuralPostedSeq += 1;
+        set({
+          lastShahbaghMuralPosted: {
+            ...payload,
+            seq: shahbaghMuralPostedSeq,
+          },
+        });
+        if (get().currentZone === 'shahbagh') {
+          get().showToast(
+            `🎨 ${payload.artistName} painted a mural in Shahbagh!`,
+            'info',
+          );
+        }
+      },
+    );
+
     const offSabotageFixReady = room.onMessage(
       SERVER_MESSAGES.SABOTAGE_FIX_READY,
       (payload: SabotageFixReadyPayload) => {
@@ -1271,6 +1326,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       offRadarState,
       offRadarSnapshot,
       offVentPuff,
+      offShahbaghMuralPosted,
       offCurfewStopped,
       offBazaarSync,
       offTransitState,
@@ -1670,14 +1726,18 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     }
   },
 
-  completeTask: (taskId, token) => {
+  completeTask: (taskId, token, graffitiArtwork) => {
     const room = get().room;
     if (!room) return;
     try {
-      room.send(
-        CLIENT_MESSAGES.COMPLETE_TASK,
-        token !== undefined ? { taskId, token } : { taskId },
-      );
+      const payload: {
+        taskId: TaskId;
+        token?: string;
+        graffitiArtwork?: GraffitiArtworkPayload;
+      } = { taskId };
+      if (token !== undefined) payload.token = token;
+      if (graffitiArtwork !== undefined) payload.graffitiArtwork = graffitiArtwork;
+      room.send(CLIENT_MESSAGES.COMPLETE_TASK, payload);
     } catch {
       get().showToast('Failed to submit task.', 'danger');
     }
