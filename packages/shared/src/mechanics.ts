@@ -65,6 +65,7 @@ export type TaskId =
   | 'hatir_tiktok_bridge'
   | 'hatir_lake_skim'
   | 'karwan_scale_magnet'
+  | 'tongi_bosti_nesha'
   // 3 multi-zone transit chain tasks
   | 'chain_signature_odyssey'
   | 'chain_offshore_money'
@@ -120,6 +121,7 @@ export const ALL_TASKS: readonly TaskId[] = [
   'hatir_tiktok_bridge',
   'hatir_lake_skim',
   'karwan_scale_magnet',
+  'tongi_bosti_nesha',
   ...CHAIN_TASK_IDS,
 ] as const;
 
@@ -530,6 +532,18 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     minDurationMs: 1_500,
     rewardTk: 250,
     inflationDelta: -0.08,
+  },
+  tongi_bosti_nesha: {
+    id: 'tongi_bosti_nesha',
+    label: 'Bosti Addakhana',
+    banglaLabel: 'বস্তির নেশার আড্ডা',
+    interactableId: 'tongi_bosti_nesha',
+    zoneId: 'tongi_mazar_bosti',
+    tier: 'core',
+    template: 'legacy',
+    minDurationMs: 1_500,
+    rewardTk: 200,
+    inflationDelta: -0.05,
   },
 
   // 3 Multi-Zone Transit Chain Tasks

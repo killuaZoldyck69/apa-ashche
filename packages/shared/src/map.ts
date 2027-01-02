@@ -1669,6 +1669,15 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     y: 542,
     radius: 90,
   },
+  {
+    id: 'tongi_bosti_nesha',
+    zoneId: 'tongi_mazar_bosti',
+    label: 'Bosti Addakhana / বস্তির নেশার আড্ডা',
+    kind: 'task',
+    x: 270,
+    y: 420,
+    radius: 90,
+  },
   // 10 New Satire Tasks across the 5 previously taskless zones
   {
     id: 'sec_mosquito_bill',

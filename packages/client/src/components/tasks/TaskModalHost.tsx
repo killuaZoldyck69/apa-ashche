@@ -50,6 +50,7 @@ import { ToggleGridTemplate } from './templates/ToggleGridTemplate';
 import { TongiEvidenceModal } from './TongiEvidenceModal';
 import { TongiInformantModal } from './TongiInformantModal';
 import { TongiMazarCandleModal } from './TongiMazarCandleModal';
+import { TongiNeshaModal } from './TongiNeshaModal';
 
 const TRANSIT_PILL_LABELS: Record<TransitNetworkHint, string> = {
   mrt6: '🚇 MRT-6',
@@ -122,6 +123,8 @@ export function TaskModalHost() {
       return <HatirSkimModal />;
     case 'hc_case_file_desk':
       return <HighCourtWaxSealModal />;
+    case 'tongi_bosti_nesha':
+      return <TongiNeshaModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':

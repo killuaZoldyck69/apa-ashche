@@ -247,6 +247,9 @@ export class CourtyardScene extends Phaser.Scene {
   private lastSentDx = 0;
   private lastSentDy = 0;
   private lastCompletedTaskCount = 0;
+  private hadCompletedTongiNesha = false;
+  private neshaSmokeUntilMs = 0;
+  private neshaSmokeNextAtMs = 0;
   private failedZoneAssets = new Set<string>();
   private shahbaghOverheadImage: Phaser.GameObjects.Image | null = null;
   private karwanOverheadImage: Phaser.GameObjects.Image | null = null;
@@ -419,6 +422,11 @@ export class CourtyardScene extends Phaser.Scene {
     this.milonDugoutHeaderText = null;
     this.tongiOverheadImage = null;
     this.lastCompletedTaskCount = useGameStore.getState().completedTasks.length;
+    this.hadCompletedTongiNesha = useGameStore
+      .getState()
+      .completedTasks.includes('tongi_bosti_nesha');
+    this.neshaSmokeUntilMs = 0;
+    this.neshaSmokeNextAtMs = 0;
     this.lastArrivalSeq = useGameStore.getState().lastTransitArrival?.seq ?? 0;
     this.lastCommotionSeq = useGameStore.getState().lastKillCommotion?.seq ?? 0;
 
@@ -2543,6 +2551,56 @@ export class CourtyardScene extends Phaser.Scene {
       }
     }
     this.lastCompletedTaskCount = completedCount;
+
+    if (phase === 'lobby') {
+      this.hadCompletedTongiNesha = false;
+      this.neshaSmokeUntilMs = 0;
+      this.neshaSmokeNextAtMs = 0;
+    } else {
+      const hasNeshaDone = storeSnapshot.completedTasks.includes('tongi_bosti_nesha');
+      if (phase === 'street' && hasNeshaDone && !this.hadCompletedTongiNesha) {
+        this.neshaSmokeUntilMs = time + 3_500;
+        this.neshaSmokeNextAtMs = time;
+      }
+      this.hadCompletedTongiNesha = hasNeshaDone;
+    }
+
+    if (
+      phase === 'street' &&
+      time < this.neshaSmokeUntilMs &&
+      time >= this.neshaSmokeNextAtMs &&
+      mySid
+    ) {
+      this.neshaSmokeNextAtMs = time + 620;
+      const localAv = this.avatars.get(mySid);
+      if (localAv) {
+        const px = localAv.container.x;
+        const py = localAv.container.y;
+        const camView = this.cameras.main.worldView;
+        if (
+          px >= camView.x - 150 &&
+          px <= camView.right + 150 &&
+          py >= camView.y - 150 &&
+          py <= camView.bottom + 150
+        ) {
+          const offsetX = (Math.random() - 0.5) * 18;
+          const puff = this.add
+            .circle(px + offsetX, py - 42, 7 + Math.random() * 4, 0xe2e8f0, 0.72)
+            .setStrokeStyle(1.5, 0x090d16, 0.45)
+            .setDepth(18);
+          this.tweens.add({
+            targets: puff,
+            y: py - 78 - Math.random() * 12,
+            x: px + offsetX + (Math.random() - 0.5) * 14,
+            scale: 1.6,
+            alpha: 0,
+            duration: 950,
+            ease: 'Quad.easeOut',
+            onComplete: () => puff.destroy(),
+          });
+        }
+      }
+    }
 
     this.avatars.forEach((avatar, sessionId) => {
       const dx = avatar.player.x - avatar.container.x;

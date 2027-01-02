@@ -33,12 +33,13 @@ const NEW_TASK_IDS = [
   'hatir_tiktok_bridge',
   'hatir_lake_skim',
   'karwan_scale_magnet',
+  'tongi_bosti_nesha',
 ] as const;
 
-test('All 19 zones have >= 1 working task and total catalog is 35 tasks (32 single + 3 chains)', () => {
+test('All 19 zones have >= 1 working task and total catalog is 36 tasks (33 single + 3 chains)', () => {
   const defs = Object.values(TASK_DEFINITIONS);
-  assert.equal(defs.length, 35);
-  assert.equal(ALL_TASKS.length, 35);
+  assert.equal(defs.length, 36);
+  assert.equal(ALL_TASKS.length, 36);
   assert.equal(CHAIN_TASK_IDS.length, 3);
 
   const zonesWithTasks = new Set<ZoneId>();
@@ -57,7 +58,7 @@ test('All 19 zones have >= 1 working task and total catalog is 35 tasks (32 sing
 
 test('Zero disconnected kind=task interactables remain in INTERACTABLES', () => {
   const taskInteractables = INTERACTABLES.filter((i) => i.kind === 'task');
-  assert.equal(taskInteractables.length, 32);
+  assert.equal(taskInteractables.length, 33);
   for (const item of taskInteractables) {
     const def = getTaskByInteractableId(item.id);
     assert.ok(def, `Disconnected kind='task' interactable: ${item.id}`);
