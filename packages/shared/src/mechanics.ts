@@ -186,7 +186,7 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     zoneId: 'khilkhet_lake_city',
     tier: 'outer',
     template: 'legacy',
-    minDurationMs: 1_200,
+    minDurationMs: 1_500,
     rewardTk: 250,
     inflationDelta: -0.05,
   },
