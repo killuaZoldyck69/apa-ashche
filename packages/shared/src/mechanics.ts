@@ -64,6 +64,7 @@ export type TaskId =
   | 'bus_bumper_jam'
   | 'hatir_tiktok_bridge'
   | 'hatir_lake_skim'
+  | 'karwan_scale_magnet'
   // 3 multi-zone transit chain tasks
   | 'chain_signature_odyssey'
   | 'chain_offshore_money'
@@ -118,6 +119,7 @@ export const ALL_TASKS: readonly TaskId[] = [
   'bus_bumper_jam',
   'hatir_tiktok_bridge',
   'hatir_lake_skim',
+  'karwan_scale_magnet',
   ...CHAIN_TASK_IDS,
 ] as const;
 
@@ -516,6 +518,18 @@ export const TASK_DEFINITIONS: Record<TaskId, TaskDefinition> = {
     minDurationMs: 1_200,
     rewardTk: 200,
     inflationDelta: -0.05,
+  },
+  karwan_scale_magnet: {
+    id: 'karwan_scale_magnet',
+    label: 'Remove Scale Magnet',
+    banglaLabel: 'ডিজিটাল পাল্লার চুম্বক খোলা',
+    interactableId: 'karwan_scale_magnet',
+    zoneId: 'karwan_bazar',
+    tier: 'core',
+    template: 'legacy',
+    minDurationMs: 1_500,
+    rewardTk: 250,
+    inflationDelta: -0.08,
   },
 
   // 3 Multi-Zone Transit Chain Tasks

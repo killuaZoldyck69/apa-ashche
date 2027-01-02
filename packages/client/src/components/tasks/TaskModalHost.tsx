@@ -28,6 +28,7 @@ import { PumpFootballModal } from './PumpFootballModal';
 import { RooppurAuditModal } from './RooppurAuditModal';
 import { RooppurGridTripModal } from './RooppurGridTripModal';
 import { SadarLaunchModal } from './SadarLaunchModal';
+import { ScaleMagnetModal } from './ScaleMagnetModal';
 import { ShahbaghGraffitiModal } from './ShahbaghGraffitiModal';
 import { ShredderRescueModal } from './ShredderRescueModal';
 import { TcbOilModal } from './TcbOilModal';
@@ -113,6 +114,8 @@ export function TaskModalHost() {
       return <CantRadarModal />;
     case 'rooppur_console_left':
       return <RooppurAuditModal />;
+    case 'karwan_scale_magnet':
+      return <ScaleMagnetModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':

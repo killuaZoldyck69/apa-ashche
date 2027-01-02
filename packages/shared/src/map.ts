@@ -1436,6 +1436,15 @@ export const INTERACTABLES: readonly InteractableDef[] = [
     radius: 90,
   },
   {
+    id: 'karwan_scale_magnet',
+    zoneId: 'karwan_bazar',
+    label: 'Remove Scale Magnet / ডিজিটাল পাল্লার চুম্বক খোলা',
+    kind: 'task',
+    x: 1960 + CORE_OFFSET_X,
+    y: 240 + CORE_OFFSET_Y,
+    radius: 90,
+  },
+  {
     id: 'bus_chada_booth',
     zoneId: 'bus_stand',
     label: 'Collect Chada Toll',
