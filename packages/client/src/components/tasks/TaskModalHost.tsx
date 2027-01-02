@@ -24,6 +24,7 @@ import { DescoBreakerModal } from './DescoBreakerModal';
 import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
 import { HatirSkimModal } from './HatirSkimModal';
+import { HighCourtWaxSealModal } from './HighCourtWaxSealModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
 import { RooppurAuditModal } from './RooppurAuditModal';
@@ -119,6 +120,8 @@ export function TaskModalHost() {
       return <ScaleMagnetModal />;
     case 'hatir_lake_skim':
       return <HatirSkimModal />;
+    case 'hc_case_file_desk':
+      return <HighCourtWaxSealModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
@@ -206,6 +209,14 @@ export function TaskModalHost() {
         if (activeStep?.interactableId === 'hatir_lake_skim') {
           return (
             <HatirSkimModal
+              taskId={taskId}
+              subtitleBn={activeStep.titleBn}
+            />
+          );
+        }
+        if (activeStep?.interactableId === 'hc_case_file_desk') {
+          return (
+            <HighCourtWaxSealModal
               taskId={taskId}
               subtitleBn={activeStep.titleBn}
             />
