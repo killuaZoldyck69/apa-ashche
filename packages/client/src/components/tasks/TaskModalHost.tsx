@@ -25,6 +25,7 @@ import { DescoKeypadModal } from './DescoKeypadModal';
 import { FamilyCardModal } from './FamilyCardModal';
 import { PenaltyKickModal } from './PenaltyKickModal';
 import { PumpFootballModal } from './PumpFootballModal';
+import { RooppurAuditModal } from './RooppurAuditModal';
 import { RooppurGridTripModal } from './RooppurGridTripModal';
 import { SadarLaunchModal } from './SadarLaunchModal';
 import { ShahbaghGraffitiModal } from './ShahbaghGraffitiModal';
@@ -110,6 +111,8 @@ export function TaskModalHost() {
       return <SadarLaunchModal />;
     case 'cant_radar_console':
       return <CantRadarModal />;
+    case 'rooppur_console_left':
+      return <RooppurAuditModal />;
     case 'defuse_arson':
       return <BusArsonDefuseModal />;
     case 'desco_blackout_fix':
@@ -181,6 +184,14 @@ export function TaskModalHost() {
         if (activeStep?.interactableId === 'sadar_cargo_manifest') {
           return (
             <SadarLaunchModal
+              taskId={taskId}
+              subtitleBn={activeStep.titleBn}
+            />
+          );
+        }
+        if (activeStep?.interactableId === 'rooppur_console_left') {
+          return (
+            <RooppurAuditModal
               taskId={taskId}
               subtitleBn={activeStep.titleBn}
             />
